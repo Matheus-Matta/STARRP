@@ -37,7 +37,9 @@ docker compose up -d
 docker compose ps                    # backends "healthy"
 ```
 
-Primeira vez: crie a conta `docker compose run --rm migrate python manage.py create_account "Loja" --admin admin --password <senha>`.
+Primeira vez: `docker compose run --rm migrate python manage.py setup_inicial` pergunta passo a passo (empresa,
+CNPJ/CPF, loja, usuário, e-mail e senha) e cria a primeira conta, com todos os módulos, e o administrador. Só roda
+uma vez: com uma conta já criada ele recusa. Outras contas depois: `create_account`.
 
 ## Backup
 
@@ -45,6 +47,9 @@ O serviço `backup` (pasta `backup/`) copia todo dia, no horário de `BACKUP_CRO
 (`media`) e os certificados cifrados (`private`). Tudo é cifrado aqui (AES-256, senha `BACKUP_PASSPHRASE`) e
 enviado a um S3 qualquer: AWS, MinIO, Backblaze B2, Cloudflare R2. Destino e chaves vêm do `.env` (`BACKUP_*`).
 Apaga as cópias com mais de `BACKUP_KEEP_DAYS` dias e fica `unhealthy` se a última cópia boa tiver mais de 26 h.
+
+Liga e desliga pelo `.env`: `COMPOSE_PROFILES=backup` (ligado, padrão do `.env.example`) ou `COMPOSE_PROFILES=` vazio
+(desligado: o `docker compose up -d` nem monta nem cria o container, e os `BACKUP_*` podem ficar vazios).
 
 ```bash
 docker compose exec backup backup.sh                   # cópia agora
