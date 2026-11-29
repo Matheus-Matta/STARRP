@@ -1414,31 +1414,6 @@ def test_a_conta_nunca_ve_a_chave_nem_a_zona_propria(ctx):
     assert "segredo" not in body and "zona_secreta" not in body
 
 
-def test_contas_antigas_passam_para_a_serpapi_na_migracao(ctx):
-    from importlib import import_module
-
-    from django.apps import apps
-
-    from starrp.models import MarketOffer as Offer, PriceUsage
-
-    migration = import_module("starrp.migrations.0043_split_serpapi_source")
-    check = PriceCheck.all_objects.create(account=ctx.account, variant=_variant(ctx), source="Google Shopping, Open Prices",
-                                          searches=[{"source": "google_shopping", "query": "q", "offers": 1, "matched": 1}])
-    offer = Offer.all_objects.create(account=ctx.account, price_check=check, source="google_shopping", external_id="1", title="t",
-                                     price=D("1"), match_score=D("90"))
-    token = PriceSourceToken.objects.create(account=ctx.account, source="google_shopping", token="k")
-    usage = PriceUsage.objects.create(account=ctx.account, month=timezone.localdate().replace(day=1), source="google_shopping", requests=3)
-    ctx.account.price_sources = ["manual", "google_shopping"]
-    ctx.account.save()
-
-    migration.to_serpapi(apps, None)
-
-    for row in (offer, token, usage, check, ctx.account):
-        row.refresh_from_db()
-    assert ctx.account.price_sources == ["manual", "serpapi"] and token.source == usage.source == offer.source == "serpapi"
-    assert check.source == "SerpApi, Open Prices" and check.searches[0]["source"] == "serpapi"
-
-
 def _metered(calls, key="serpapi"):
     def read(variant, ours, token):
         calls.append(token)

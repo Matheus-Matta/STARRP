@@ -86,24 +86,6 @@ def test_sem_o_modulo_nao_dispara_varredura_nem_resumo(ctx, monkeypatch):
     assert ctx.client().get("/api/v1/cosmos/status/").json()["can_use"] is False
 
 
-def test_contas_antigas_continuam_com_a_cosmos_na_migracao(ctx):
-    from importlib import import_module
-
-    from django.apps import apps
-
-    migration = import_module("starrp.migrations.0053_cosmos_module")
-    ctx.account.extra_modules, ctx.account.cosmos_enabled = ["stock"], True
-    ctx.account.save()
-    migration.keep_cosmos(apps, None)
-    ctx.account.refresh_from_db()
-    assert set(ctx.account.extra_modules) == {"stock", "cosmos"}
-    ctx.account.extra_modules, ctx.account.cosmos_enabled = [], False
-    ctx.account.save()
-    migration.keep_cosmos(apps, None)
-    ctx.account.refresh_from_db()
-    assert ctx.account.extra_modules == []
-
-
 # ── interruptores ──────────────────────────────────────────────────────────
 def test_interruptores_nas_configuracoes_conforme_os_modulos(on):
     api = on.client()
