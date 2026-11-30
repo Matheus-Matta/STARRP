@@ -14,6 +14,7 @@ import { choices, type ColumnDef, defineResource, type FieldDef, linkTo, type Re
 const CashApprovalDialog = defineAsyncComponent(() => import("@/components/finance/CashApprovalDialog.vue"));
 const CashReportDialog = defineAsyncComponent(() => import("@/components/finance/CashReportDialog.vue"));
 const CashStatementView = defineAsyncComponent(() => import("@/components/finance/CashStatementView.vue"));
+const TitleRemoveDialog = defineAsyncComponent(() => import("@/components/finance/TitleRemoveDialog.vue"));
 
 export const titleStatus = choices({ open: "Em aberto", partial: "Parcial", paid: "Pago", cancelled: "Cancelado" });
 export const titleKind = choices({ receivable: "A receber", payable: "A pagar" });
@@ -47,7 +48,7 @@ function scheduleFields(section: string, show: (v: Record<string, unknown>) => b
       visible: (v) => show(v) && (v.frequency ?? "monthly") === "monthly" },
     { name: "due_weekday", label: "Dia da semana", type: "select", options: weekdays, section, createOnly,
       visible: (v) => show(v) && v.frequency === "weekly" },
-    { name: "due_time", label: "Horário", type: "text", maxLength: 5, placeholder: "14:00", section,
+    { name: "due_time", label: "Horário", type: "time", placeholder: "14:00", section,
       hint: "Opcional." },
     { name: "fine_percent", label: "Multa por atraso (%)", type: "percent", section,
       hint: "Uma vez, sobre a parcela vencida." },
@@ -91,6 +92,9 @@ function titles(kind: "receivable" | "payable"): ResourceDef {
         visible: (v) => v.status === "open" && !v.sale && !v.inbound_nfe,
         confirm: "Cancelar este título? As parcelas saem do que está em aberto.",
         success: "Título cancelado", run: ({ id }) => financeApi.cancelTitle(id) },
+      // Só depois de cancelado, e com usuário e senha de quem pode excluir no financeiro.
+      { label: "Excluir título", icon: "pi pi-trash", severity: "danger", permission: "finance.manage",
+        visible: (v) => v.status === "cancelled" && !v.sale && !v.payment && !v.inbound_nfe, dialog: TitleRemoveDialog },
     ],
     rowActions: [{ label: "Imprimir", icon: "pi pi-print", run: async (row) => openPrint("titulo", String(row.id)) }],
     deletable: false,
@@ -167,8 +171,9 @@ function titles(kind: "receivable" | "payable"): ResourceDef {
     sections: {
       Título: { icon: "pi pi-file", description: receivable ? "Quem deve, quanto e em quantas vezes. As parcelas nascem ao salvar."
         : "Para quem, quanto e em quantas vezes. As parcelas nascem ao salvar." },
-      Parcelas: { icon: "pi pi-calendar", description: receivable ? "Dê baixa ao receber: o dinheiro entra na conta escolhida."
-        : "Dê baixa ao pagar: o dinheiro sai da conta escolhida." },
+      Parcelas: { icon: "pi pi-calendar", description: receivable
+        ? "Vencimento, valor e desconto de cada parcela. Dê baixa ao receber: o dinheiro entra na conta escolhida."
+        : "Vencimento, valor e desconto de cada parcela. Dê baixa ao pagar: o dinheiro sai da conta escolhida." },
     },
     fields: [
       { name: "description", label: "Descrição", type: "text", required: true, maxLength: 255, span: 4, section: "Título", placeholder: "Ex.: Aluguel da loja - março" },
@@ -188,6 +193,9 @@ function titles(kind: "receivable" | "payable"): ResourceDef {
         hint: "As seguintes seguem a frequência (passa para o ano seguinte sozinho)." },
       ...scheduleFields("Título", parceled, true),
       { name: "notes", label: "Observações", type: "textarea", section: "Título" },
+      // Título novo: as parcelas já aparecem e se editam (data, valor, desconto) antes de salvar.
+      { name: "installment_plan", label: "Parcelas", type: "installment-plan", section: "Parcelas", createOnly: true,
+        visible: (v) => !v.id },
       { name: "installments", label: "Parcelas", type: "installments", section: "Parcelas", visible: (v) => Boolean(v.id) },
     ],
   });

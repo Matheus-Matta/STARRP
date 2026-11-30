@@ -25,12 +25,19 @@ function fieldSchema(field: FieldDef): ZodType {
   if (field.type === "variants") return variants;
   if (field.type === "grid" || field.type === "seo-preview") return z.any();  // prévia não é dado
   if (field.type === "metafields") return z.record(z.string(), z.any()).optional().nullable();  // conferido no backend (definições)
-  if (["multirelation", "barcodes", "volumes", "tags", "multiselect", "stock-items", "installments", "images",
-       "addresses", "zip-ranges", "promotion-rules"]
+  if (["multirelation", "barcodes", "volumes", "tags", "multiselect", "stock-items", "installments", "installment-plan",
+       "images", "addresses", "zip-ranges", "promotion-rules"]
     .includes(field.type)) {
     return z.array(z.any()).optional().nullable();
   }
   if (field.type === "segmented") return z.any();
+  // Horário: a API devolve "12:00:00"; a tela mostra e manda "12:00".
+  if (field.type === "time") {
+    return z.union([z.string(), z.null()]).optional().superRefine((v, ctx) => {
+      if (!v) return field.required ? ctx.addIssue({ code: "custom", message: "Campo obrigatório." }) : undefined;
+      if (!/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(v)) ctx.addIssue({ code: "custom", message: "Horário inválido (ex.: 14:00)." });
+    });
+  }
   if (NUMERIC.has(field.type)) {
     const { min, max } = boundsOf(field);
     return z.union([z.number(), z.string(), z.null()]).optional().superRefine((v, ctx) => {

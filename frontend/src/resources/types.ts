@@ -24,13 +24,13 @@ export type FieldType =
   | "boolean" | "select" | "relation" | "multirelation"
   // Escolha visível de poucas opções (botões lado a lado), várias de uma lista fixa, e tags livres (Tagify).
   | "segmented" | "multiselect" | "tags"
-  | "date" | "datetime" | "document" | "barcodes"
+  | "date" | "datetime" | "time" | "document" | "barcodes"
   // CEP com máscara que preenche o endereço; texto rico (editor); prévia do Google (SEO).
   | "cep" | "richtext" | "seo-preview"
   // Produto: variantes (SKU/preço/códigos), caixas da variante e eixos da grade.
   | "variants" | "volumes" | "grid"
-  // Estoque: itens do documento. Financeiro: parcelas do título (com baixa).
-  | "stock-items" | "installments"
+  // Estoque: itens do documento. Financeiro: parcelas do título (com baixa) e o plano editável na criação.
+  | "stock-items" | "installments" | "installment-plan"
   // Fotos (galeria ordenada; a 1ª é a capa).
   | "images"
   // Endereços de entrega do cliente; faixas de CEP da tabela de frete; metacampos (padrão do StarHub).

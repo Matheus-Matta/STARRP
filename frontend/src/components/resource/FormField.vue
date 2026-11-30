@@ -34,6 +34,7 @@ import TagsInput from "./TagsInput.vue";
 import ZipRangesField from "./ZipRangesField.vue";
 import VolumeListField from "./VolumeListField.vue";
 
+const InstallmentPlanField = defineAsyncComponent(() => import("@/components/finance/InstallmentPlanField.vue"));
 // Assíncrono: VariantsField desenha FormField dentro dele (import circular).
 const VariantsField = defineAsyncComponent(() => import("./VariantsField.vue"));
 
@@ -97,10 +98,10 @@ const suffix = computed(() => {
   return unit ? ` ${unit}` : undefined;
 });
 const decimals = computed(() => ({ money: 2, percent: 2, quantity: 3, measure: 1, number: 0 })[props.field.type as string] ?? 0);
-const WIDE = ["textarea", "barcodes", "variants", "volumes", "grid", "stock-items", "installments", "images", "richtext",
+const WIDE = ["textarea", "barcodes", "variants", "volumes", "grid", "stock-items", "installments", "installment-plan", "images", "richtext",
               "addresses", "zip-ranges", "metafields", "promotion-rules", "permission-matrix"];
 /** Campos que já são um bloco com títulos próprios: sem o rótulo de cima. */
-const SELF_LABELED = ["variants", "stock-items", "installments", "images", "addresses", "zip-ranges", "metafields",
+const SELF_LABELED = ["variants", "stock-items", "installments", "installment-plan", "images", "addresses", "zip-ranges", "metafields",
                       "promotion-rules", "permission-matrix"];
 const sizeClass = computed(() => (props.field.full || WIDE.includes(props.field.type) ? "full"
   : props.field.span ? `span-${props.field.span}` : ""));
@@ -116,6 +117,14 @@ const numeric = computed({
 });
 
 /** DatePicker trabalha com Date; a API com ISO. */
+/** Horário "HH:MM": a API devolve "12:00:00" (vira "12:00"); vazio vai como null, não "". */
+const asTime = computed({
+  get: () => (model.value ? String(model.value).slice(0, 5) : ""),
+  set: (v: string | undefined) => {
+    model.value = v || null;
+  },
+});
+
 const asDate = computed({
   get: () => (model.value ? new Date(String(model.value).length === 10 ? `${model.value}T00:00:00` : String(model.value)) : null),
   set: (v: Date | null) => {
@@ -205,6 +214,8 @@ const color = computed({
     />
     <TagsInput v-else-if="field.type === 'tags'" v-model="model as string[]" :input-id="id" :source="field.tagSource"
                :placeholder="field.placeholder" :invalid="!!error" :disabled="disabled" />
+    <InputMask v-else-if="field.type === 'time'" :id="id" v-model="asTime" mask="99:99" :auto-clear="false" slot-char="_"
+               :placeholder="field.placeholder ?? '00:00'" :invalid="!!error" :disabled="disabled" fluid />
     <DatePicker
       v-else-if="field.type === 'date' || field.type === 'datetime'" v-model="asDate" :input-id="id"
       :show-time="field.type === 'datetime'" date-format="dd/mm/yy" show-icon :placeholder="placeholder" :invalid="!!error" :disabled="disabled" fluid
@@ -227,6 +238,8 @@ const color = computed({
     <StockItemsField v-else-if="field.type === 'stock-items'" v-model="model as never" :context="context" />
     <InstallmentsField v-else-if="field.type === 'installments'" v-model="model as never" :context="context"
                        @changed="emit('reload')" />
+    <InstallmentPlanField v-else-if="field.type === 'installment-plan'" v-model="model as never" :context="context"
+                          :disabled="disabled" />
     <!-- Máscara: mostra 01001-000 / (11) 98765-4321 e guarda só os dígitos. A máscara pode mudar com o campo aberto (CPF↔CNPJ, fixo↔celular). -->
     <InputMask
       v-else-if="mask" :id="id" v-model="model as string" :mask="mask" unmask :auto-clear="false" slot-char="_"

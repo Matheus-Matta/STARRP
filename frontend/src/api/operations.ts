@@ -94,6 +94,8 @@ export type AccountStatement = {
   account: string; opening_balance: string; closing_balance: string;
   lines: { date: string; description: string; kind: "in" | "out"; amount: string; category: string; balance: string }[];
 };
+/** Uma parcela editada à mão (título novo ou edição das parcelas sem baixa). */
+export type PlanRow = { id?: string | null; due_date: string; amount: string; discount: string };
 export type SettleInput = {
   financial_account: string | null; amount: string; interest?: string; fine?: string; discount?: string; date?: string;
   use_credit?: boolean; allow_excess?: boolean;
@@ -110,6 +112,12 @@ export const financeApi = {
   settle: (installment: string, body: SettleInput) => data(http.post(`/finance/installments/${installment}/settle/`, body)),
   unsettle: (installment: string, reason: string) => data(http.post(`/finance/installments/${installment}/unsettle/`, { reason })),
   cancelTitle: (id: string) => data(http.post(`/finance/titles/${id}/cancel/`, {})),
+  /** Edita as parcelas sem baixa (vencimento, valor, desconto; sem `id` = nova; a que não vier sai). */
+  replanTitle: (id: string, installments: PlanRow[]) =>
+    data(http.post(`/finance/titles/${id}/replan/`, { installments })),
+  /** Exclui o título JÁ cancelado: usuário e senha de quem pode excluir no financeiro + motivo. */
+  removeTitle: (id: string, body: { reason: string; approval: { username: string; password: string } }) =>
+    data(http.post(`/finance/titles/${id}/remove/`, body)),
   credit: (installment: string) => data(http.get<{ credit: string; party: string | null }>(`/finance/installments/${installment}/credit/`)),
   generateRecurring: (id: string) => data(http.post<{ created: number }>(`/finance/recurring/${id}/generate/`, {})),
   transfer: (body: { source: string; target: string; amount: string; description?: string; date?: string }) =>

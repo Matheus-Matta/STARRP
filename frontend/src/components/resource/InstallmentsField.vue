@@ -8,6 +8,9 @@
  * Com cliente/fornecedor: usar o crédito dele (pago a mais antes) e aceitar
  * valor acima do saldo (o que passar vira crédito). O título novo ainda não
  * tem parcelas: elas nascem ao salvar.
+ *
+ * "Editar parcelas" (título lançado à mão, em aberto): vencimento, valor e desconto das parcelas SEM baixa,
+ * incluir e tirar parcela. As que já têm baixa ficam como estão; a soma fecha o total do título.
  */
 import Button from "primevue/button";
 import DatePicker from "primevue/datepicker";
@@ -18,8 +21,10 @@ import InputNumber from "primevue/inputnumber";
 import { computed, ref } from "vue";
 
 import { financeApi } from "@/api/operations";
+import InstallmentPlanEditor from "@/components/finance/InstallmentPlanEditor.vue";
 import { useNotify } from "@/composables/useNotify";
 import { date, money } from "@/utils/format";
+import { type EditableRow, fromCents, toCents, toPlan } from "@/utils/installmentPlan";
 
 import RelationSelect from "./RelationSelect.vue";
 
@@ -91,6 +96,38 @@ async function undo() {
   }
 }
 
+/* Edição das parcelas sem baixa. */
+const locked = (row: Installment) => Number(row.paid_amount) > 0 || row.status !== "open";
+const canReplan = computed(() => {
+  const c = props.context ?? {};
+  return Boolean(c.id) && !c.sale && !c.payment && !c.inbound_nfe && ["open", "partial"].includes(String(c.status))
+    && rows.value.some((r) => !locked(r));
+});
+const fixedRows = computed(() => rows.value.filter(locked));
+const replanTarget = computed(() => fromCents(toCents(props.context?.total)
+  - fixedRows.value.reduce((acc, r) => acc + toCents(r.amount), 0)));
+const replanning = ref(false);
+const plan = ref<EditableRow[]>([]);
+const editor = ref<{ valid: boolean } | null>(null);
+function startReplan() {
+  plan.value = rows.value.filter((r) => !locked(r))
+    .map((r) => ({ id: r.id, due_date: r.due_date, amount: Number(r.amount), discount: Number(r.discount) }));
+  replanning.value = true;
+}
+async function saveReplan() {
+  saving.value = true;
+  try {
+    await financeApi.replanTitle(String(props.context?.id), toPlan(plan.value));
+    notify.success("Parcelas atualizadas");
+    replanning.value = false;
+    emit("changed");
+  } catch (error) {
+    notify.error(error, "Não foi possível salvar as parcelas");
+  } finally {
+    saving.value = false;
+  }
+}
+
 async function settle() {
   if (!settling.value) return;
   if (!form.value.financial_account && form.value.amount > 0) return notify.warn("Escolha a conta.");
@@ -116,6 +153,9 @@ async function settle() {
 <template>
   <div class="installments">
     <p v-if="!rows.length" class="muted empty">As parcelas são geradas ao salvar, pelo total e pelo nº de parcelas.</p>
+    <div v-if="canReplan" class="bar">
+      <Button label="Editar parcelas" icon="pi pi-pencil" size="small" severity="secondary" outlined @click="startReplan" />
+    </div>
     <div v-else class="table" role="table">
       <div class="row head" role="row">
         <span>Nº</span><span>Vencimento</span><span class="right">Valor</span><span class="right">Pago</span>
@@ -125,7 +165,8 @@ async function settle() {
         <span class="num">{{ row.number }}</span>
         <span>{{ date(row.due_date) }}<small v-if="row.due_time" class="muted"> {{ row.due_time.slice(0, 5) }}</small>
           <small v-if="overdue(row)" class="late">vencida{{ row.late?.days_late ? ` há ${row.late.days_late} d` : "" }}</small></span>
-        <span class="right num">{{ money(row.amount) }}</span>
+        <span class="right num">{{ money(row.amount) }}<small v-if="Number(row.discount) > 0" class="disc">
+          − {{ money(row.discount) }} desc.</small></span>
         <span class="right">{{ money(row.paid_amount) }}</span>
         <strong class="right">{{ money(balanceOf(row)) }}</strong>
         <span><span class="pill" :class="STATUS[row.status]?.[1]">{{ STATUS[row.status]?.[0] ?? row.status }}</span></span>
@@ -169,6 +210,20 @@ async function settle() {
       </template>
     </Dialog>
 
+    <Dialog :visible="replanning" modal header="Editar parcelas" :style="{ width: 'min(760px, calc(100vw - 24px))' }"
+            @update:visible="replanning = false">
+      <p class="muted">Mude vencimento, valor ou desconto, inclua ou tire parcelas. A soma precisa fechar o total do título.</p>
+      <p v-if="fixedRows.length" class="muted fixed">
+        Com baixa (não mudam): {{ fixedRows.map((r) => `${r.number}ª ${money(r.amount)}`).join(" · ") }}
+        — as editáveis somam {{ money(replanTarget) }}.
+      </p>
+      <InstallmentPlanEditor ref="editor" v-model="plan" :target="Number(replanTarget)" />
+      <template #footer>
+        <Button label="Cancelar" severity="secondary" text @click="replanning = false" />
+        <Button label="Salvar parcelas" icon="pi pi-check" :loading="saving" :disabled="!editor?.valid" @click="saveReplan" />
+      </template>
+    </Dialog>
+
     <Dialog :visible="undoing !== null" modal :header="`Desfazer a baixa da parcela ${undoing?.number}`"
             :style="{ width: 'min(440px, calc(100vw - 24px))' }" @update:visible="undoing = null">
       <p class="muted">A parcela volta a ficar em aberto e o dinheiro sai da conta por um lançamento inverso. O crédito usado volta;
@@ -185,6 +240,9 @@ async function settle() {
 
 <style scoped>
 .empty { margin: 0; font-size: 13px; }
+.bar { display: flex; justify-content: flex-end; margin-bottom: 0.5rem; }
+.disc { display: block; font-weight: 500; color: var(--success-text, var(--text-muted)); font-size: 11.5px; }
+.fixed { font-size: 12.5px; }
 .table { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .row { display: grid; grid-template-columns: 44px 1.2fr 1fr 1fr 1fr 1fr 110px; gap: 0.5rem; align-items: center;
        padding: 8px 12px; border-top: 1px solid var(--border-subtle); font-size: 13.5px; }
