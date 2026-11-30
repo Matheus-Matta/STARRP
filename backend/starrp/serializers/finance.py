@@ -51,6 +51,19 @@ class FinancialTransactionSerializer(TenantSerializer):
 ZERO, HUNDRED = Decimal("0"), Decimal("100")
 
 
+class PlanRowSerializer(serializers.Serializer):
+    """Uma parcela editada à mão. `id` = parcela que já existe (edição); sem ele, parcela nova."""
+
+    id = serializers.CharField(required=False, allow_null=True, allow_blank=True, max_length=64)
+    due_date = serializers.DateField()
+    amount = serializers.DecimalField(min_value=Decimal("0.01"), **Money)
+    discount = serializers.DecimalField(min_value=ZERO, default=ZERO, **Money)
+
+
+class PlanSerializer(serializers.Serializer):
+    installments = PlanRowSerializer(many=True, max_length=finance.MAX_INSTALLMENTS)
+
+
 class InstallmentSerializer(serializers.ModelSerializer):
     balance = serializers.DecimalField(read_only=True, **Money)
     title_description = serializers.CharField(source="title.description", read_only=True)
@@ -72,7 +85,7 @@ class InstallmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Installment
         exclude = ["account", "deleted_at", "created_by", "updated_by"]
-        read_only_fields = ["title", "paid_amount", "paid_at", "status"]
+        read_only_fields = ["title", "paid_amount", "paid_at", "status", "planned_discount"]
 
 
 class FinancialTitleSerializer(TenantSerializer):
@@ -89,6 +102,9 @@ class FinancialTitleSerializer(TenantSerializer):
     first_due = serializers.DateField(write_only=True, required=False)
     # "single": paga tudo de uma vez (1 parcela); "installments": parcelado pela frequência.
     payment_mode = serializers.ChoiceField(choices=["single", "installments"], write_only=True, required=False)
+    # Parcelas editadas na criação (vencimento, valor e desconto de cada uma): no lugar da divisão igual.
+    installment_plan = PlanRowSerializer(many=True, write_only=True, required=False, allow_null=True,
+                                         max_length=finance.MAX_INSTALLMENTS)
 
     class Meta:
         model = FinancialTitle
@@ -134,10 +150,12 @@ class FinancialTitleSerializer(TenantSerializer):
     def create(self, validated_data):
         count = validated_data.pop("installment_count", 1)
         first_due = validated_data.pop("first_due", None)
+        plan = validated_data.pop("installment_plan", None) or None
         if validated_data.pop("payment_mode", None) == "single":
             count = 1
         return finance.create_title(
             installments=count, first_due=first_due, user=validated_data.pop("created_by", None),
+            plan=[dict(row) for row in plan] if plan else None,
             **{k: v for k, v in validated_data.items() if k not in ("account", "updated_by")},
         )
 

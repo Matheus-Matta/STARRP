@@ -79,12 +79,42 @@ def split(total, count):
     return parts
 
 
+MAX_INSTALLMENTS = 420  # 35 anos por mês
+
+
+def check_plan(plan, total, fixed=ZERO):
+    """Parcelas editadas à mão: [{"due_date", "amount", "discount"}]. Somadas às que já têm baixa (`fixed`) fecham o
+    total do título; o desconto da parcela não passa do valor dela. Devolve o plano normalizado."""
+    rows = []
+    for index, item in enumerate(plan, start=1):
+        amount = Decimal(str(item.get("amount") or 0)).quantize(CENTS)
+        discount = Decimal(str(item.get("discount") or 0)).quantize(CENTS)
+        if not item.get("due_date"):
+            raise BusinessError(f"Parcela {index}: informe o vencimento.", code="plan_due_required")
+        if amount <= 0:
+            raise BusinessError(f"Parcela {index}: o valor precisa ser maior que zero.", code="plan_amount")
+        if discount < 0 or discount >= amount:
+            raise BusinessError(f"Parcela {index}: o desconto precisa ser menor que o valor da parcela.",
+                                code="plan_discount")
+        rows.append({"id": item.get("id"), "due_date": item["due_date"], "amount": amount, "discount": discount})
+    if not rows and fixed <= 0:
+        raise BusinessError("O título precisa de pelo menos uma parcela.", code="plan_empty")
+    if len(rows) > MAX_INSTALLMENTS:
+        raise BusinessError(f"No máximo {MAX_INSTALLMENTS} parcelas.", code="plan_too_long")
+    planned = sum((r["amount"] for r in rows), ZERO) + fixed
+    if planned != Decimal(total).quantize(CENTS):
+        raise BusinessError(f"As parcelas somam {planned:.2f}, mas o título é de {Decimal(total):.2f}.",
+                            code="plan_total_mismatch")
+    return rows
+
+
 @transaction.atomic
 def create_title(*, store, kind, description, total, installments=1, first_due=None, interval_days=None,
                  customer=None, supplier=None, user=None, category_key=None, issue_date=None, frequency=None,
-                 due_day=None, due_weekday=None, **origin):
+                 due_day=None, due_weekday=None, plan=None, **origin):
     """Título com as parcelas. Vencimentos: `interval_days` (a cada N dias, legado), ou a frequência
-    (todo mês no `due_day`, toda semana no `due_weekday`, todo dia) a partir de `first_due`."""
+    (todo mês no `due_day`, toda semana no `due_weekday`, todo dia) a partir de `first_due`.
+    `plan`: as parcelas já editadas (vencimento, valor e desconto de cada uma), no lugar da divisão igual."""
     today = timezone.localdate()
     if category_key and "category" not in origin:
         from starrp.services.ledger import category
@@ -96,7 +126,14 @@ def create_title(*, store, kind, description, total, installments=1, first_due=N
         issue_date=issue_date or today, customer=customer, supplier=supplier, created_by=user,
         frequency=frequency or "monthly", due_day=due_day, due_weekday=due_weekday, **origin,
     )
-    dates = due_dates(first_due, frequency=frequency, due_day=due_day, due_weekday=due_weekday) if frequency else None
+    if plan is not None:
+        rows = sorted(check_plan(plan, total), key=lambda r: r["due_date"])
+        for number, row in enumerate(rows, start=1):
+            Installment.all_objects.create(
+                account_id=store.account_id, title=title, number=number, due_date=row["due_date"], amount=row["amount"],
+                discount=row["discount"], planned_discount=row["discount"], created_by=user)
+        return title
+    dates =due_dates(first_due, frequency=frequency, due_day=due_day, due_weekday=due_weekday) if frequency else None
     for number, amount in enumerate(split(total, installments), start=1):
         if dates is not None:
             due = next(dates)
@@ -292,7 +329,8 @@ def unsettle(installment, user, reason):
         account_id=part.account_id, installment=part, date=timezone.localdate(), created_by=user,
         amount=-(done["a"] or ZERO), interest=-(done["i"] or ZERO), fine=-(done["f"] or ZERO),
         discount=-(done["d"] or ZERO), credit=-(done["c"] or ZERO))
-    part.paid_amount = part.credit_used = part.interest = part.fine = part.discount = ZERO
+    part.paid_amount = part.credit_used = part.interest = part.fine = ZERO
+    part.discount = part.planned_discount  # o desconto combinado no lançamento continua; o da baixa sai
     part.paid_at, part.status = None, TitleStatus.OPEN
     part.save()
     _refresh_title(part.title)
@@ -325,3 +363,96 @@ def cancel_titles(titles, paid_message):
 def cancel_titles_of_sale(sale):
     cancel_titles(FinancialTitle.all_objects.filter(sale=sale),
                   "A venda tem parcelas já recebidas; estorne-as no financeiro antes.")
+
+
+def _origin_locked(title):
+    return bool(title.sale_id or title.payment_id or title.inbound_nfe_id)
+
+
+def _plan_text(parts):
+    """"1) 10/12/2026 R$ 100.00 (-10.00)": o retrato das parcelas que vai para o histórico do título."""
+    return "; ".join(f"{p.number}) {p.due_date:%d/%m/%Y} {p.amount:.2f}"
+                     + (f" (-{p.planned_discount:.2f})" if p.planned_discount else "") for p in parts)
+
+
+@transaction.atomic
+def replan_installments(title, plan, user):
+    """Edita as parcelas SEM baixa de um título lançado à mão: vencimento, valor e desconto de cada uma, e quantas são
+    (parcela nova sem `id`; a que não vier sai). As que já têm baixa ficam como estão e entram na soma: o total do
+    título não muda (R2-20). Devolve o título."""
+    from starrp.core.audit import record_audit
+    from starrp.models import AuditLog
+
+    title = FinancialTitle.all_objects.select_for_update().get(pk=title.pk)
+    if _origin_locked(title):
+        raise StateConflict("Este título veio de uma venda ou nota: as parcelas seguem a origem.",
+                            code="title_from_document")
+    if title.status in (TitleStatus.CANCELLED, TitleStatus.PAID):
+        raise StateConflict("Título cancelado ou quitado: as parcelas não mudam mais.", code="title_closed")
+    parts = list(Installment.all_objects.select_for_update().filter(title=title, deleted_at__isnull=True)
+                 .order_by("number"))
+    fixed = [p for p in parts if p.paid_amount > 0 or p.status != TitleStatus.OPEN]
+    editable = {str(p.pk): p for p in parts if p not in fixed}
+    used = {}
+    for row in plan:
+        if not row.get("id"):
+            continue
+        key = str(row["id"])
+        if key not in editable or key in used:
+            raise StateConflict("Uma das parcelas já recebeu baixa ou não é deste título: recarregue a tela.",
+                                code="plan_installment_locked")
+        used[key] = editable[key]
+    rows = check_plan(plan, title.total, fixed=sum((p.amount for p in fixed), ZERO))
+    before = _plan_text(parts)
+    for key, part in editable.items():
+        if key not in used:
+            part.delete()  # parcela que saiu do plano (sem baixa: não há dinheiro ligado a ela)
+    # Números livres (os das parcelas com baixa ficam), em ordem de vencimento. Passo provisório fora da faixa para
+    # o "título + número" único não bater no meio da troca.
+    for offset, part in enumerate(used.values(), start=1):
+        part.number = 20000 + offset
+        part.save(update_fields=["number", "updated_at"])
+    taken = {p.number for p in fixed}
+    free = (n for n in range(1, MAX_INSTALLMENTS * 2 + 2) if n not in taken)
+    for row in sorted(rows, key=lambda r: r["due_date"]):
+        part = used.get(str(row["id"])) if row["id"] else None
+        if part is None:
+            part = Installment(account_id=title.account_id, title=title, created_by=user)
+        part.number, part.due_date, part.amount = next(free), row["due_date"], row["amount"]
+        part.discount = part.planned_discount = row["discount"]
+        part.updated_by = user
+        part.save()
+    _refresh_title(title)
+    after = _plan_text(Installment.all_objects.filter(title=title, deleted_at__isnull=True).order_by("number"))
+    record_audit(action=AuditLog.Action.UPDATED, instance=title, actor=user, reason="Parcelas editadas",
+                 changes={"fields": [{"key": "installments", "field": "Parcelas", "from": before, "to": after}]})
+    return title
+
+
+@transaction.atomic
+def delete_cancelled_title(title, user, approval, reason):
+    """Exclui um título lançado à mão, SÓ depois de cancelado e com usuário e senha de quem pode excluir no financeiro
+    (pode ser a própria pessoa; a senha do caixa não vale). Exclusão lógica: título e parcelas somem das listas, e a
+    auditoria guarda quem pediu, quem autorizou e o motivo."""
+    from starrp.core.audit import record_audit
+    from starrp.models import AuditLog
+    from starrp.services.approvals import authorize_with_password
+
+    reason = str(reason or "").strip()
+    if not reason:
+        raise BusinessError("Escreva o motivo da exclusão.", code="reason_required")
+    title = FinancialTitle.all_objects.select_for_update().get(pk=title.pk)
+    if title.status != TitleStatus.CANCELLED:
+        raise StateConflict("Só um título cancelado pode ser excluído: cancele antes.", code="title_not_cancelled")
+    if _origin_locked(title):
+        raise StateConflict("Este título veio de uma venda ou nota: ele fica no histórico da origem.",
+                            code="title_from_document")
+    if title.installments.filter(deleted_at__isnull=True, paid_amount__gt=0).exists():
+        raise StateConflict("O título tem parcela com baixa: desfaça a baixa antes.", code="title_paid")
+    approver = authorize_with_password(user, title.account, "finance.delete", approval,
+                                       message="Digite usuário e senha de quem pode excluir no financeiro.")
+    title.installments.filter(deleted_at__isnull=True).update(deleted_at=timezone.now(), updated_at=timezone.now())
+    title.delete()
+    record_audit(action=AuditLog.Action.DELETED, instance=title, actor=user, reason=reason,
+                 metadata={"approved_by": approver.pk, "approved_by_name": approver.get_full_name() or approver.username})
+    return approver

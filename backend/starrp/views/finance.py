@@ -111,10 +111,32 @@ class FinancialTitleViewSet(FinanceView, TenantViewSet):
         ensure_recurring(request.account)  # sem Celery, as recorrências do dia nascem aqui
         return super().list(request, *args, **kwargs)
 
+    # Pedir a exclusão é de quem cancela; AUTORIZAR (usuário e senha) é de quem tem `finance.delete`.
+    action_permissions = {"replan": "finance.update", "remove": "finance.manage"}
+
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
         """Cancela um título lançado à mão que não tem baixa."""
         return Response(self.get_serializer(finance.cancel_title(self.get_object(), request.user)).data)
+
+    @action(detail=True, methods=["post"])
+    def replan(self, request, pk=None):
+        """Edita as parcelas sem baixa: {"installments": [{"id"?, "due_date", "amount", "discount"}]}."""
+        title = self.get_object()
+        self.check_writable(title)
+        body = s.PlanSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        plan = [dict(row) for row in body.validated_data["installments"]]
+        finance.replan_installments(title, plan, request.user)
+        return Response(self.get_serializer(self.get_queryset().get(pk=title.pk)).data)
+
+    @action(detail=True, methods=["post"])
+    def remove(self, request, pk=None):
+        """Exclui um título JÁ cancelado: {"reason", "approval": {"username", "password"}}."""
+        title = self.get_object()
+        self.check_writable(title)
+        finance.delete_cancelled_title(title, request.user, request.data.get("approval"), request.data.get("reason"))
+        return Response(status=204)
 
 
 class InstallmentViewSet(FinanceView, TenantViewSet):

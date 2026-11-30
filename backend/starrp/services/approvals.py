@@ -78,6 +78,15 @@ def authorize(user, account, store, code, approval=None):
     raise ApprovalRequired(code="approval_required")
 
 
+def authorize_with_password(user, account, code, approval=None, message=None):
+    """Ação que exige SEMPRE usuário e senha (mesmo de quem já tem a permissão, que confirma digitando a própria),
+    de alguém desta conta com `code`. A senha de ações do caixa não vale: ela é da loja, não de uma pessoa."""
+    approver = _approver_from_credentials(account, approval if isinstance(approval, dict) else {}, code, actor=user)
+    if approver is None:
+        raise ApprovalRequired(message or "Digite usuário e senha de quem autoriza.", code="approval_required")
+    return approver
+
+
 def max_discount_percent(user):
     if is_account_admin(user):
         return Decimal("100")

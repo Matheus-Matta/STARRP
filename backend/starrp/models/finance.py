@@ -186,6 +186,9 @@ class Installment(TenantModel):
     interest = MoneyField()
     fine = MoneyField()
     discount = MoneyField()
+    # Parte do `discount` combinada no lançamento (editando a parcela), não numa baixa: desfazer a baixa volta a ela,
+    # e a DRE a conta na competência do título.
+    planned_discount = MoneyField()
     paid_amount = MoneyField()
     # Parte do pago que veio do crédito do cliente/fornecedor (sem dinheiro novo na conta).
     credit_used = MoneyField()

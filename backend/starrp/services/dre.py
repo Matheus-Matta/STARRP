@@ -26,7 +26,8 @@ from decimal import Decimal
 from django.db.models import DecimalField, ExpressionWrapper, F, Q, Sum
 
 from starrp.models import (
-    CashSession, Commission, FinancialCategory, FinancialTitle, FinancialTransaction, InstallmentSettlement, Payment, SaleItem,
+    CashSession, Commission, FinancialCategory, FinancialTitle, FinancialTransaction, Installment, InstallmentSettlement, Payment,
+    SaleItem,
     SaleReturn, SaleReturnItem, StockMovement, TitleStatus,
 )
 from starrp.services.reports import FEE, completed_sales, period
@@ -98,14 +99,20 @@ def _expenses(account, store, start, end):
 
 
 def _settlements(account, store, start, end):
-    """Juros, multa e desconto das baixas do período, cada um na data da SUA baixa (R5-13, R6-06)."""
+    """Juros, multa e desconto das baixas do período, cada um na data da SUA baixa (R5-13, R6-06). O desconto
+    combinado ao lançar (editando a parcela) conta na competência do título, como o total dele."""
     parts = _scoped(InstallmentSettlement.all_objects.filter(
         account=account, deleted_at__isnull=True, installment__title__deleted_at__isnull=True,
         date__range=(start.date(), end.date())), store, "installment__title__store")
+    planned = _scoped(Installment.all_objects.filter(
+        account=account, deleted_at__isnull=True, title__deleted_at__isnull=True, planned_discount__gt=0,
+        title__issue_date__range=(start.date(), end.date())).exclude(title__status=TitleStatus.CANCELLED),
+        store, "title__store")
     out = {}
     for kind in (FinancialTitle.Kind.RECEIVABLE, FinancialTitle.Kind.PAYABLE):
         rows = parts.filter(installment__title__kind=kind)
-        out[kind] = (_sum(rows, "interest") + _sum(rows, "fine"), _sum(rows, "discount"))
+        discounts = _sum(rows, "discount") + _sum(planned.filter(title__kind=kind), "planned_discount")
+        out[kind] = (_sum(rows, "interest") + _sum(rows, "fine"), discounts)
     return out
 
 
@@ -165,7 +172,7 @@ def _build(account, store, params):
                                                             closed_at__range=(start, end)), store), "difference")
     expenses = _expenses(account, store, start, end)
     expenses += [{"category": name, "amount": value} for name, value in (
-        ("Juros e multas pagos", paid), ("Descontos concedidos em baixas", given),
+        ("Juros e multas pagos", paid), ("Descontos concedidos", given),
         ("Perdas e consumo de estoque", _stock_losses(account, store, start, end))) if value]
     expenses_total = sum((line["amount"] for line in expenses), ZERO)
     result = gross_profit - card_fees - commissions + cash_diff - expenses_total
