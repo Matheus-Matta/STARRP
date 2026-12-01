@@ -39,7 +39,8 @@ def active(kind, *, account, purpose=None, pk=None):
 
     qs = Integration.all_objects.filter(account=account, kind=kind, is_active=True, deleted_at__isnull=True)
     if purpose:
-        qs = [i for i in qs if purpose in (i.purposes or [])]
+        # Ligada e com as regras salvas: sem regras a ação fica pendente.
+        qs = [i for i in qs if purpose in (i.purposes or []) and purpose in (i.rules or {})]
     else:
         qs = list(qs)
     chosen = next((i for i in qs if pk and str(i.pk) == str(pk)), None) or next((i for i in qs if i.is_default), None)

@@ -20,6 +20,7 @@ from django.utils import timezone
 from starrp.core.errors import BusinessError
 
 from .base import CheckResult, Field, IntegrationType, Purpose, register
+from .rules import TITLE, title_context
 
 API = "https://api.stripe.com/v1"
 #: Entrega com carimbo mais velho que isso é recusada (reenvio capturado de terceiros).
@@ -58,11 +59,11 @@ class Stripe(IntegrationType):
     purposes = (
         Purpose("receivable_boleto", "Gerar cobrança das contas a receber",
                 "Botão \"Gerar cobrança\" em cada parcela a receber: cria a fatura com o link de pagamento.",
-                default=True),
+                default=True, rules=TITLE),
         Purpose("auto_settle", "Dar baixa automática ao receber",
-                "O aviso de pagamento do Stripe baixa a parcela na conta financeira do Stripe.", default=True),
+                "O aviso de pagamento do Stripe baixa a parcela na conta financeira do Stripe.", default=True, rules=TITLE),
         Purpose("notify_customer", "O Stripe envia a fatura ao cliente",
-                "E-mail do Stripe com o link da fatura (o cliente precisa ter e-mail no cadastro)."),
+                "E-mail do Stripe com o link da fatura (o cliente precisa ter e-mail no cadastro).", rules=TITLE),
     )
 
     # --- API -----------------------------------------------------------------------------------------
@@ -137,7 +138,7 @@ class Stripe(IntegrationType):
             "description": f"{title.description} — parcela {part.number}"[:500],
         }, f"{key}-item")
         invoice = self.call("POST", f"/invoices/{invoice['id']}/finalize", {"auto_advance": "false"}, f"{key}-finalize")
-        if self.does("notify_customer") and customer.email:
+        if self.allows("notify_customer", title_context(title, charge.amount)) and customer.email:
             self.call("POST", f"/invoices/{invoice['id']}/send", None, f"{key}-send")
         return {"external_id": invoice["id"], "url": invoice.get("hosted_invoice_url") or "",
                 "pdf_url": invoice.get("invoice_pdf") or "", "customer_ref": customer_ref}

@@ -4,7 +4,9 @@ O tipo declara, uma vez:
 - `fields`: as configurações que ele usa, com NOME FIXO (o código lê por ele), rótulo, se é obrigatória,
   se é segredo (nunca volta para a tela) e o tipo do campo no formulário;
 - `purposes`: o que a integração pode fazer ("Gerar boleto das contas a receber"...) — a conta liga o que quer;
-- `test()`: a conferência da conexão (opcional).
+- `test()`: a conferência da conexão (opcional);
+- em cada `Purpose`, as `rules` (requisitos: filial, valor, cliente...) que a conta configura em Integrações →
+  Regras. Tudo livre por padrão, mas a ação só funciona depois que as regras dela forem salvas (ver `rules.py`).
 
 A linha da conta (`Integration`) guarda só os valores (`fields`) e o que foi ligado (`purposes`): dá para ter
 várias do mesmo tipo (duas contas do Asaas, duas lojas Shopify), cada uma com o seu nome.
@@ -65,9 +67,14 @@ class Purpose:
     label: str
     description: str = ""
     default: bool = False
+    #: Regras (chaves de `rules.CATALOG`) que a conta configura para esta ação: filial, valor, cliente...
+    rules: tuple = ()
 
     def as_dict(self):
-        return {"key": self.key, "label": self.label, "description": self.description, "default": self.default}
+        from .rules import rules_of
+
+        return {"key": self.key, "label": self.label, "description": self.description, "default": self.default,
+                "rules": [r.as_dict() for r in rules_of(self)]}
 
 
 @dataclass
@@ -114,7 +121,20 @@ class IntegrationType:
         return value
 
     def does(self, purpose):
-        return bool(self.integration and purpose in (self.integration.purposes or []))
+        """A ação está ligada E as regras dela foram salvas (sem regras salvas a ação fica pendente)."""
+        return bool(self.integration and purpose in (self.integration.purposes or [])
+                    and purpose in (self.integration.rules or {}))
+
+    def refusals(self, purpose, ctx):
+        """Por que a integração não age nesta ação com este contexto (vazio = age). Ver `rules.py`."""
+        from .rules import failures
+
+        if self.integration is None:
+            return ["integração não salva"]
+        return failures(self.integration, purpose, ctx)
+
+    def allows(self, purpose, ctx):
+        return not self.refusals(purpose, ctx)
 
     @property
     def webhook_ready(self):

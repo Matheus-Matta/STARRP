@@ -16,6 +16,7 @@ from starrp.models import (
 from starrp.models.platform import Module
 from starrp.serializers import misc as s
 from starrp.services import integrations
+from starrp.services.integrations import rules as integration_rules
 
 
 def crud(name, model, serializer, code, module=Module.BASE, base=TenantViewSet, **attrs):
@@ -121,7 +122,9 @@ class IntegrationViewSet(TenantViewSet):
 
     - GET  /integrations/types/          os tipos: configurações (obrigatórias, segredos) e o que fazem;
     - POST /integrations/check/          testa valores ainda não salvos (etapa do assistente);
-    - POST /integrations/{id}/test/      testa a salva e guarda o resultado.
+    - POST /integrations/{id}/test/      testa a salva e guarda o resultado;
+    - POST /integrations/{id}/rules/     salva as regras das ações (filial, valor, cliente...). Ação ligada sem
+                                         regras salvas não funciona.
     """
     open_to_account = True  # confere por dentro (core/permissions.HasViewPermission)
 
@@ -145,6 +148,16 @@ class IntegrationViewSet(TenantViewSet):
         values = cls.clean(request.data.get("fields") or {}, current.fields if current else {})
         result = cls(values=values).test()
         return Response({"ok": result.ok, "message": result.message, "data": result.data})
+
+    @action(detail=True, methods=["post"])
+    def rules(self, request, pk=None):
+        integration = self.get_object()
+        cls = integrations.get_type(integration.kind)
+        cleaned = integration_rules.clean(cls, request.data.get("rules"), request.account)
+        integration.rules = {**(integration.rules or {}), **cleaned}
+        integration.updated_by = request.user
+        integration.save(update_fields=["rules", "updated_by", "updated_at"])
+        return Response(self.get_serializer(integration).data)
 
     @action(detail=True, methods=["post"])
     def test(self, request, pk=None):

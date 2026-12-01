@@ -8,6 +8,7 @@ import hmac
 import requests
 
 from .base import CheckResult, Field, IntegrationType, Purpose, register
+from .rules import TITLE
 
 BASE_URLS = {"sandbox": "https://api-sandbox.asaas.com/v3", "production": "https://api.asaas.com/v3"}
 
@@ -41,11 +42,11 @@ class Asaas(IntegrationType):
     purposes = (
         Purpose("receivable_boleto", "Gerar cobrança das contas a receber",
                 "Cada parcela marcada vira um boleto/Pix no Asaas — inclusive as das contas recorrentes, que já "
-                "geram o título a receber.", default=True),
+                "geram o título a receber.", default=True, rules=TITLE),
         Purpose("auto_settle", "Dar baixa automática ao receber",
-                "O aviso de pagamento do Asaas baixa a parcela e lança a taxa como despesa.", default=True),
+                "O aviso de pagamento do Asaas baixa a parcela e lança a taxa como despesa.", default=True, rules=TITLE),
         Purpose("notify_customer", "O Asaas avisa o cliente",
-                "E-mail/SMS do Asaas com o boleto e os lembretes de vencimento."),
+                "E-mail/SMS do Asaas com o boleto e os lembretes de vencimento.", rules=TITLE),
     )
 
     @property

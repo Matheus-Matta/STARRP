@@ -15,33 +15,54 @@ from django.utils import timezone
 from starrp.core.errors import BusinessError, StateConflict
 from starrp.models import FinancialAccount, FinancialTitle, Installment, InstallmentCharge, Integration, TitleStatus
 from starrp.services import finance, integrations
+from starrp.services.integrations import rules as integration_rules
 
 PURPOSE = "receivable_boleto"
 
 
 def options(account):
-    """Integrações ativas que geram cobrança (para o botão da parcela)."""
+    """Integrações ativas que geram cobrança (para o botão da parcela). `pending`: ação ligada mas sem regras
+    salvas (não gera até salvar as regras)."""
     rows = Integration.all_objects.filter(account=account, is_active=True, deleted_at__isnull=True)
     out = []
     for row in rows:
         cls = integrations.REGISTRY.get(row.kind)
         if cls and cls.charges and PURPOSE in (row.purposes or []):
             out.append({"id": str(row.pk), "name": row.name, "kind": row.kind, "label": cls.label,
-                        "is_default": row.is_default})
+                        "is_default": row.is_default, "pending": PURPOSE not in (row.rules or {})})
     return out
 
 
-def _integration(account, pk=None):
+def _refused(rows):
+    lines = "; ".join(f"{row.name}: {', '.join(reasons)}" for row, reasons in rows)
+    return BusinessError(f"Nenhuma integração de cobrança aceita esta parcela pelas regras ({lines}).",
+                         code="charge_rules")
+
+
+def _integration(account, pk=None, ctx=None):
+    """A integração da cobrança: a escolhida (que precisa passar nas regras) ou, sem escolha, a que as regras
+    aceitam — a padrão entre elas, ou a única."""
     choices = options(account)
-    chosen = (next((c for c in choices if pk and c["id"] == str(pk)), None) if pk else None)
-    if pk and chosen is None:
-        raise BusinessError("Integração de cobrança não encontrada ou desligada.", code="charge_integration")
-    chosen = chosen or next((c for c in choices if c["is_default"]), None) or (choices[0] if len(choices) == 1 else None)
-    if chosen is None:
+    if pk:
+        chosen = next((c for c in choices if c["id"] == str(pk)), None)
+        if chosen is None:
+            raise BusinessError("Integração de cobrança não encontrada ou desligada.", code="charge_integration")
+        choices = [chosen]
+    if not choices:
         raise BusinessError("Nenhuma integração de cobrança ativa (Integrações → Stripe → \"Gerar cobrança das contas "
-                            "a receber\")." if not choices else "Escolha a integração da cobrança.",
-                            code="charge_integration")
-    return Integration.all_objects.get(pk=chosen["id"])
+                            "a receber\").", code="charge_integration")
+    rows = {str(r.pk): r for r in Integration.all_objects.filter(pk__in=[c["id"] for c in choices])}
+    allowed, refused = [], []
+    for choice in choices:
+        row = rows[choice["id"]]
+        reasons = integration_rules.failures(row, PURPOSE, ctx or {})
+        (refused.append((row, reasons)) if reasons else allowed.append(row))
+    if not allowed:
+        raise _refused(refused)
+    chosen = next((r for r in allowed if r.is_default), None) or (allowed[0] if len(allowed) == 1 else None)
+    if chosen is None:
+        raise BusinessError("Mais de uma integração aceita esta parcela: escolha qual.", code="charge_integration")
+    return chosen
 
 
 @transaction.atomic
@@ -61,7 +82,7 @@ def create(installment, user, integration_pk=None):
     customer = title.customer
     if customer is None:
         raise BusinessError("Informe o cliente do título para gerar a cobrança.", code="charge_customer")
-    integration = _integration(title.account, integration_pk)
+    integration = _integration(title.account, integration_pk, integration_rules.title_context(title, part.balance))
     service = integrations.handler(integration)
     previous = (InstallmentCharge.all_objects.filter(integration=integration, installment__title__customer=customer)
                 .exclude(customer_ref="").order_by("-created_at").values_list("customer_ref", flat=True).first())
@@ -118,8 +139,9 @@ def apply_event(integration, payload):
     amount = Decimal(info["amount"])
     charge.status, charge.paid_amount, charge.paid_at = InstallmentCharge.Status.PAID, amount, info["date"]
     part = charge.installment
-    if not service.does("auto_settle"):
-        charge.note = "Paga no serviço; baixa automática desligada: dê a baixa manualmente."
+    refused = service.refusals("auto_settle", integration_rules.title_context(part.title, amount))
+    if refused:
+        charge.note = f"Paga no serviço; sem baixa automática ({', '.join(refused)}): dê a baixa manualmente."[:255]
     elif part.status not in (TitleStatus.OPEN, TitleStatus.PARTIAL) or amount <= 0:
         charge.note = "Paga no serviço, mas a parcela já estava quitada ou cancelada: confira (pode ser devolução)."
     else:

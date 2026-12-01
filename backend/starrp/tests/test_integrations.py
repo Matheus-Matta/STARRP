@@ -50,6 +50,11 @@ def test_duas_contas_do_asaas_com_segredo_guardado_e_uma_padrao(ctx):
     # editar sem mandar a chave (ou com a máscara) mantém a guardada
     api.patch(f"/api/v1/integrations/{a['id']}/", {"fields": {"api_key": MASK, "environment": "sandbox"}}, format="json")
     assert Integration.all_objects.get(pk=a["id"]).fields["api_key"] == "$aact_A"
+    # Ação ligada sem regras salvas fica pendente: nenhuma age até salvar as regras.
+    assert b["rules_pending"] == ["receivable_boleto"]
+    assert integrations.active("asaas", account=ctx.account, purpose="receivable_boleto") is None
+    for row in (a, b):
+        api.post(f"/api/v1/integrations/{row['id']}/rules/", {"rules": {"receivable_boleto": {}}}, format="json")
     chosen = integrations.active("asaas", account=ctx.account, purpose="receivable_boleto")
     assert chosen.get("api_key") == "$aact_B"
     assert integrations.active("asaas", account=ctx.account, pk=a["id"]).get("api_key") == "$aact_A"

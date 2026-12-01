@@ -204,7 +204,9 @@ class Integration(TenantModel):
     O TIPO (`kind`) é uma classe em `starrp.services.integrations` que declara as configurações (nomes
     fixos, obrigatórias, segredos) e o que a integração pode fazer. Aqui ficam só os valores:
     - `fields`: {nome da configuração: valor}. Segredos (chave da API, tokens) nunca voltam para a tela;
-    - `purposes`: o que a conta ligou (ex.: ["receivable_boleto", "auto_settle"]).
+    - `purposes`: o que a conta ligou (ex.: ["receivable_boleto", "auto_settle"]);
+    - `rules`: {ação: {regra: valor}} — os requisitos de cada ação (filial, valor, cliente...). Ação ligada sem
+      regras salvas fica pendente e não age (ver `services/integrations/rules.py`).
     A conta pode ter várias do mesmo tipo (duas contas do Asaas): `name` as distingue e `is_default`
     diz qual usar quando o título não escolhe.
     """
@@ -215,6 +217,7 @@ class Integration(TenantModel):
     is_default = models.BooleanField(default=False, help_text="A usada quando há mais de uma do mesmo tipo.")
     fields = EncryptedJSONField(default=dict, blank=True)  # cifrado: leva chave da API e tokens
     purposes = models.JSONField(default=list, blank=True)
+    rules = models.JSONField(default=dict, blank=True)
     notes = models.TextField(blank=True)
     last_check_at = models.DateTimeField(null=True, blank=True)
     last_check_ok = models.BooleanField(null=True, blank=True)

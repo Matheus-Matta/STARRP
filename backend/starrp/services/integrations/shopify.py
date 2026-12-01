@@ -40,9 +40,10 @@ class Shopify(IntegrationType):
         Field("location_id", "Local de estoque na Shopify", "text", help="Vazio = o local principal."),
     )
     purposes = (
-        Purpose("import_orders", "Trazer os pedidos como vendas", default=True),
-        Purpose("sync_products", "Enviar produtos e preços"),
-        Purpose("sync_stock", "Enviar o estoque", default=True),
+        Purpose("import_orders", "Trazer os pedidos como vendas", default=True,
+                rules=("min_amount", "max_amount", "require_customer", "require_document")),
+        Purpose("sync_products", "Enviar produtos e preços", rules=("stores", "product_categories")),
+        Purpose("sync_stock", "Enviar o estoque", default=True, rules=("stores", "product_categories")),
     )
 
     @classmethod

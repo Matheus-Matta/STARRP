@@ -13,6 +13,7 @@ from starrp.models import (
     Subscription, SyncConflict, SyncEvent, SyncNode, SyncRun,
 )
 from starrp.services import integrations
+from starrp.services.integrations import rules as integration_rules
 
 # Promoções
 PromotionSerializer = tenant_serializer(Promotion, exclude=["products"])
@@ -390,11 +391,13 @@ class IntegrationSerializer(TenantSerializer):
     purpose_labels = serializers.SerializerMethodField()
     webhook_url = serializers.SerializerMethodField()
     webhook_ready = serializers.SerializerMethodField()
+    rules_pending = serializers.SerializerMethodField()
 
     class Meta:
         model = Integration
         exclude = ["account", "deleted_at"]
-        read_only_fields = ["last_check_at", "last_check_ok", "last_check_message"]
+        # As regras só mudam pela ação própria (POST /integrations/{id}/rules/), que confere cada valor.
+        read_only_fields = ["last_check_at", "last_check_ok", "last_check_message", "rules"]
 
     def _type(self, kind):
         return integrations.get_type(kind)
@@ -410,6 +413,10 @@ class IntegrationSerializer(TenantSerializer):
 
     def get_webhook_url(self, obj):
         return integrations.webhook_url(obj)
+
+    def get_rules_pending(self, obj):
+        """Ações ligadas cujas regras ainda não foram salvas (essas não funcionam)."""
+        return integration_rules.pending(obj)
 
     def get_webhook_ready(self, obj):
         cls = integrations.REGISTRY.get(obj.kind)

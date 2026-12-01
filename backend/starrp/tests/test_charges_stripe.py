@@ -55,6 +55,11 @@ class FakeStripe:
 
 @pytest.fixture
 def fin(ctx):
+    return setup_stripe(ctx)
+
+
+def setup_stripe(ctx):
+    """Conta com o financeiro, a integração Stripe (regras salvas, tudo livre) e um cliente."""
     ctx.account.extra_modules = ["finance"]
     ctx.account.save()
     ctx.bank = FinancialAccount.all_objects.get(account=ctx.account, name="Banco principal")
@@ -63,7 +68,7 @@ def fin(ctx):
         account=ctx.account, kind="stripe", name="Stripe", is_active=True,
         fields={"secret_key": "sk_test_x", "webhook_secret": SECRET, "payment_methods": "boleto_card",
                 "financial_account": str(ctx.stripe_account.pk)},
-        purposes=["receivable_boleto", "auto_settle"])
+        purposes=["receivable_boleto", "auto_settle"], rules={"receivable_boleto": {}, "auto_settle": {}})
     ctx.customer = Customer.all_objects.create(account=ctx.account, name="Ana Cliente", email="ana@example.com")
     return ctx
 
