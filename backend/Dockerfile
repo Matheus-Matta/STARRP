@@ -1,6 +1,6 @@
 # Contexto de build = RAIZ do monorepo (o admin reusa a marca de frontend/public):
 #   docker build -f backend/Dockerfile -t starrp-backend .
-FROM python:3.12-slim
+FROM python:3.15-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DJANGO_ENV=production
 # Versão da tag (backend-v1.0.1 → 1.0.1), pelo workflow de release: vira a release do Sentry.
 ARG APP_VERSION=dev
