@@ -5,6 +5,7 @@ from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.views import View
 from django.views.decorators.csrf import csrf_exempt
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 
 from starrp.models import Integration, IntegrationWebhookEvent
@@ -63,4 +64,25 @@ class IntegrationWebhookView(View):
                 integration=integration, provider_event_id=event_id[:255]
             )
             created = False
+        if cls.charges and event.status in (IntegrationWebhookEvent.Status.RECEIVED, IntegrationWebhookEvent.Status.FAILED):
+            if not _process(integration, event):
+                # 500: o serviço reenvia; o reenvio (mesmo id) processa de novo o que falhou.
+                return _error(500, "Não foi possível processar o evento agora.")
         return JsonResponse({"ok": True, "duplicate": not created, "event_id": str(event.pk)}, status=200)
+
+
+def _process(integration, event):
+    """Aplica o evento da cobrança (baixa da parcela). Falha fica gravada no evento, sem segredo nenhum."""
+    from starrp.services import charges
+
+    try:
+        outcome = charges.apply_event(integration, event.payload)
+    except Exception as error:  # noqa: BLE001 — qualquer falha fica no evento e o serviço reenvia
+        event.status, event.error = IntegrationWebhookEvent.Status.FAILED, f"{type(error).__name__}: {error}"[:2000]
+        event.save(update_fields=["status", "error", "updated_at"])
+        return False
+    event.status = (IntegrationWebhookEvent.Status.PROCESSED if outcome == "processed"
+                    else IntegrationWebhookEvent.Status.IGNORED)
+    event.processed_at, event.error = timezone.now(), ""
+    event.save(update_fields=["status", "processed_at", "error", "updated_at"])
+    return True

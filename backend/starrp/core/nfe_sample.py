@@ -30,7 +30,7 @@ def nfe_xml(*, key="35261012345678000199550010000012341000012345", recipient="11
     <NCM>04031000</NCM><CFOP>5102</CFOP><uCom>UN</uCom><qCom>10.0000</qCom><vUnCom>3.0000000000</vUnCom>
     <vProd>30.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>10.0000</qTrib>
     <vUnTrib>3.0000000000</vUnTrib><indTot>1</indTot>
-    <rastro><nLote>{lot_code}</nLote><qLote>10.000</qLote><dFab>2026-10-01</dFab><dVal>2026-11-30</dVal></rastro>
+    <rastro><nLote>{lot_code}</nLote><qLote>10.000</qLote><dFab>2026-10-01</dFab><dVal>2036-11-30</dVal></rastro>
    </prod><imposto/></det>
   <total><ICMSTot><vProd>78.00</vProd><vNF>82.80</vNF></ICMSTot></total>
   <cobr><dup><nDup>001</nDup><dVenc>2026-11-20</dVenc><vDup>41.40</vDup></dup>

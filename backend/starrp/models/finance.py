@@ -19,8 +19,12 @@ parcela pode usar esse crédito (`Installment.credit_used`) sem mexer em conta n
 O status do título e da parcela é derivado dos valores pagos, e gravado só
 para filtrar rápido — quem grava é `services.finance`, nunca a view.
 """
+import uuid
+from pathlib import Path
+
 from django.db import models
 
+from starrp.core.secrets import private_storage
 from starrp.models.base import (
     AutoCodeMixin, MoneyField, PercentField, StoreModel, TenantModel, alive, code_from, optional_store_fk, user_fk,
 )
@@ -160,6 +164,9 @@ class FinancialTitle(ScheduleMixin, StoreModel):
     recurring = models.ForeignKey("starrp.RecurringTitle", null=True, blank=True, related_name="titles",
                                   on_delete=models.SET_NULL)
     recurring_period = models.DateField(null=True, blank=True)
+    # Organização (painel antes do histórico): quem cuida do título e etiquetas livres ("aluguel", "renegociado").
+    assignee = user_fk("+", verbose_name="Responsável")
+    tags = models.ManyToManyField("starrp.Tag", related_name="financial_titles", blank=True)
 
     class Meta:
         ordering = ["-issue_date"]
@@ -204,6 +211,46 @@ class Installment(TenantModel):
     @property
     def balance(self):
         return self.amount + self.interest + self.fine - self.discount - self.paid_amount
+
+
+class InstallmentCharge(TenantModel):
+    """Cobrança de uma parcela a receber num serviço externo (fatura do Stripe, boleto do Asaas...).
+
+    Quem cria e muda é `services.charges`: a tela gera/cancela, e o webhook do serviço marca paga (e dá a baixa,
+    se a integração faz baixa automática). Uma parcela tem no máximo UMA cobrança pendente por vez.
+    """
+
+    store_lookup = "installment__title__store"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Aguardando pagamento"
+        PAID = "paid", "Paga"
+        CANCELLED = "cancelled", "Cancelada"
+
+    installment = models.ForeignKey(Installment, related_name="charges", on_delete=models.CASCADE)
+    integration = models.ForeignKey("starrp.Integration", related_name="+", on_delete=models.PROTECT)
+    provider = models.CharField(max_length=40)
+    external_id = models.CharField(max_length=120, blank=True, db_index=True)
+    # Cliente no serviço (cus_... no Stripe): reaproveitado nas próximas cobranças do mesmo cliente.
+    customer_ref = models.CharField(max_length=120, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
+    amount = MoneyField()
+    due_date = models.DateField()
+    url = models.URLField(max_length=600, blank=True, help_text="Página de pagamento (boleto/cartão).")
+    pdf_url = models.URLField(max_length=600, blank=True)
+    paid_amount = MoneyField()
+    paid_at = models.DateField(null=True, blank=True)
+    settled = models.BooleanField(default=False, help_text="A baixa da parcela já foi feita por esta cobrança.")
+    note = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["integration", "external_id"], condition=alive() & ~models.Q(external_id=""),
+                                    name="uniq_charge_external"),
+            models.UniqueConstraint(fields=["installment"], condition=alive() & models.Q(status="pending"),
+                                    name="uniq_charge_pending"),
+        ]
 
 
 class InstallmentSettlement(TenantModel):
@@ -302,3 +349,43 @@ class RecurringTitle(ScheduleMixin, StoreModel):
 
     def __str__(self):
         return self.description
+
+
+def attachment_path(_instance, filename):
+    """Nome aleatório na pasta PRIVADA (nunca servida por /media/): o nome original fica só no banco."""
+    return f"finance/{uuid.uuid4().hex}{Path(filename).suffix.lower()[:10]}"
+
+
+class TitleAttachment(TenantModel):
+    """Documento anexado ao título a pagar/receber: comprovante, boleto, nota, contrato...
+
+    Pode ser do título inteiro, de UMA parcela ou de UM pagamento (baixa). O arquivo fica no armazenamento privado
+    e só sai pela API, para quem vê o financeiro (`services/attachments.py`).
+    """
+
+    store_lookup = "title__store"
+
+    class Kind(models.TextChoices):
+        RECEIPT = "receipt", "Comprovante"
+        INVOICE = "invoice", "Nota fiscal"
+        BILL = "bill", "Boleto"
+        CONTRACT = "contract", "Contrato"
+        OTHER = "other", "Outro"
+
+    title = models.ForeignKey(FinancialTitle, related_name="attachments", on_delete=models.CASCADE)
+    installment = models.ForeignKey(Installment, null=True, blank=True, related_name="attachments",
+                                    on_delete=models.CASCADE)
+    settlement = models.ForeignKey(InstallmentSettlement, null=True, blank=True, related_name="attachments",
+                                   on_delete=models.CASCADE)
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.OTHER)
+    file = models.FileField(upload_to=attachment_path, storage=private_storage, max_length=200)
+    name = models.CharField(max_length=200)
+    content_type = models.CharField(max_length=100, blank=True)
+    size = models.PositiveIntegerField(default=0)
+    note = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.name

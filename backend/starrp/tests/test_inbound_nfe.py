@@ -63,7 +63,7 @@ def test_receber_converte_unidade_soma_frete_ipi_no_custo_e_traz_lote_e_duplicat
     assert stock.available(soda) == Decimal("24")
     assert ProductVariant.all_objects.get(pk=soda.pk).last_cost == Decimal("2.2000")
     lot = yogurt.lots.get()
-    assert (lot.lot_number, str(lot.expires_at), lot.quantity) == ("LT-778", "2026-11-30", Decimal("10.000"))
+    assert (lot.lot_number, str(lot.expires_at), lot.quantity) == ("LT-778", "2036-11-30", Decimal("10.000"))
     assert InboundNFe.all_objects.get(pk=nfe["id"]).receiving == InboundNFe.Receiving.RECEIVED
     title = FinancialTitle.all_objects.get(inbound_nfe_id=nfe["id"])
     assert title.kind == "payable" and [i.amount for i in title.installments.all()] == [Decimal("41.40")] * 2

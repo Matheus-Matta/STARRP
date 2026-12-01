@@ -98,6 +98,8 @@ class IntegrationType:
     supports_webhooks = False
     #: Campo secreto usado para autenticar as entregas.
     webhook_secret_field = ""
+    #: Gera cobrança das parcelas a receber (implementa `create_charge`/`cancel_charge`/`charge_event`).
+    charges = False
 
     def __init__(self, integration=None, values=None):
         self.integration = integration
@@ -140,7 +142,7 @@ class IntegrationType:
     def describe(cls):
         return {"key": cls.key, "label": cls.label, "description": cls.description, "category": cls.category,
                 "icon": cls.icon, "logo": cls.logo or None, "docs_url": cls.docs_url, "multiple": cls.multiple, "available": cls.available,
-                "testable": cls.test is not IntegrationType.test,
+                "testable": cls.test is not IntegrationType.test, "charges": cls.charges,
                 "fields": [f.as_dict() for f in cls.fields], "purposes": [p.as_dict() for p in cls.purposes]}
 
     # --- gravação ----------------------------------------------------------------------------------
@@ -210,6 +212,21 @@ class IntegrationType:
     def test(self) -> CheckResult:
         """Confere a conexão com o serviço. Sem teste: a configuração só é guardada."""
         return CheckResult(True, "Configuração guardada (este tipo não tem teste de conexão).")
+
+    # --- cobrança (tipos com `charges = True`) ------------------------------------------------------
+    def create_charge(self, charge, customer) -> dict:
+        """Cria a cobrança no serviço. `charge` (InstallmentCharge ainda sem external_id) traz valor, vencimento e a
+        parcela; `customer` é o cliente do título. Devolve {"external_id", "url", "pdf_url", "customer_ref"}.
+        Falha do serviço: `BusinessError` com a mensagem para a tela."""
+        raise NotImplementedError
+
+    def cancel_charge(self, charge):
+        raise NotImplementedError
+
+    def charge_event(self, payload):
+        """O que a entrega do webhook diz da cobrança: {"external_id", "status": "paid"|"cancelled", "amount",
+        "date"} ou None quando o evento não é de cobrança."""
+        return None
 
 
 REGISTRY: dict[str, type[IntegrationType]] = {}

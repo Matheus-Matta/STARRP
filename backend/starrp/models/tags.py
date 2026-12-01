@@ -13,6 +13,7 @@ class Tag(TenantModel):
     class Scope(models.TextChoices):
         PRODUCT = "product", "Produto"
         CUSTOMER = "customer", "Cliente"
+        FINANCE = "finance", "Financeiro"
 
     scope = models.CharField(max_length=10, choices=Scope.choices)
     name = models.CharField(max_length=40)

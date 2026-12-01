@@ -11,8 +11,10 @@
 """
 from decimal import Decimal, InvalidOperation
 
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Count, Q
+from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
 from rest_framework.decorators import action
@@ -24,11 +26,12 @@ from starrp.core.errors import BusinessError, StateConflict
 from starrp.core.text import decimals_as_text
 from starrp.core.viewsets import TenantViewSet
 from starrp.models import (
-    FinancialAccount, FinancialCategory, FinancialTitle, FinancialTransaction, Installment, RecurringTitle,
+    FinancialAccount, FinancialCategory, FinancialTitle, FinancialTransaction, Installment, InstallmentCharge,
+    RecurringTitle, TitleAttachment, UserProfile,
 )
 from starrp.models.platform import Module
 from starrp.serializers import finance as s
-from starrp.services import cash_flow, finance, ledger, recurring
+from starrp.services import attachments, cash_flow, charges, finance, ledger, recurring
 
 
 class FinanceView:
@@ -100,7 +103,7 @@ class FinancialTitleViewSet(FinanceView, TenantViewSet):
     serializer_class = s.FinancialTitleSerializer
     http_method_names = ["get", "post", "patch", "head", "options"]
     select_related = ("customer", "supplier", "category")
-    prefetch_related = ("installments",)
+    prefetch_related = ("installments__charges__integration", "tags")
     filterset_fields = {"kind": ["exact"], "status": ["exact"], "customer": ["exact"], "supplier": ["exact"],
                         "issue_date": ["gte", "lte"]}
     search_fields = ["description", "document_number", "customer__name", "supplier__name"]
@@ -112,7 +115,10 @@ class FinancialTitleViewSet(FinanceView, TenantViewSet):
         return super().list(request, *args, **kwargs)
 
     # Pedir a exclusão é de quem cancela; AUTORIZAR (usuário e senha) é de quem tem `finance.delete`.
-    action_permissions = {"replan": "finance.update", "remove": "finance.manage"}
+    action_permissions = {"replan": "finance.update", "remove": "finance.manage", "activity": "finance.view",
+                          "attach": "finance.update", "attachment_file": "finance.view",
+                          "remove_attachment": "finance.update", "organize": "finance.update",
+                          "assignees": "finance.view"}
 
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
@@ -130,6 +136,63 @@ class FinancialTitleViewSet(FinanceView, TenantViewSet):
         finance.replan_installments(title, plan, request.user)
         return Response(self.get_serializer(self.get_queryset().get(pk=title.pk)).data)
 
+    # --- painel: anexos, responsável, tags e linha do tempo ------------------------------------------
+    @action(detail=True, methods=["get"])
+    def activity(self, request, pk=None):
+        """Linha do tempo do painel (pagamentos com comprovantes, cobranças, anexos), responsável e tags."""
+        return Response(attachments.activity(self.get_object()))
+
+    @action(detail=True, methods=["post"], url_path="attachments")
+    def attach(self, request, pk=None):
+        """Anexa um arquivo (multipart): file, kind?, note?, installment? OU settlement? (pagamento)."""
+        title = self.get_object()
+        self.check_writable(title)
+        row = attachments.add(title, request.FILES.get("file"), request.user,
+                              installment=request.data.get("installment") or None,
+                              settlement=request.data.get("settlement") or None,
+                              kind=request.data.get("kind") or TitleAttachment.Kind.OTHER, note=request.data.get("note", ""))
+        return Response(attachments.serialize(row), status=201)
+
+    def _attachment(self, title, att):
+        return get_object_or_404(TitleAttachment.all_objects.select_related("installment", "title"), pk=att, title=title,
+                                 deleted_at__isnull=True)
+
+    @action(detail=True, methods=["get"], url_path=r"attachments/(?P<att>[0-9a-f-]{36})")
+    def attachment_file(self, request, pk=None, att=None):
+        """O arquivo do anexo, só pela API (pasta privada). PDF/imagem abrem no navegador; o resto baixa."""
+        row = self._attachment(self.get_object(), att)
+        inline = attachments.extension(row.name) in attachments.INLINE and request.query_params.get("download") != "1"
+        response = FileResponse(row.file.open("rb"), as_attachment=not inline, filename=row.name,
+                                content_type=row.content_type or "application/octet-stream")
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Content-Security-Policy"] = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox"
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    @action(detail=True, methods=["post"], url_path=r"attachments/(?P<att>[0-9a-f-]{36})/remove")
+    def remove_attachment(self, request, pk=None, att=None):
+        title = self.get_object()
+        self.check_writable(title)
+        attachments.remove(self._attachment(title, att), request.user)
+        return Response(status=204)
+
+    @action(detail=True, methods=["post"])
+    def organize(self, request, pk=None):
+        """Responsável e tags, salvos na hora: {"assignee"?: id|null, "tags"?: [nomes]}."""
+        title = self.get_object()
+        self.check_writable(title)
+        attachments.organize(title, request.user, tags=request.data.get("tags"), assignee=request.data.get("assignee"),
+                             set_assignee="assignee" in request.data)
+        return Response(attachments.activity(self.get_queryset().get(pk=title.pk)))
+
+    @action(detail=False, methods=["get"], url_path="assignees")
+    def assignees(self, request):
+        """Quem pode ser responsável: os usuários ativos da conta (nome e id, nada mais)."""
+        users = (get_user_model().objects.filter(
+            is_active=True, pk__in=UserProfile.all_objects.filter(account=request.account, deleted_at__isnull=True)
+            .values("user_id")).order_by("first_name", "username"))
+        return Response([{"id": str(u.pk), "name": u.get_full_name() or u.username} for u in users])
+
     @action(detail=True, methods=["post"])
     def remove(self, request, pk=None):
         """Exclui um título JÁ cancelado: {"reason", "approval": {"username", "password"}}."""
@@ -144,6 +207,8 @@ class InstallmentViewSet(FinanceView, TenantViewSet):
     serializer_class = s.InstallmentSerializer
     http_method_names = ["get", "post", "head", "options"]
     select_related = ("title__customer", "title__supplier")
+    prefetch_related = ("charges__integration",)
+    action_permissions = {"charge": "finance.update", "cancel_charge": "finance.update", "charge_options": "finance.view"}
     filterset_fields = {"title": ["exact"], "status": ["exact"], "due_date": ["gte", "lte"],
                         "title__kind": ["exact"], "title__customer": ["exact"], "title__supplier": ["exact"]}
 
@@ -168,6 +233,29 @@ class InstallmentViewSet(FinanceView, TenantViewSet):
             self.check_account(tx.financial_account)
         part = finance.unsettle(installment, request.user, request.data.get("reason"))
         return Response(self.get_serializer(part).data)
+
+    @action(detail=False, methods=["get"], url_path="charge-options")
+    def charge_options(self, request):
+        """Integrações que geram cobrança (Stripe...): o botão "Gerar cobrança" só aparece se houver alguma."""
+        return Response(charges.options(request.account))
+
+    @action(detail=True, methods=["post"])
+    def charge(self, request, pk=None):
+        """Gera a cobrança da parcela a receber: {"integration"?}. Valor = saldo da parcela."""
+        installment = self.get_object()
+        self.check_writable(installment.title)
+        charges.create(installment, request.user, request.data.get("integration") or None)
+        return Response(self.get_serializer(self.get_queryset().get(pk=installment.pk)).data)
+
+    @action(detail=True, methods=["post"], url_path="cancel-charge")
+    def cancel_charge(self, request, pk=None):
+        """Cancela no serviço a cobrança aguardando pagamento: {"charge"}."""
+        installment = self.get_object()
+        self.check_writable(installment.title)
+        charge = get_object_or_404(InstallmentCharge.all_objects, pk=request.data.get("charge"),
+                                   installment=installment, deleted_at__isnull=True)
+        charges.cancel(charge, request.user)
+        return Response(self.get_serializer(self.get_queryset().get(pk=installment.pk)).data)
 
     @action(detail=True, methods=["get"])
     def credit(self, request, pk=None):

@@ -8,7 +8,7 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
-from . import asaas, shopify  # noqa: F401 — registram os tipos
+from . import asaas, shopify, stripe  # noqa: F401 — registram os tipos
 from .base import MASK, REGISTRY, CheckResult, Field, IntegrationType, Purpose, get_type, kind_choices, register
 
 __all__ = ["MASK", "REGISTRY", "CheckResult", "Field", "IntegrationType", "Purpose", "active", "check",

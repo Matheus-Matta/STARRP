@@ -147,7 +147,9 @@ from starrp.models.finance import (  # noqa: F401
     TitleStatus,
     FinancialTitle,
     Installment,
+    InstallmentCharge,
     InstallmentSettlement,
+    TitleAttachment,
     FinancialTransaction,
     RecurringTitle,
 )

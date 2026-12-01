@@ -10,10 +10,12 @@ from starrp.models import (
     FinancialAccount,
     FinancialCategory,
     FinancialTitle,
+    InstallmentCharge,
     FinancialTransaction,
     Installment,
     RecurringTitle,
 )
+from starrp.serializers.tags import TagNamesField
 from starrp.services import finance, recurring
 
 Money = {"max_digits": 14, "decimal_places": 2}
@@ -64,7 +66,24 @@ class PlanSerializer(serializers.Serializer):
     installments = PlanRowSerializer(many=True, max_length=finance.MAX_INSTALLMENTS)
 
 
+class InstallmentChargeSerializer(serializers.ModelSerializer):
+    integration_name = serializers.CharField(source="integration.name", read_only=True)
+    status_label = serializers.CharField(source="get_status_display", read_only=True)
+
+    class Meta:
+        model = InstallmentCharge
+        fields = ["id", "provider", "integration", "integration_name", "status", "status_label", "amount", "due_date",
+                  "url", "pdf_url", "paid_amount", "paid_at", "settled", "note", "created_at"]
+        read_only_fields = fields
+
+
 class InstallmentSerializer(serializers.ModelSerializer):
+    charges = serializers.SerializerMethodField()
+
+    def get_charges(self, obj) -> list:
+        rows = [c for c in obj.charges.all() if c.deleted_at is None]
+        return InstallmentChargeSerializer(sorted(rows, key=lambda c: c.created_at, reverse=True), many=True).data
+
     balance = serializers.DecimalField(read_only=True, **Money)
     title_description = serializers.CharField(source="title.description", read_only=True)
     kind = serializers.CharField(source="title.kind", read_only=True)
@@ -95,6 +114,7 @@ class FinancialTitleSerializer(TenantSerializer):
     customer_name = serializers.CharField(source="customer.name", read_only=True, default=None)
     supplier_name = serializers.CharField(source="supplier.name", read_only=True, default=None)
     category_name = serializers.CharField(source="category.name", read_only=True, default=None)
+    tags = TagNamesField(read_only=True)
     open_amount = serializers.SerializerMethodField()
     next_due = serializers.SerializerMethodField()
     installment_count = serializers.IntegerField(write_only=True, required=False, default=1, min_value=1,
@@ -109,7 +129,8 @@ class FinancialTitleSerializer(TenantSerializer):
     class Meta:
         model = FinancialTitle
         fields = "__all__"
-        read_only_fields = ["status", "sale", "payment", "inbound_nfe", "recurring", "recurring_period"]
+        # Responsável e tags só pelo painel (`organize`), que confere o usuário e grava no histórico.
+        read_only_fields = ["status", "sale", "payment", "inbound_nfe", "recurring", "recurring_period", "assignee"]
         extra_kwargs = {"issue_date": {"required": False}}
 
     def _open(self, obj):
