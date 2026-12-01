@@ -23,14 +23,14 @@ const variants = z.array(z.record(z.string(), z.any())).optional().refine(
 function fieldSchema(field: FieldDef): ZodType {
   if (field.type === "boolean") return z.boolean().optional();
   if (field.type === "variants") return variants;
-  if (field.type === "grid" || field.type === "seo-preview") return z.any();  // prévia não é dado
+  if (field.type === "grid" || field.type === "seo-preview") return z.any().optional();  // prévia não é dado (zod 4.6: z.any() sozinho recusa campo ausente)
   if (field.type === "metafields") return z.record(z.string(), z.any()).optional().nullable();  // conferido no backend (definições)
   if (["multirelation", "barcodes", "volumes", "tags", "multiselect", "stock-items", "installments", "installment-plan",
        "images", "addresses", "zip-ranges", "promotion-rules"]
     .includes(field.type)) {
     return z.array(z.any()).optional().nullable();
   }
-  if (field.type === "segmented") return z.any();
+  if (field.type === "segmented") return z.any().optional();
   // Horário: a API devolve "12:00:00"; a tela mostra e manda "12:00".
   if (field.type === "time") {
     return z.union([z.string(), z.null()]).optional().superRefine((v, ctx) => {
