@@ -45,11 +45,20 @@ previous="$( (printf '%s\n' "$candidates"; echo "$tag") | grep -v '^$' | sort -u
   echo "${log:-- (nenhum commit nesses caminhos)}"
 } > release-notes.md
 
+# latest só na MAIOR versão final da entidade: um patch de versão antiga (0.1.3 depois da 0.2.0) não puxa o latest para trás.
+latest=false
+if [[ "$prerelease" == false ]]; then
+  highest="$( (git tag --list "${entity}-v*"; echo "$tag") | grep -E "^${entity}-v[0-9]+\.[0-9]+\.[0-9]+$" \
+    | sort -u -V | tail -1)"
+  [[ "$highest" == "$tag" ]] && latest=true
+fi
+
 {
   echo "version=${version}"
   echo "prerelease=${prerelease}"
+  echo "latest=${latest}"
   echo "previous=${previous}"
 } >> "$GITHUB_OUTPUT"
 
-echo "Versão ${version} (pré-release: ${prerelease}; anterior: ${previous:-nenhuma})"
+echo "Versão ${version} (pré-release: ${prerelease}; latest: ${latest}; anterior: ${previous:-nenhuma})"
 cat release-notes.md

@@ -1,6 +1,6 @@
 # Release do FRONTEND: só a tag frontend-v<versão> dispara (ex.: frontend-v1.0.1).
 # Testa, gera a imagem (build do Vue + Caddy) e publica em ghcr.io/<dono>/starrp-web:<versão> (+ <maior>.<menor>,
-# <maior> e latest quando não é pré-release). Release com os commits de frontend/ e shared/ desde a tag anterior.
+# <maior> e latest na maior versão final publicada). Release com os commits de frontend/ e shared/ desde a tag anterior.
 name: Release frontend
 
 on:
@@ -69,7 +69,7 @@ jobs:
             type=raw,value=${{ steps.info.outputs.version }}
             type=match,pattern=frontend-v(\d+\.\d+)\.\d+$,group=1
             type=match,pattern=frontend-v(\d+)\.\d+\.\d+$,group=1
-            type=raw,value=latest,enable=${{ steps.info.outputs.prerelease == 'false' }}
+            type=raw,value=latest,enable=${{ steps.info.outputs.latest == 'true' }}
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # v6
         with:
           context: .

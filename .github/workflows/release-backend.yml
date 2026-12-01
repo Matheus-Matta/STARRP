@@ -1,6 +1,6 @@
 # Release do BACKEND: só a tag backend-v<versão> dispara (ex.: git tag backend-v1.0.1 && git push origin backend-v1.0.1).
 # Testa, gera a imagem Docker e publica em ghcr.io/<dono>/starrp-backend:<versão> (+ <maior>.<menor>, <maior> e latest
-# quando não é pré-release). Cria a Release do GitHub com os commits que mexeram em backend/ desde a tag anterior.
+# na maior versão final publicada). Cria a Release do GitHub com os commits que mexeram em backend/ desde a tag anterior.
 name: Release backend
 
 on:
@@ -67,7 +67,7 @@ jobs:
             type=raw,value=${{ steps.info.outputs.version }}
             type=match,pattern=backend-v(\d+\.\d+)\.\d+$,group=1
             type=match,pattern=backend-v(\d+)\.\d+\.\d+$,group=1
-            type=raw,value=latest,enable=${{ steps.info.outputs.prerelease == 'false' }}
+            type=raw,value=latest,enable=${{ steps.info.outputs.latest == 'true' }}
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # v6
         with:
           context: .
