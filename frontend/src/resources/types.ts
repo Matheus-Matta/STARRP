@@ -353,6 +353,8 @@ export type ResourceDef = {
   /** Painel do registro, acima dos campos e fora do formulário (props `{ ctx }`):
    *  para telas com interação própria, como o vínculo dos itens da NF-e. */
   summary?: Component;
+  /** Painel no fim do registro, logo antes do histórico (props `{ ctx }`): anexos, tags, responsável... */
+  beforeHistory?: Component;
   /** Rodada em lotes: a lista mostra quanto falta e se atualiza até terminar. `label` recebe o que já foi e o total. */
   progress?: { load: () => Promise<{ running: boolean; done: number; total: number; task?: string | null }>; label: (done: number, total: number) => string };
   /** Trabalho em segundo plano: enquanto `while` vale, a tela avisa e relê o registro (e a lista) sozinha. */

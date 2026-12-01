@@ -15,6 +15,7 @@ const CashApprovalDialog = defineAsyncComponent(() => import("@/components/finan
 const CashReportDialog = defineAsyncComponent(() => import("@/components/finance/CashReportDialog.vue"));
 const CashStatementView = defineAsyncComponent(() => import("@/components/finance/CashStatementView.vue"));
 const TitleRemoveDialog = defineAsyncComponent(() => import("@/components/finance/TitleRemoveDialog.vue"));
+const TitleOrganizer = defineAsyncComponent(() => import("@/components/finance/TitleOrganizer.vue"));
 
 export const titleStatus = choices({ open: "Em aberto", partial: "Parcial", paid: "Pago", cancelled: "Cancelado" });
 export const titleKind = choices({ receivable: "A receber", payable: "A pagar" });
@@ -86,6 +87,7 @@ function titles(kind: "receivable" | "payable"): ResourceDef {
     endpoint: "/finance/titles/",
     params: { kind },
     icon: receivable ? "pi pi-arrow-down-left" : "pi pi-arrow-up-right",
+    beforeHistory: TitleOrganizer,
     formActions: [
       { label: "Imprimir", icon: "pi pi-print", run: async ({ id }) => openPrint("titulo", id) },
       { label: "Cancelar título", icon: "pi pi-ban", severity: "danger",

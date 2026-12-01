@@ -11,6 +11,9 @@
  *
  * "Editar parcelas" (título lançado à mão, em aberto): vencimento, valor e desconto das parcelas SEM baixa,
  * incluir e tirar parcela. As que já têm baixa ficam como estão; a soma fecha o total do título.
+ *
+ * "Gerar cobrança" (a receber, com uma integração de cobrança ativa — Stripe): cria a fatura com boleto/cartão
+ * pelo saldo da parcela e mostra o link para mandar ao cliente. O pagamento dá a baixa sozinho (webhook).
  */
 import Button from "primevue/button";
 import DatePicker from "primevue/datepicker";
@@ -18,9 +21,9 @@ import Dialog from "primevue/dialog";
 import Checkbox from "primevue/checkbox";
 import InputText from "primevue/inputtext";
 import InputNumber from "primevue/inputnumber";
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 
-import { financeApi } from "@/api/operations";
+import { type Charge, type ChargeOption, financeApi } from "@/api/operations";
 import InstallmentPlanEditor from "@/components/finance/InstallmentPlanEditor.vue";
 import { useNotify } from "@/composables/useNotify";
 import { date, money } from "@/utils/format";
@@ -32,6 +35,7 @@ type Installment = {
   id: string; number: number; due_date: string; amount: string; paid_amount: string; paid_at: string | null;
   status: string; balance?: string; interest: string; fine: string; discount: string; due_time?: string | null;
   late?: { days_late: number; fine: string; interest: string; updated_balance: string };
+  charges?: Charge[];
 };
 
 const props = defineProps<{ context?: Record<string, unknown> }>();
@@ -128,6 +132,60 @@ async function saveReplan() {
   }
 }
 
+/* Cobrança pelo Stripe (ou outra integração de cobrança). */
+const chargeOptions = ref<ChargeOption[]>([]);
+onMounted(() => {
+  if (receivable.value) void financeApi.chargeOptions().then((r) => { chargeOptions.value = r; }).catch(() => undefined);
+});
+const openRow = (row: Installment) => ["open", "partial"].includes(row.status);
+const pendingCharge = (row: Installment) => row.charges?.find((c) => c.status === "pending");
+const lastCharge = (row: Installment) => pendingCharge(row) ?? row.charges?.find((c) => c.status === "paid");
+const canCharge = (row: Installment) => receivable.value && chargeOptions.value.length > 0 && openRow(row)
+  && !pendingCharge(row) && Boolean(props.context?.customer);
+const choosing = ref<Installment | null>(null);
+const charging = ref<string | null>(null);
+function startCharge(row: Installment) {
+  const options = chargeOptions.value;
+  if (options.length > 1 && !options.some((o) => o.is_default)) choosing.value = row;
+  else void makeCharge(row);
+}
+async function makeCharge(row: Installment, integration?: string) {
+  choosing.value = null;
+  charging.value = row.id;
+  try {
+    await financeApi.charge(row.id, integration);
+    notify.success("Cobrança gerada", "Copie o link e mande ao cliente; o pagamento dá a baixa sozinho.");
+    emit("changed");
+  } catch (error) {
+    notify.error(error, "Não foi possível gerar a cobrança");
+  } finally {
+    charging.value = null;
+  }
+}
+async function copyLink(charge: Charge) {
+  try {
+    await navigator.clipboard.writeText(charge.url);
+    notify.success("Link copiado");
+  } catch {
+    window.prompt("Copie o link da cobrança:", charge.url);
+  }
+}
+const cancelling = ref<{ row: Installment; charge: Charge } | null>(null);
+async function cancelCharge() {
+  if (!cancelling.value || saving.value) return;
+  saving.value = true;
+  try {
+    await financeApi.cancelCharge(cancelling.value.row.id, cancelling.value.charge.id);
+    notify.success("Cobrança cancelada");
+    cancelling.value = null;
+    emit("changed");
+  } catch (error) {
+    notify.error(error, "Não foi possível cancelar a cobrança");
+  } finally {
+    saving.value = false;
+  }
+}
+
 async function settle() {
   if (!settling.value) return;
   if (!form.value.financial_account && form.value.amount > 0) return notify.warn("Escolha a conta.");
@@ -156,7 +214,7 @@ async function settle() {
     <div v-if="canReplan" class="bar">
       <Button label="Editar parcelas" icon="pi pi-pencil" size="small" severity="secondary" outlined @click="startReplan" />
     </div>
-    <div v-else class="table" role="table">
+    <div v-if="rows.length" class="table" role="table">
       <div class="row head" role="row">
         <span>Nº</span><span>Vencimento</span><span class="right">Valor</span><span class="right">Pago</span>
         <span class="right">Saldo</span><span>Situação</span><span />
@@ -175,6 +233,25 @@ async function settle() {
         <span v-else class="paid muted"><small>{{ row.paid_at ? date(row.paid_at) : "" }}</small></span>
         <Button v-if="Number(row.paid_amount) > 0" class="undo" label="Desfazer baixa" icon="pi pi-undo" size="small" severity="danger"
                 text @click="undoing = row; reason = ''" />
+        <div v-if="lastCharge(row) || canCharge(row)" class="charge">
+          <template v-for="c in [lastCharge(row)]" :key="c?.id ?? 'none'">
+            <template v-if="c">
+              <span class="pill" :class="c.status === 'paid' ? 'pill--success' : 'pill--info'">
+                {{ c.integration_name }}: {{ c.status === "paid" ? `paga ${c.paid_at ? date(c.paid_at) : ""}` : `aguardando ${money(c.amount)}` }}
+              </span>
+              <small v-if="c.note && c.status === 'paid'" class="muted">{{ c.note }}</small>
+              <template v-if="c.status === 'pending'">
+                <Button label="Copiar link" icon="pi pi-copy" size="small" text @click="copyLink(c)" />
+                <a :href="c.url" target="_blank" rel="noopener noreferrer" class="link"><i class="pi pi-external-link" /> Abrir</a>
+                <a v-if="c.pdf_url" :href="c.pdf_url" target="_blank" rel="noopener noreferrer" class="link">
+                  <i class="pi pi-file-pdf" /> PDF</a>
+                <Button label="Cancelar cobrança" size="small" severity="danger" text @click="cancelling = { row, charge: c }" />
+              </template>
+            </template>
+          </template>
+          <Button v-if="canCharge(row)" label="Gerar cobrança" icon="pi pi-send" size="small" severity="secondary" outlined
+                  :loading="charging === row.id" @click="startCharge(row)" />
+        </div>
       </div>
     </div>
 
@@ -224,6 +301,24 @@ async function settle() {
       </template>
     </Dialog>
 
+    <Dialog :visible="choosing !== null" modal :header="`Cobrar a parcela ${choosing?.number} por`"
+            :style="{ width: 'min(380px, calc(100vw - 24px))' }" @update:visible="choosing = null">
+      <div class="choose">
+        <Button v-for="o in chargeOptions" :key="o.id" :label="o.name" severity="secondary" outlined
+                @click="choosing && makeCharge(choosing, o.id)" />
+      </div>
+    </Dialog>
+
+    <Dialog :visible="cancelling !== null" modal header="Cancelar a cobrança"
+            :style="{ width: 'min(420px, calc(100vw - 24px))' }" @update:visible="cancelling = null">
+      <p class="muted">A fatura é anulada no {{ cancelling?.charge.integration_name }} e o link para de aceitar pagamento.
+        A parcela continua em aberto; dá para gerar outra cobrança depois.</p>
+      <template #footer>
+        <Button label="Voltar" severity="secondary" text @click="cancelling = null" />
+        <Button label="Cancelar cobrança" icon="pi pi-times" severity="danger" :loading="saving" @click="cancelCharge" />
+      </template>
+    </Dialog>
+
     <Dialog :visible="undoing !== null" modal :header="`Desfazer a baixa da parcela ${undoing?.number}`"
             :style="{ width: 'min(440px, calc(100vw - 24px))' }" @update:visible="undoing = null">
       <p class="muted">A parcela volta a ficar em aberto e o dinheiro sai da conta por um lançamento inverso. O crédito usado volta;
@@ -248,6 +343,9 @@ async function settle() {
        padding: 8px 12px; border-top: 1px solid var(--border-subtle); font-size: 13.5px; }
 .head { border-top: 0; background: var(--surface-sunken); font: 650 11.5px/1.3 var(--font-sans); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
 .undo { grid-column: 1 / -1; justify-self: end; }
+.charge { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 0.35rem; flex-wrap: wrap; }
+.link { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; padding: 0 6px; }
+.choose { display: flex; flex-direction: column; gap: 0.5rem; }
 .overdue { background: var(--danger-subtle); }
 .late { color: var(--danger-text); font-weight: 600; margin-left: 4px; }
 .right { text-align: right; }

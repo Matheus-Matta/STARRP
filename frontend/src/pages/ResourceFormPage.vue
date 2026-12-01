@@ -300,6 +300,8 @@ onBeforeUnmount(() => clearInterval(pollTimer));
       </section>
     </fieldset>
 
+    <component :is="resource.beforeHistory" v-if="!isNew && !loading && resource.beforeHistory"
+               :ctx="{ id: id!, values, reload: () => reload(true) }" />
     <!-- Histórico sempre no fim da página, em qualquer registro já salvo (feed com rolagem própria). -->
     <HistoryFeed v-if="!isNew && !loading" :resource="resource" :id="id!" :version="values.updated_at" />
 

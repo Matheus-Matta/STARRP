@@ -96,6 +96,25 @@ export type AccountStatement = {
 };
 /** Uma parcela editada à mão (título novo ou edição das parcelas sem baixa). */
 export type PlanRow = { id?: string | null; due_date: string; amount: string; discount: string };
+export type TitleAttachment = {
+  id: string; name: string; kind: string; kind_label: string; size: number; content_type: string; note: string;
+  installment: string | null; installment_number: number | null; settlement: string | null; inline: boolean;
+  created_at: string; by: string;
+};
+export type TitleEvent = {
+  id: string; kind: "payment" | "charge" | "attachment"; label: string; tone: string; icon: string; at: string; by: string;
+  note: string; amount?: string; date?: string; url?: string; settlement?: string; installment?: string;
+  attachments: TitleAttachment[];
+};
+export type TitleActivity = {
+  attachments: TitleAttachment[]; events: TitleEvent[]; assignee: string | null; assignee_name: string | null; tags: string[];
+};
+export type ChargeOption = { id: string; name: string; kind: string; label: string; is_default: boolean };
+export type Charge = {
+  id: string; provider: string; integration_name: string; status: "pending" | "paid" | "cancelled"; status_label: string;
+  amount: string; due_date: string; url: string; pdf_url: string; paid_amount: string; paid_at: string | null;
+  settled: boolean; note: string; created_at: string;
+};
 export type SettleInput = {
   financial_account: string | null; amount: string; interest?: string; fine?: string; discount?: string; date?: string;
   use_credit?: boolean; allow_excess?: boolean;
@@ -119,6 +138,32 @@ export const financeApi = {
   removeTitle: (id: string, body: { reason: string; approval: { username: string; password: string } }) =>
     data(http.post(`/finance/titles/${id}/remove/`, body)),
   credit: (installment: string) => data(http.get<{ credit: string; party: string | null }>(`/finance/installments/${installment}/credit/`)),
+  /** Integrações que geram cobrança (Stripe...) — vazio: o botão "Gerar cobrança" não aparece. */
+  chargeOptions: () => data(http.get<ChargeOption[]>("/finance/installments/charge-options/")),
+  /** Gera a cobrança (fatura/boleto) da parcela a receber com o saldo dela. */
+  charge: (installment: string, integration?: string) =>
+    data(http.post(`/finance/installments/${installment}/charge/`, integration ? { integration } : {})),
+  cancelCharge: (installment: string, charge: string) =>
+    data(http.post(`/finance/installments/${installment}/cancel-charge/`, { charge })),
+  /** Painel do título: linha do tempo (pagamentos com comprovantes, cobranças, anexos), responsável e tags. */
+  titleActivity: (id: string) => data(http.get<TitleActivity>(`/finance/titles/${id}/activity/`)),
+  attach: (id: string, file: File, extra: { kind: string; note?: string; installment?: string | null; settlement?: string | null }) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("kind", extra.kind);
+    if (extra.note) form.append("note", extra.note);
+    if (extra.settlement) form.append("settlement", extra.settlement);
+    else if (extra.installment) form.append("installment", extra.installment);
+    return data(http.post<TitleAttachment>(`/finance/titles/${id}/attachments/`, form, { timeout: 120_000 }));
+  },
+  /** O arquivo do anexo (só pela API, com login). */
+  attachmentFile: (id: string, att: string, download = false) =>
+    http.get<Blob>(`/finance/titles/${id}/attachments/${att}/`, { params: download ? { download: 1 } : {},
+                                                                  responseType: "blob", timeout: 120_000 }),
+  removeAttachment: (id: string, att: string) => data(http.post(`/finance/titles/${id}/attachments/${att}/remove/`, {})),
+  organizeTitle: (id: string, body: { assignee?: string | null; tags?: string[] }) =>
+    data(http.post<TitleActivity>(`/finance/titles/${id}/organize/`, body)),
+  assignees: () => data(http.get<{ id: string; name: string }[]>("/finance/titles/assignees/")),
   generateRecurring: (id: string) => data(http.post<{ created: number }>(`/finance/recurring/${id}/generate/`, {})),
   transfer: (body: { source: string; target: string; amount: string; description?: string; date?: string }) =>
     data(http.post<Balances>("/finance/accounts/transfer/", body)),
