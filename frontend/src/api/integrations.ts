@@ -9,7 +9,16 @@ export type IntegrationField = {
   placeholder: string; options: { value: string; label: string }[]; relation: string | null;
   when: Record<string, string[]> | null;
 };
-export type IntegrationPurpose = { key: string; label: string; description: string; default: boolean };
+/** Requisito de uma ação (filial, valor, cliente...). Vazio/desligado = livre. */
+export type IntegrationRuleType = "relations" | "money" | "boolean" | "choices" | "tags";
+export type IntegrationRule = {
+  key: string; label: string; type: IntegrationRuleType; help: string; relation: string | null; scope: string | null;
+  options: { value: string; label: string }[];
+};
+export type IntegrationPurpose = {
+  key: string; label: string; description: string; default: boolean; rules: IntegrationRule[];
+};
+export type RuleValues = Record<string, unknown>;
 export type IntegrationType = {
   key: string; label: string; description: string; category: string; icon: string; logo: string | null; docs_url: string;
   multiple: boolean; available: boolean; testable: boolean; fields: IntegrationField[]; purposes: IntegrationPurpose[];
@@ -17,6 +26,8 @@ export type IntegrationType = {
 export type Integration = {
   id: string; kind: string; kind_label: string; name: string; is_active: boolean; is_default: boolean;
   fields: Record<string, unknown>; purposes: string[]; purpose_labels: string[]; notes: string;
+  /** {ação: {regra: valor}} — só as ações com regras salvas funcionam. */
+  rules: Record<string, RuleValues>; rules_pending: string[];
   last_check_at: string | null; last_check_ok: boolean | null; last_check_message: string; updated_at: string;
 };
 export type IntegrationInput = Partial<Pick<Integration, "kind" | "name" | "is_active" | "is_default" | "fields" |
@@ -38,5 +49,8 @@ export const integrationsApi = {
   /** Testa valores ainda não salvos (com `id`, os segredos em branco usam os guardados). */
   check: (kind: string, fields: Record<string, unknown>, id?: string) =>
     data(http.post<CheckResult>("/integrations/check/", { kind, fields, id }, { timeout: 40_000 })),
+  /** Salva as regras das ações (a ação só funciona depois de salvar as regras dela). */
+  saveRules: (id: string, rules: Record<string, RuleValues>) =>
+    data(http.post<Integration>(`/integrations/${id}/rules/`, { rules })),
   test: (id: string) => data(http.post<CheckResult>(`/integrations/${id}/test/`, {}, { timeout: 40_000 })),
 };

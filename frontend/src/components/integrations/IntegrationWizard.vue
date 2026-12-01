@@ -265,6 +265,8 @@ async function save() {
                 <span><strong>{{ p.label }}</strong><small v-if="p.description">{{ p.description }}</small></span>
               </label>
             </div>
+            <p class="muted"><i class="pi pi-sliders-h" /> Depois de salvar, configure e <strong>salve as regras</strong> de cada
+              ação (filial, valor, cliente...): sem as regras salvas a ação não funciona.</p>
             <p v-if="!type.available" class="muted">Este tipo ainda só guarda a configuração: as ações escolhidas passam a
               valer quando a integração for liberada.</p>
             <div class="iw__switches">

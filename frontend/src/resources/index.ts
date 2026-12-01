@@ -54,3 +54,18 @@ export function findResource(name: string) {
   const resource = byName.get(name);
   return resource && visibleResource(resource);
 }
+
+const clean = (endpoint: string) => `/${endpoint.replace(/^\/+|\/+$/g, "")}/`;
+
+/**
+ * O cadastro que cria registros do `endpoint` de um campo de relação (cliente, fornecedor, categoria...), para
+ * criar ali mesmo num diálogo. Quando vários cadastros usam o mesmo endpoint (a pagar × a receber), vale o que tem
+ * os mesmos parâmetros fixos. Nenhum (ou só leitura / sem "Novo"): undefined.
+ */
+export function findResourceByEndpoint(endpoint: string, params?: Record<string, string>) {
+  const wanted = clean(endpoint);
+  const matches = resources.filter((r) => clean(r.endpoint) === wanted && !r.readOnly && r.creatable !== false);
+  const fixed = (r: ResourceDef) => Object.entries(r.params ?? {}).every(([k, v]) => params?.[k] === v);
+  const resource = matches.find(fixed);
+  return resource && visibleResource(resource);
+}

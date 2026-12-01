@@ -8,15 +8,23 @@
  *
  * `creatable`: digitou "Bebidas" e não existe? Aparece "Criar “Bebidas”" no fim
  * da lista e o cadastro nasce ali mesmo, já selecionado (sem sair do formulário).
+ *
+ * "+ Novo …": em QUALQUER relação cujo cadastro existe (cliente, fornecedor, categoria, conta...) e a pessoa pode
+ * criar, o rodapé da lista abre o formulário completo num diálogo; salvou, o registro já fica escolhido.
  */
 import Button from "primevue/button";
 import MultiSelect from "primevue/multiselect";
 import Select from "primevue/select";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
 
 import { resourceApi, type Row } from "@/api/resource";
 import { useNotify } from "@/composables/useNotify";
-import type { Relation } from "@/resources/types";
+import { findResourceByEndpoint } from "@/resources";
+import { newLabel, type Relation } from "@/resources/types";
+import { useSession } from "@/stores/session";
+
+// Assíncrono: o diálogo usa o FormField, que usa este componente.
+const QuickCreateDialog = defineAsyncComponent(() => import("./QuickCreateDialog.vue"));
 
 const props = defineProps<{
   relation: Relation; multiple?: boolean; invalid?: boolean; placeholder?: string; creatable?: boolean; inputId?: string; disabled?: boolean;
@@ -25,6 +33,7 @@ const props = defineProps<{
 }>();
 const model = defineModel<unknown>();
 const notify = useNotify();
+const session = useSession();
 
 const labelKey = computed(() => props.relation.labelKey ?? "name");
 const valueKey = computed(() => props.relation.valueKey ?? "id");
@@ -45,6 +54,34 @@ const canCreate = computed(() => {
   return props.creatable && text.length > 0 && !loading.value
     && !options.value.some((row) => String(row[labelKey.value]).toLocaleLowerCase("pt-BR") === text);
 });
+
+/** O cadastro do endpoint, se a pessoa pode criar nele (permissão, módulo, só administrador). */
+const target = computed(() => {
+  if (props.size || props.disabled) return null;  // filtro de lista e campo travado não criam
+  const resource = findResourceByEndpoint(props.relation.endpoint, props.relation.params);
+  if (!resource || !session.can(`${resource.permission}.create`) || !session.hasModule(resource.module)) return null;
+  if (resource.accountAdminOnlyWrite && !(session.me?.is_account_admin || session.me?.is_superuser)) return null;
+  return resource;
+});
+const dialog = ref(false);
+const dialogInitial = ref<Record<string, unknown>>({});
+const select = ref<{ hide?: () => void } | null>(null);
+
+function openDialog() {
+  const text = term.value.trim();
+  // O filtro do campo (ex.: categoria de despesa) já vem preenchido; liga/desliga ("true") não é valor de campo.
+  const fixed = Object.entries(props.relation.params ?? {}).filter(([, v]) => v !== "true" && v !== "false");
+  dialogInitial.value = { ...Object.fromEntries(fixed), ...(text ? { [labelKey.value]: text } : {}) };
+  select.value?.hide?.();
+  dialog.value = true;
+}
+
+function pick(row: Row) {
+  known.value.set(row[valueKey.value], row);
+  const value = row[valueKey.value];
+  model.value = props.multiple ? [...((model.value as unknown[]) ?? []), value] : value;
+  term.value = "";
+}
 
 async function search(text = "") {
   loading.value = true;
@@ -79,11 +116,8 @@ async function create() {
   creating.value = true;
   try {
     const row = await resourceApi.create(props.relation.endpoint, { ...props.relation.params, [labelKey.value]: name });
-    known.value.set(row[valueKey.value], row);
-    const value = row[valueKey.value];
-    model.value = props.multiple ? [...((model.value as unknown[]) ?? []), value] : value;
+    pick(row);
     notify.success(`“${name}” criado`);
-    term.value = "";
   } catch (error) {
     notify.error(error, "Não foi possível criar");
   } finally {
@@ -101,28 +135,36 @@ onMounted(async () => {
 
 <template>
   <MultiSelect
-    v-if="multiple" v-model="model" :options="options" :option-label="labelKey" :option-value="valueKey" :input-id="inputId"
+    v-if="multiple" ref="select" v-model="model" :options="options" :option-label="labelKey" :option-value="valueKey" :input-id="inputId"
     :loading="loading" :invalid="invalid" filter display="chip" :placeholder="placeholder ?? 'Selecione'"
     :max-selected-labels="4" selected-items-label="{0} selecionados" :size="size" :fluid="!size" :disabled="disabled"
     @filter="onFilter"
   >
-    <template v-if="creatable" #footer>
-      <div v-if="canCreate" class="create">
-        <Button :label="`Criar “${term.trim()}”`" icon="pi pi-plus" text size="small" :loading="creating" @click="create" />
+    <template v-if="creatable || target" #footer>
+      <div v-if="canCreate || target" class="create">
+        <Button v-if="canCreate" :label="`Criar “${term.trim()}”`" icon="pi pi-plus" text size="small" :loading="creating"
+                @click="create" />
+        <Button v-if="target" :label="`${newLabel(target)}…`" icon="pi pi-plus-circle" text size="small"
+                :title="`Abre o cadastro completo sem sair desta página`" @click="openDialog" />
       </div>
     </template>
   </MultiSelect>
   <Select
-    v-else v-model="model" :options="options" :option-label="labelKey" :option-value="valueKey" :input-id="inputId"
+    v-else ref="select" v-model="model" :options="options" :option-label="labelKey" :option-value="valueKey" :input-id="inputId"
     :loading="loading" :invalid="invalid" filter show-clear :placeholder="placeholder ?? 'Selecione'"
     :size="size" :fluid="!size" :disabled="disabled" @filter="onFilter"
   >
-    <template v-if="creatable" #footer>
-      <div v-if="canCreate" class="create">
-        <Button :label="`Criar “${term.trim()}”`" icon="pi pi-plus" text size="small" :loading="creating" @click="create" />
+    <template v-if="creatable || target" #footer>
+      <div v-if="canCreate || target" class="create">
+        <Button v-if="canCreate" :label="`Criar “${term.trim()}”`" icon="pi pi-plus" text size="small" :loading="creating"
+                @click="create" />
+        <Button v-if="target" :label="`${newLabel(target)}…`" icon="pi pi-plus-circle" text size="small"
+                :title="`Abre o cadastro completo sem sair desta página`" @click="openDialog" />
       </div>
     </template>
   </Select>
+  <QuickCreateDialog v-if="dialog && target" v-model:visible="dialog" :resource="target" :initial="dialogInitial"
+                     @created="pick" />
 </template>
 
 <style scoped>

@@ -2,6 +2,8 @@
 /**
  * Integrações da conta (só o administrador): a lista e o botão de adicionar, que abre o assistente
  * (tipo → configuração → o que vai fazer). Pode haver várias do mesmo tipo (duas contas do Asaas).
+ * Cada ação ligada tem regras (filial, valor, cliente...): ela só funciona depois que as regras forem salvas,
+ * por isso, ao criar, o diálogo de regras abre na sequência.
  */
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import Button from "primevue/button";
@@ -15,6 +17,7 @@ import { type Integration, integrationsApi } from "@/api/integrations";
 import EmptyState from "@/components/common/EmptyState.vue";
 import PageHeader from "@/components/common/PageHeader.vue";
 import IntegrationLogo from "@/components/integrations/IntegrationLogo.vue";
+import IntegrationRulesDialog from "@/components/integrations/IntegrationRulesDialog.vue";
 import IntegrationWizard from "@/components/integrations/IntegrationWizard.vue";
 import { useNotify } from "@/composables/useNotify";
 import { dateTime } from "@/utils/format";
@@ -31,6 +34,21 @@ const typeOf = (kind: string) => types.value.find((t) => t.key === kind);
 const wizard = ref(false);
 const editing = ref<Integration | null>(null);
 const testing = ref<string | null>(null);
+const rulesOpen = ref(false);
+const rulesOf = ref<Integration | null>(null);
+
+function openRules(row: Integration) {
+  rulesOf.value = row;
+  rulesOpen.value = true;
+}
+/** Criou agora (ou ligou ação nova): as regras pendentes precisam ser salvas para funcionar. */
+async function saved(row: Integration) {
+  await refresh();
+  if (row.rules_pending.length) {
+    notify.warn("Configure as regras", "As ações ligadas só funcionam depois que as regras forem salvas.");
+    openRules(row);
+  }
+}
 
 function add() {
   editing.value = null;
@@ -105,7 +123,12 @@ function remove(row: Integration) {
       </Column>
       <Column header="Situação">
         <template #body="{ data }">
-          <Tag :value="data.is_active ? 'Ativa' : 'Desligada'" :severity="data.is_active ? 'success' : 'secondary'" />
+          <div class="integrations__state">
+            <Tag :value="data.is_active ? 'Ativa' : 'Desligada'" :severity="data.is_active ? 'success' : 'secondary'" />
+            <Tag v-if="data.rules_pending.length" value="Regras pendentes" severity="warn" icon="pi pi-exclamation-triangle"
+                 class="integrations__pending" title="Ações sem regras salvas não funcionam. Abra Regras e salve."
+                 @click="openRules(data)" />
+          </div>
         </template>
       </Column>
       <Column header="Última conferência">
@@ -122,6 +145,8 @@ function remove(row: Integration) {
         <template #body="{ data }">
           <Button v-if="typeOf(data.kind)?.testable" icon="pi pi-bolt" text rounded title="Testar conexão"
                   :loading="testing === data.id" aria-label="Testar conexão" @click="test(data)" />
+          <Button icon="pi pi-sliders-h" text rounded title="Regras" aria-label="Regras"
+                  :severity="data.rules_pending.length ? 'warn' : undefined" @click="openRules(data)" />
           <Button icon="pi pi-pencil" text rounded title="Editar" aria-label="Editar" @click="edit(data)" />
           <Button icon="pi pi-trash" text rounded severity="danger" title="Excluir" aria-label="Excluir"
                   @click="remove(data)" />
@@ -129,7 +154,9 @@ function remove(row: Integration) {
       </Column>
     </DataTable>
 
-    <IntegrationWizard v-model:visible="wizard" :types="types" :existing="rows" :editing="editing" @saved="refresh" />
+    <IntegrationWizard v-model:visible="wizard" :types="types" :existing="rows" :editing="editing" @saved="saved" />
+    <IntegrationRulesDialog v-model:visible="rulesOpen" :integration="rulesOf"
+                            :type="rulesOf ? typeOf(rulesOf.kind) ?? null : null" @saved="refresh" />
   </div>
 </template>
 
@@ -140,6 +167,8 @@ function remove(row: Integration) {
 .integrations__name small, .muted { color: var(--text-muted); font-size: 12px; }
 .integrations__purposes { display: flex; flex-wrap: wrap; gap: 4px; }
 .chip { padding: 2px 8px; border-radius: 999px; background: var(--surface-sunken); font-size: 12px; }
+.integrations__state { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.integrations__pending { cursor: pointer; }
 .integrations__check { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; }
 .integrations__check.ok i { color: var(--success-text); }
 .integrations__check.bad i { color: var(--danger-text); }
