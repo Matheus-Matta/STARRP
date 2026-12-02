@@ -216,3 +216,33 @@ def test_assistente_pede_e_o_gerente_autoriza_a_exclusao(fin):
     assert api.get(f"{T}{title['id']}/").status_code == 404
     log = AuditLog.all_objects.get(object_id=title["id"], action=AuditLog.Action.DELETED)
     assert log.actor_id == assistant.pk and log.reason == "lançado em dobro" and log.metadata["approved_by"] == boss.pk
+
+
+def test_a_propria_senha_certa_diz_o_motivo_de_verdade(fin):
+    """Digitando a PRÓPRIA senha não há o que esconder: sem permissão ou superusuário, a mensagem diz o motivo
+    (para a senha de um colega continua a resposta única de "inválidos")."""
+    import pytest as _pytest
+
+    from starrp.core.errors import ApprovalRequired
+    from starrp.services.approvals import authorize_with_password
+
+    buyer = fin.user("compras", "comprador")  # vê o financeiro, não exclui
+    with _pytest.raises(ApprovalRequired) as own:
+        authorize_with_password(buyer, fin.account, "finance.delete", {"username": "compras", "password": "senha123"})
+    assert own.value.detail.code == "approval_forbidden" and "não tem a permissão" in str(own.value.detail)
+    with _pytest.raises(ApprovalRequired) as wrong:
+        authorize_with_password(buyer, fin.account, "finance.delete", {"username": "compras", "password": "errada"})
+    assert wrong.value.detail.code == "approval_invalid"
+    with _pytest.raises(ApprovalRequired) as colleague:  # senha certa de OUTRO sem permissão: resposta única
+        authorize_with_password(fin.admin, fin.account, "finance.delete", {"username": "compras", "password": "senha123"})
+    assert colleague.value.detail.code == "approval_invalid"
+
+    api = fin.client()
+    title = _cancelled(fin, api)
+    fin.admin.is_superuser = True
+    fin.admin.save()
+    sup = api.post(f"{T}{title['id']}/remove/", {"reason": "x",
+                                                  "approval": {"username": fin.admin.username, "password": "senha123"}},
+                   format="json")
+    assert sup.status_code == 403 and sup.json()["error"]["code"] == "approval_superuser"
+    assert FinancialTitle.all_objects.filter(pk=title["id"], deleted_at__isnull=True).exists()

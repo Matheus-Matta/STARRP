@@ -33,7 +33,16 @@ def _approver_from_credentials(account, credentials, code, actor=None):
     profile = (UserProfile.all_objects.select_related("user")
                .filter(account=account, user__username=username, is_active=True, user__is_active=True,
                        user__is_superuser=False, deleted_at__isnull=True).first())
+    own = bool(actor and getattr(actor, "is_authenticated", False) and actor.username == username)
     if profile is None:
+        # A própria pessoa com a própria senha certa: dizer o motivo não entrega senha de ninguém.
+        if own and actor.check_password(password):
+            attempts.succeeded(target, _actor(actor))
+            if actor.is_superuser:
+                raise ApprovalRequired("Usuário de suporte (superusuário) não autoriza ações da conta: digite usuário e "
+                                       "senha de alguém da própria conta com a permissão.", code="approval_superuser")
+            raise ApprovalRequired("Seu usuário não está ativo nesta conta: peça a quem tem a permissão.",
+                                   code="approval_forbidden")
         check_password(password, _DUMMY_HASH)
         attempts.failed(_actor(actor), target)
         raise ApprovalRequired(INVALID, code="approval_invalid")
@@ -44,6 +53,9 @@ def _approver_from_credentials(account, credentials, code, actor=None):
     attempts.succeeded(target, _actor(actor))
     user.profile = profile
     if not has_permission_code(user, code):
+        if own:  # a própria senha: pode dizer o motivo de verdade
+            raise ApprovalRequired("Seu usuário não tem a permissão para autorizar esta ação: peça a quem tem para "
+                                   "digitar o usuário e a senha.", code="approval_forbidden")
         # A MESMA resposta da senha errada (rodada 1, P-11): "não tem permissão" confirmaria que a senha do
         # colega está certa.
         raise ApprovalRequired(INVALID, code="approval_invalid")
