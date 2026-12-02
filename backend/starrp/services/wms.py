@@ -44,7 +44,7 @@ def start_bins(warehouse):
     começava em zero e nada se vendia."""
     target = None
     BinBalance.all_objects.filter(bin__warehouse=warehouse).exclude(quantity=0).update(quantity=0)
-    for balance in StockBalance.all_objects.select_for_update().filter(
+    for balance in StockBalance.all_objects.select_for_update(of=("self",)).filter(
             warehouse=warehouse, deleted_at__isnull=True).exclude(quantity=0).select_related("variant"):
         target = target or default_bin(warehouse)
         left = balance.quantity

@@ -320,7 +320,7 @@ def approve_closing(session, user, reason, approval=None):
 
 def _pending(movement):
     """Relida com trava: recusada/aprovada enquanto a senha era digitada não muda de novo."""
-    movement = CashMovement.all_objects.select_for_update().select_related("session").get(pk=movement.pk)
+    movement = CashMovement.all_objects.select_for_update(of=("self",)).select_related("session").get(pk=movement.pk)
     if movement.status != CashMovement.Status.PENDING:
         raise StateConflict("Este movimento não está aguardando aprovação.", code="movement_not_pending")
     if movement.session.status != CashSession.Status.OPEN:

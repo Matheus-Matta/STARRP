@@ -17,6 +17,8 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
+from rest_framework.exceptions import APIException
+
 from starrp.core.errors import BusinessError, StateConflict
 from starrp.models import FinancialAccount, FinancialTitle, Installment, InstallmentCharge, Integration, TitleStatus
 from starrp.services import attachments, finance, integrations
@@ -71,9 +73,19 @@ def _integration(account, pk=None, ctx=None):
     return chosen
 
 
-@transaction.atomic
 def create(installment, user, integration_pk=None):
-    part = Installment.all_objects.select_for_update().select_related("title__customer").get(pk=installment.pk)
+    """Gera a cobrança. Qualquer erro que não seja de regra vira mensagem com o motivo (nunca "erro interno")."""
+    try:
+        return _create(installment, user, integration_pk)
+    except APIException:
+        raise
+    except Exception as error:  # noqa: BLE001
+        raise unexpected("Boleto", error) from error
+
+
+@transaction.atomic
+def _create(installment, user, integration_pk=None):
+    part = Installment.all_objects.select_for_update(of=("self",)).select_related("title__customer").get(pk=installment.pk)
     title = part.title
     if title.kind != FinancialTitle.Kind.RECEIVABLE:
         raise StateConflict("Só parcela a receber gera cobrança.", code="charge_not_receivable")
@@ -97,14 +109,28 @@ def create(installment, user, integration_pk=None):
         amount=part.balance, due_date=max(part.due_date, timezone.localdate() + timedelta(days=1)),
         customer_ref=previous or "", created_by=user)
     # Falhou no serviço: o BusinessError desfaz a linha (transação) e a mensagem do serviço vai para a tela.
-    result = service.create_charge(charge, customer)
-    charge.external_id = result["external_id"]
-    charge.url, charge.pdf_url = result.get("url", ""), result.get("pdf_url", "")
-    charge.customer_ref = result.get("customer_ref") or charge.customer_ref
-    charge.note = str(result.get("note") or "")[:255]
-    charge.save()
+    try:
+        result = service.create_charge(charge, customer)
+        charge.external_id = str(result["external_id"])
+        charge.url, charge.pdf_url = result.get("url") or "", result.get("pdf_url") or ""
+        charge.customer_ref = result.get("customer_ref") or charge.customer_ref
+        charge.note = str(result.get("note") or "")[:255]
+        charge.save()
+    except BusinessError:
+        raise
+    except Exception as error:  # noqa: BLE001 — nada de "erro interno" calado: o motivo vai para a tela e o log
+        raise unexpected(integration.name, error) from error
     _attach_document(charge, user)
     return charge
+
+
+def unexpected(name, error):
+    """Erro que não é regra (resposta fora do formato, banco, rede): registra o traceback no log do servidor e
+    devolve uma mensagem com o motivo para a tela (sem dados sensíveis: só o tipo e o texto curto do erro)."""
+    logger.exception("Falha inesperada ao gerar o boleto (%s)", name)
+    detail = str(error).strip().splitlines()[0][:200] if str(error).strip() else ""
+    return BusinessError(f"{name}: erro inesperado ao gerar o boleto ({type(error).__name__}{': ' + detail if detail else ''}). "
+                         "O detalhe completo ficou no log do servidor.", code="charge_unexpected")
 
 
 def _attach_document(charge, user):
@@ -125,7 +151,7 @@ def _attach_document(charge, user):
 @transaction.atomic
 def attach_document(charge, user):
     """Anexar PDF (de novo): a cobrança pendente/paga cujo PDF não entrou no título."""
-    charge = InstallmentCharge.all_objects.select_for_update().select_related("installment__title", "integration").get(
+    charge = InstallmentCharge.all_objects.select_for_update(of=("self",)).select_related("installment__title", "integration").get(
         pk=charge.pk)
     if not charge.pdf_url:
         raise BusinessError("Esta cobrança não tem PDF no serviço.", code="charge_document")
@@ -177,8 +203,16 @@ def _missing(title):
                    if not any(c.deleted_at is None and c.status in LIVE for c in p.charges.all())]
 
 
-def boleto_state(title):
+def ready(account):
+    """A conta tem integração de cobrança conectada (ativa, com a ação ligada e as regras salvas)?"""
+    return any(not o["pending"] for o in options(account))
+
+
+def boleto_state(title, active=None):
+    """`active`: já se sabe se há integração conectada (a lista calcula uma vez); sem integração, None."""
     if title.kind != FinancialTitle.Kind.RECEIVABLE or title.status == TitleStatus.CANCELLED:
+        return None
+    if not (ready(title.account) if active is None else active):
         return None
     parts, missing = _missing(title)
     if not parts:
@@ -201,10 +235,13 @@ def create_all(title, user, integration_pk=None):
         try:
             create(part, user, integration_pk)
             created += 1
-        except BusinessError as error:
+        except APIException as error:
             errors.append({"number": part.number, "message": str(error.detail)})
+        except Exception as error:  # noqa: BLE001 — uma parcela com problema não derruba as outras
+            errors.append({"number": part.number, "message": str(unexpected("Boleto", error).detail)})
     if not created:
-        raise BusinessError(errors[0]["message"], code="charge_all_failed")
+        lines = "; ".join(f"parcela {e['number']}: {e['message']}" for e in errors[:5])
+        raise BusinessError(f"Nenhum boleto gerado — {lines}", code="charge_all_failed")
     return {"created": created, "errors": errors}
 
 

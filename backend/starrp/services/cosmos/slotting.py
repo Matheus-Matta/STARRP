@@ -368,7 +368,7 @@ def _decide(advice, status, user, document=None):
 @transaction.atomic
 def apply(advice, user):
     """Aceitou: cria a movimentação em RASCUNHO, com o saldo de agora. O estoque só muda quando a equipe confirmar o documento."""
-    advice = StockAdvice.all_objects.select_for_update().select_related("warehouse", "store", "account").get(pk=advice.pk)
+    advice = StockAdvice.all_objects.select_for_update(of=("self",)).select_related("warehouse", "store", "account").get(pk=advice.pk)
     if advice.status != StockAdvice.Status.OPEN:
         raise StateConflict("Esta recomendação já foi decidida.")
     if not advice.moves:

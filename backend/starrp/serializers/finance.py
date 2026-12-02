@@ -148,7 +148,11 @@ class FinancialTitleSerializer(TenantSerializer):
         return str(sum((i.balance for i in self._open(obj)), Decimal("0")))
 
     def get_boleto(self, obj):
-        return charges.boleto_state(obj)
+        # Uma consulta por resposta (a lista inteira usa o mesmo resultado).
+        root = self.root if self.root is not None else self
+        if "_charges_ready" not in root.__dict__:
+            root.__dict__["_charges_ready"] = charges.ready(obj.account)
+        return charges.boleto_state(obj, root.__dict__["_charges_ready"])
 
     def get_next_due(self, obj):
         dates = sorted(i.due_date for i in self._open(obj))

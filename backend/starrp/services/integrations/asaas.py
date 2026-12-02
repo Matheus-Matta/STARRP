@@ -102,9 +102,13 @@ class Asaas(IntegrationType):
             body = response.json()
         except ValueError:
             body = {}
+        if not isinstance(body, dict):
+            body = {}
         if not response.ok:
-            errors = body.get("errors") or []
+            errors = [e for e in (body.get("errors") or []) if isinstance(e, dict)]
             message = "; ".join(str(e.get("description")) for e in errors if e.get("description"))
+            if response.status_code == 401:
+                message = message or "chave da API recusada (confira o ambiente: sandbox × produção)."
             raise BusinessError(f"Asaas: {message or f'respondeu {response.status_code}.'}", code="asaas_error")
         return body
 
@@ -130,13 +134,19 @@ class Asaas(IntegrationType):
         title = part.title
         notify = self.allows("notify_customer", title_context(title, charge.amount))
         customer_ref = charge.customer_ref or self._customer(customer, notify)
-        reference = str(charge.pk)
+        # Estável entre tentativas: a tentativa que falhou no meio (desfeita aqui) é achada lá e não duplica.
+        from starrp.models import InstallmentCharge
+
+        attempt = InstallmentCharge.all_objects.filter(installment=part).exclude(pk=charge.pk).count()
+        reference = f"{part.pk}:{attempt}"
         existing = self.call("GET", "/payments", params={"externalReference": reference, "limit": 1}).get("data") or []
         payment = existing[0] if existing else self.call("POST", "/payments", json={
             "customer": customer_ref, "billingType": self.get("billing_type") or "BOLETO",
             "value": float(charge.amount), "dueDate": charge.due_date.isoformat(),
             "description": f"{title.description} — parcela {part.number}"[:500], "externalReference": reference,
         })
+        if not payment.get("id"):
+            raise BusinessError("Asaas: a cobrança voltou sem identificador. Tente de novo.", code="asaas_error")
         return {"external_id": payment["id"], "url": payment.get("invoiceUrl") or "",
                 "pdf_url": payment.get("bankSlipUrl") or "", "customer_ref": customer_ref,
                 "note": f"Nosso número {payment['nossoNumero']}" if payment.get("nossoNumero") else ""}

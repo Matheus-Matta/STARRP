@@ -286,3 +286,88 @@ def test_quem_so_ve_nao_gera_nem_refaz(fin):
     buyer = fin.client(fin.user("compras", "comprador"))
     assert buyer.post(f"{R}{title}/charge-all/", {}, format="json").status_code == 403
     assert buyer.post(f"{I}{parts[0]['id']}/recharge/", {}, format="json").status_code == 403
+
+
+def test_sem_integracao_conectada_nao_ha_marca_de_boleto(fin):
+    api = fin.client()
+    title, _ = _receivable(api, fin)
+    assert api.get(f"{R}{title}/").json()["boleto"] == "missing"
+    fin.integration.rules = {}  # ação sem regras salvas = não conectada
+    fin.integration.save()
+    assert api.get(f"{R}{title}/").json()["boleto"] is None
+    fin.integration.rules, fin.integration.is_active = {"receivable_boleto": {}}, False
+    fin.integration.save()
+    assert api.get(f"{R}{title}/").json()["boleto"] is None
+    assert api.get(R, {"kind": "receivable"}).json()["results"][0]["boleto"] is None
+
+
+class BrokenAsaas(FakeAsaas):
+    """O serviço responde fora do formato (ou estoura um erro qualquer) em alguma parcela."""
+
+    def __init__(self, explode_on=1):
+        super().__init__()
+        self.explode_on, self.posts = explode_on, 0
+
+    def __call__(self, method, url, **kw):
+        if method == "POST" and url.endswith("/payments"):
+            self.posts += 1
+            if self.posts == self.explode_on:
+                raise RuntimeError("resposta estranha do serviço")
+        return super().__call__(method, url, **kw)
+
+
+def test_erro_inesperado_vira_mensagem_e_nao_erro_interno(fin):
+    api = fin.client()
+    _, parts = _receivable(api, fin)
+    r = _charge(api, parts[0], BrokenAsaas())
+    assert r.status_code == 422, r.content
+    assert r.json()["error"]["code"] == "charge_unexpected"
+    assert "RuntimeError: resposta estranha do serviço" in r.json()["error"]["message"]
+    assert not InstallmentCharge.all_objects.filter(installment_id=parts[0]["id"]).exists()
+
+
+def test_gerar_todos_segue_quando_uma_parcela_falha_e_diz_qual(fin):
+    api = fin.client()
+    title, parts = _receivable(api, fin)
+    first = BrokenAsaas(explode_on=1)
+    with mock.patch(ASAAS, first):
+        r = api.post(f"{R}{title}/charge-all/", {}, format="json")
+    assert r.status_code == 200, r.content
+    assert r.json()["created"] == 1 and r.json()["errors"][0]["number"] == 1
+    assert "RuntimeError" in r.json()["errors"][0]["message"]
+    second = BrokenAsaas(explode_on=99)
+    second.payments = first.payments  # o mesmo Asaas: o que já foi criado lá continua lá
+    with mock.patch(ASAAS, second):  # tenta de novo: a 1 sai, sem duplicar a 2
+        again = api.post(f"{R}{title}/charge-all/", {}, format="json")
+    assert again.json() == {"created": 1, "errors": []}
+    assert api.get(f"{R}{title}/").json()["boleto"] == "generated"
+
+
+def test_nenhum_boleto_gerado_lista_o_motivo_de_cada_parcela(fin):
+    api = fin.client()
+    title, _ = _receivable(api, fin)
+    with mock.patch(ASAAS, FakeAsaas(fail_payment=True)):
+        r = api.post(f"{R}{title}/charge-all/", {}, format="json")
+    message = r.json()["error"]["message"]
+    assert r.status_code == 422 and "parcela 1:" in message and "parcela 2:" in message
+
+
+def test_asaas_criou_mas_a_resposta_se_perdeu_nao_duplica_na_nova_tentativa(fin):
+    class LostAnswer(FakeAsaas):
+        lose = True
+
+        def __call__(self, method, url, **kw):
+            response = super().__call__(method, url, **kw)
+            if method == "POST" and url.endswith("/payments") and self.lose:
+                self.lose = False
+                raise ConnectionResetError("conexão caiu depois de criar")
+            return response
+
+    api = fin.client()
+    _, parts = _receivable(api, fin)
+    fake = LostAnswer()
+    assert _charge(api, parts[0], fake).status_code == 422  # a tela recebe o motivo
+    again = _charge(api, parts[0], fake)
+    assert again.status_code == 200, again.content
+    assert len(fake.payments) == 1  # o boleto criado na 1ª tentativa foi reaproveitado
+    assert again.json()["charges"][0]["status"] == "pending"

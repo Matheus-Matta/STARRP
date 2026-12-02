@@ -77,7 +77,7 @@ def _undo(payment, user, label):
 def change_payment(payment, user, method, *, reason, installments=1, nsu="", authorization_code=""):
     sale = _completed(payment.sale, user, "sales.edit_payment")
     reason = _reason(reason)
-    payment = Payment.all_objects.select_for_update().select_related("method", "cash_session").get(pk=payment.pk)
+    payment = Payment.all_objects.select_for_update(of=("self",)).select_related("method", "cash_session").get(pk=payment.pk)
     if payment.status != Payment.Status.APPROVED:
         raise StateConflict("Só se troca a forma de um pagamento aprovado.", code="payment_not_approved")
     if sale.refunded_amount > 0:  # R4-11: devolvia o PIX em dinheiro e depois trocava o PIX por vale
