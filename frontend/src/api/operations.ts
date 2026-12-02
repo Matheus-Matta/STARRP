@@ -109,7 +109,8 @@ export type TitleEvent = {
 export type TitleActivity = {
   attachments: TitleAttachment[]; events: TitleEvent[]; assignee: string | null; assignee_name: string | null; tags: string[];
 };
-export type ChargeOption = { id: string; name: string; kind: string; label: string; is_default: boolean };
+/** `pending`: ação ligada mas as regras da integração ainda não foram salvas (não gera boleto). */
+export type ChargeOption = { id: string; name: string; kind: string; label: string; is_default: boolean; pending: boolean };
 export type Charge = {
   id: string; provider: string; integration_name: string; status: "pending" | "paid" | "cancelled"; status_label: string;
   amount: string; due_date: string; url: string; pdf_url: string; paid_amount: string; paid_at: string | null;

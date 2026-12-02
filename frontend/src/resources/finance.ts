@@ -4,6 +4,7 @@
  */
 import { defineAsyncComponent } from "vue";
 
+import { ApiError } from "@/api/errors";
 import { financeApi } from "@/api/operations";
 import { resourceApi } from "@/api/resource";
 import { openPrint } from "@/utils/print";
@@ -19,6 +20,16 @@ const TitleOrganizer = defineAsyncComponent(() => import("@/components/finance/T
 
 export const titleStatus = choices({ open: "Em aberto", partial: "Parcial", paid: "Pago", cancelled: "Cancelado" });
 export const titleKind = choices({ receivable: "A receber", payable: "A pagar" });
+/** Gerar boletos: se alguma parcela falhar, a mensagem diz quais e por quê (as outras já saíram). */
+async function chargeAll(id: string) {
+  const result = await financeApi.chargeAll(id);
+  if (result.errors.length) {
+    const lines = result.errors.map((e) => `parcela ${e.number}: ${e.message}`).join(" · ");
+    throw new ApiError(207, "charge_partial", `${result.created} boleto(s) gerado(s), mas falhou — ${lines}`);
+  }
+  return result;
+}
+
 /** Marca da conta a receber: o boleto de cada parcela em aberto já foi gerado e vinculado? */
 const boletoMark = choices({ generated: "Gerado", partial: "Parcial", missing: "Sem boleto" });
 const boletoTones: Record<string, Tone> = { generated: "success", partial: "warning", missing: "danger" };
@@ -96,7 +107,7 @@ function titles(kind: "receivable" | "payable"): ResourceDef {
       ...(receivable ? [{ label: "Gerar boletos", icon: "pi pi-barcode", permission: "finance.update",
         visible: (v: Record<string, unknown>) => v.boleto === "missing" || v.boleto === "partial",
         confirm: "Gerar o boleto de cada parcela em aberto que ainda não tem? Cada um já fica anexado ao título.",
-        success: "Boletos gerados e anexados", run: ({ id }: { id: string }) => financeApi.chargeAll(id) }] : []),
+        success: "Boletos gerados e anexados", run: ({ id }: { id: string }) => chargeAll(id) }] : []),
       { label: "Cancelar título", icon: "pi pi-ban", severity: "danger",
         visible: (v) => v.status === "open" && !v.sale && !v.inbound_nfe,
         confirm: "Cancelar este título? As parcelas saem do que está em aberto.",
@@ -110,7 +121,7 @@ function titles(kind: "receivable" | "payable"): ResourceDef {
       ...(receivable ? [{ label: "Gerar boletos", icon: "pi pi-barcode", permission: "finance.update",
         visible: (row: Record<string, unknown>) => row.boleto === "missing" || row.boleto === "partial",
         confirm: "Gerar o boleto de cada parcela em aberto desta conta que ainda não tem?",
-        success: "Boletos gerados e anexados", run: (row: Record<string, unknown>) => financeApi.chargeAll(String(row.id)) }]
+        success: "Boletos gerados e anexados", run: (row: Record<string, unknown>) => chargeAll(String(row.id)) }]
         : []),
     ],
     deletable: false,
@@ -125,7 +136,10 @@ function titles(kind: "receivable" | "payable"): ResourceDef {
       },
     },
     display: {
-      badges: (v) => [{ label: titleStatus.map[String(v.status)] ?? "", tone: titleTone[String(v.status)] }],
+      // Situação do boleto só com integração de cobrança conectada (sem ela o backend manda `boleto` vazio).
+      badges: (v) => [{ label: titleStatus.map[String(v.status)] ?? "", tone: titleTone[String(v.status)] },
+        v.boleto ? { label: `Boleto: ${boletoMark.map[String(v.boleto)]}`, tone: boletoTones[String(v.boleto)],
+                     icon: "pi pi-barcode" } : null],
       stats: [
         { label: "Valor total", icon: "pi pi-wallet", type: "money", value: (v) => v.total },
         { label: receivable ? "Recebido" : "Pago", icon: "pi pi-check-circle", type: "money",
@@ -176,14 +190,9 @@ function titles(kind: "receivable" | "payable"): ResourceDef {
       { key: "total", label: "Total", type: "money", total: true },
       { key: "open_amount", label: "Em aberto", type: "money", sortable: false, total: true },
       { key: "status", label: "Situação", type: "tag", map: titleStatus.map },
-      // Marca de segurança: cada conta a receber mostra se as parcelas em aberto já têm boleto gerado e vinculado.
-      ...(receivable ? [{ key: "boleto", label: "Boleto", type: "tag" as const, sortable: false, map: boletoMark.map,
-                          tones: boletoTones }] : []),
     ],
     filters: [
       { name: "status", label: "Situação", type: "select", options: titleStatus.options },
-      ...(receivable ? [{ name: "boleto", label: "Boleto", type: "select" as const, options: [
-        { value: "missing", label: "Sem boleto" }, { value: "generated", label: "Boleto gerado" }] }] : []),
       receivable
         ? { name: "customer", label: "Cliente", type: "relation", relation: { endpoint: "/customers/" } }
         : { name: "supplier", label: "Fornecedor", type: "relation", relation: { endpoint: "/suppliers/" } },

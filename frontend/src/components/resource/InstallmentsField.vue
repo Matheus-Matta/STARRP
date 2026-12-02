@@ -135,11 +135,12 @@ async function saveReplan() {
 /* Cobrança pelo Stripe ou Asaas (integrações com `charges`). */
 const chargeOptions = ref<ChargeOption[]>([]);
 onMounted(() => {
-  if (receivable.value) void financeApi.chargeOptions().then((r) => { chargeOptions.value = r; }).catch(() => undefined);
+  if (receivable.value) void financeApi.chargeOptions().then((r) => { chargeOptions.value = r.filter((o) => !o.pending); }).catch(() => undefined);
 });
 const openRow = (row: Installment) => ["open", "partial"].includes(row.status);
 const pendingCharge = (row: Installment) => row.charges?.find((c) => c.status === "pending");
 const lastCharge = (row: Installment) => pendingCharge(row) ?? row.charges?.find((c) => c.status === "paid");
+/* Só integração conectada (ativa, com as regras salvas) gera boleto: sem ela, nada de boleto na parcela. */
 const canCharge = (row: Installment) => receivable.value && chargeOptions.value.length > 0 && openRow(row)
   && !pendingCharge(row) && Boolean(props.context?.customer);
 const choosing = ref<Installment | null>(null);

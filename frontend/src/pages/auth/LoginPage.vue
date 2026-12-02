@@ -8,6 +8,7 @@ import Password from "primevue/password";
 import { ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
+import { authApi } from "@/api/auth";
 import { toApiError } from "@/api/errors";
 import { useTheme } from "@/composables/useTheme";
 import { useSession } from "@/stores/session";
@@ -27,12 +28,30 @@ const features = [
   { icon: "pi pi-chart-line", title: "Financeiro de verdade", text: "Caixa, contas a pagar e receber, DRE e fluxo." },
 ];
 
+/** Usuário e senha certos, mas a sessão não abriu: diz o motivo real (em vez de voltar ao login calado). */
+async function whySessionFailed() {
+  try {
+    await authApi.me();
+    return "Não foi possível abrir a sessão. Recarregue a página e tente de novo.";
+  } catch (e) {
+    const apiError = toApiError(e);
+    if (apiError.status === 401) {
+      return "Usuário e senha certos, mas o navegador não guardou o login (cookie). Entre pelo endereço https oficial "
+        + "do sistema (não por IP ou http) e confira se o navegador não bloqueia cookies deste site.";
+    }
+    return apiError.message || "Seu usuário não está vinculado a nenhuma conta.";
+  }
+}
+
 async function submit() {
   error.value = "";
   loading.value = true;
   try {
     const me = await session.login(username.value, password.value);
-    if (!me) throw new Error("Seu usuário não está vinculado a nenhuma conta.");
+    if (!me) {
+      error.value = await whySessionFailed();
+      return;
+    }
     // Só caminho interno ("/cadastros/..."): nunca outro site (`//x.com`, `https://...`).
     const next = typeof route.query.next === "string" ? route.query.next : "/";
     router.replace(next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/");
