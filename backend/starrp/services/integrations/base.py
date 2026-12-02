@@ -15,6 +15,9 @@ Para criar um tipo novo: uma subclasse com `@register` num módulo deste pacote,
 """
 from dataclasses import dataclass, field as dc_field
 from decimal import Decimal, InvalidOperation
+from urllib.parse import urljoin, urlsplit
+
+import requests
 
 from rest_framework.exceptions import ValidationError
 
@@ -243,10 +246,51 @@ class IntegrationType:
     def cancel_charge(self, charge):
         raise NotImplementedError
 
+    def charge_document(self, charge):
+        """O PDF do boleto/fatura da cobrança, para anexar ao título: (nome do arquivo, bytes) ou None se o serviço
+        não tem. Só busca em endereços do próprio serviço (nunca um endereço qualquer vindo da resposta)."""
+        return None
+
     def charge_event(self, payload):
         """O que a entrega do webhook diz da cobrança: {"external_id", "status": "paid"|"cancelled", "amount",
         "date"} ou None quando o evento não é de cobrança."""
         return None
+
+
+def fetch_document(url, domains, label, max_redirects=3):
+    """Baixa o PDF de uma cobrança SÓ de endereços https do próprio serviço (`domains`, ex.: ("stripe.com",)),
+    conferindo cada redirecionamento: o endereço vem da resposta do serviço, mas nunca é seguido para outro host
+    (rede interna, metadados da nuvem). Falha: `BusinessError` com o nome do serviço."""
+    for _ in range(max_redirects + 1):
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower()
+        if parts.scheme != "https" or not any(host == d or host.endswith(f".{d}") for d in domains):
+            raise BusinessError(f"{label}: endereço do PDF fora do {label}.", code="charge_document")
+        try:
+            response = requests.request("GET", url, timeout=30, allow_redirects=False, headers={"User-Agent": "Starrp"})
+        except requests.RequestException:
+            raise BusinessError(f"{label}: o PDF da cobrança não respondeu.", code="charge_document") from None
+        if response.status_code in (301, 302, 303, 307, 308) and response.headers.get("Location"):
+            url = urljoin(url, response.headers["Location"])
+            continue
+        if not response.ok:
+            raise BusinessError(f"{label}: o PDF da cobrança respondeu {response.status_code}.", code="charge_document")
+        return response.content
+    raise BusinessError(f"{label}: redirecionamentos demais no PDF da cobrança.", code="charge_document")
+
+
+def billing_address(customer):
+    """Endereço de cobrança do cliente: o marcado como cobrança (quando difere da entrega), senão o padrão."""
+    rows = [a for a in customer.addresses.filter(deleted_at__isnull=True)]
+    if not customer.billing_same_as_delivery:
+        found = next((a for a in rows if a.is_billing), None)
+        if found:
+            return found
+    return next((a for a in rows if a.is_default), None) or (rows[0] if rows else None)
+
+
+def digits(value):
+    return "".join(ch for ch in str(value or "") if ch.isdigit())
 
 
 REGISTRY: dict[str, type[IntegrationType]] = {}

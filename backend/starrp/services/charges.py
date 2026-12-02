@@ -1,11 +1,16 @@
-"""Cobrança das parcelas a receber por uma integração (Stripe; Asaas quando implementar `create_charge`).
+"""Cobrança das parcelas a receber por uma integração (Stripe, Asaas).
 
 - `create`: gera a cobrança da parcela (valor = saldo atual) e guarda o link de pagamento;
-- `cancel`: cancela no serviço a cobrança pendente;
+- `cancel`: exclui/cancela no serviço o boleto pendente e tira o PDF dele do título (fica na auditoria);
+- `redo`: exclui o boleto pendente e gera outro na mesma integração (valor = saldo atual);
+- `create_all`: gera os boletos de todas as parcelas em aberto do título que ainda não têm;
+- `boleto_state`: a marca do título na lista — "generated" (todas as parcelas em aberto com boleto),
+  "partial", "missing" ou None (não se aplica: a pagar, cancelado, quitado);
 - `apply_event`: o webhook do serviço (já autenticado) marca a cobrança paga/cancelada e, com a baixa automática
   ligada, dá a baixa da parcela na conta financeira da integração. O valor vem do evento ASSINADO pelo serviço,
   nunca da tela; o mesmo evento repetido não baixa duas vezes (o evento é único e a cobrança guarda `settled`).
 """
+import logging
 from datetime import timedelta
 from decimal import Decimal
 
@@ -14,10 +19,11 @@ from django.utils import timezone
 
 from starrp.core.errors import BusinessError, StateConflict
 from starrp.models import FinancialAccount, FinancialTitle, Installment, InstallmentCharge, Integration, TitleStatus
-from starrp.services import finance, integrations
+from starrp.services import attachments, finance, integrations
 from starrp.services.integrations import rules as integration_rules
 
 PURPOSE = "receivable_boleto"
+logger = logging.getLogger(__name__)
 
 
 def options(account):
@@ -49,7 +55,7 @@ def _integration(account, pk=None, ctx=None):
             raise BusinessError("Integração de cobrança não encontrada ou desligada.", code="charge_integration")
         choices = [chosen]
     if not choices:
-        raise BusinessError("Nenhuma integração de cobrança ativa (Integrações → Stripe → \"Gerar cobrança das contas "
+        raise BusinessError("Nenhuma integração de cobrança ativa (Integrações → Stripe ou Asaas → \"Gerar cobrança das contas "
                             "a receber\").", code="charge_integration")
     rows = {str(r.pk): r for r in Integration.all_objects.filter(pk__in=[c["id"] for c in choices])}
     allowed, refused = [], []
@@ -95,8 +101,39 @@ def create(installment, user, integration_pk=None):
     charge.external_id = result["external_id"]
     charge.url, charge.pdf_url = result.get("url", ""), result.get("pdf_url", "")
     charge.customer_ref = result.get("customer_ref") or charge.customer_ref
+    charge.note = str(result.get("note") or "")[:255]
     charge.save()
+    _attach_document(charge, user)
     return charge
+
+
+def _attach_document(charge, user):
+    """O PDF do boleto/fatura vira anexo da parcela (para achar no título). A cobrança já existe no serviço:
+    falhar aqui não pode desfazê-la — fica a nota e o botão "Anexar PDF" tenta de novo."""
+    if not charge.pdf_url:
+        return None
+    try:
+        with transaction.atomic():
+            return attachments.attach_charge(charge, user)
+    except Exception as error:  # noqa: BLE001 — qualquer falha do download só deixa a nota
+        logger.warning("PDF da cobrança %s não anexado: %s", charge.pk, error)
+        charge.note = "PDF do boleto não anexado: use \"Anexar PDF\" para tentar de novo."
+        charge.save(update_fields=["note", "updated_at"])
+        return None
+
+
+@transaction.atomic
+def attach_document(charge, user):
+    """Anexar PDF (de novo): a cobrança pendente/paga cujo PDF não entrou no título."""
+    charge = InstallmentCharge.all_objects.select_for_update().select_related("installment__title", "integration").get(
+        pk=charge.pk)
+    if not charge.pdf_url:
+        raise BusinessError("Esta cobrança não tem PDF no serviço.", code="charge_document")
+    row = attachments.attach_charge(charge, user)
+    if charge.note.startswith("PDF do boleto não anexado"):
+        charge.note = ""
+        charge.save(update_fields=["note", "updated_at"])
+    return row
 
 
 @transaction.atomic
@@ -108,7 +145,67 @@ def cancel(charge, user):
     charge.status, charge.updated_by = InstallmentCharge.Status.CANCELLED, user
     charge.note = "Cancelada no sistema."
     charge.save()
+    _drop_document(charge, user)
     return charge
+
+
+def _drop_document(charge, user):
+    """Boleto cancelado não pode ficar no título como se valesse: o PDF sai dos anexos (exclusão lógica + auditoria)."""
+    for att in charge.attachments.filter(deleted_at__isnull=True).select_related("title", "installment"):
+        attachments.remove(att, user)
+
+
+def redo(installment, user):
+    """Exclui o boleto aguardando pagamento e gera outro na mesma integração. Se gerar o novo falhar, o antigo
+    já está excluído no serviço: a parcela fica sem boleto e o "Gerar" tenta de novo."""
+    current = (InstallmentCharge.all_objects.filter(installment=installment, status=InstallmentCharge.Status.PENDING,
+                                                    deleted_at__isnull=True).first())
+    if current is None:
+        raise StateConflict("Esta parcela não tem boleto aguardando pagamento para refazer.", code="charge_not_pending")
+    cancel(current, user)
+    return create(installment, user, current.integration_id)
+
+
+OPEN = (TitleStatus.OPEN, TitleStatus.PARTIAL)
+LIVE = (InstallmentCharge.Status.PENDING, InstallmentCharge.Status.PAID)
+
+
+def _missing(title):
+    """Parcelas em aberto (com saldo) sem boleto valendo (aguardando ou pago). Usa o que já veio do prefetch."""
+    parts = [p for p in title.installments.all() if p.deleted_at is None and p.status in OPEN and p.balance > 0]
+    return parts, [p for p in parts
+                   if not any(c.deleted_at is None and c.status in LIVE for c in p.charges.all())]
+
+
+def boleto_state(title):
+    if title.kind != FinancialTitle.Kind.RECEIVABLE or title.status == TitleStatus.CANCELLED:
+        return None
+    parts, missing = _missing(title)
+    if not parts:
+        return None
+    if not missing:
+        return "generated"
+    return "partial" if len(missing) < len(parts) else "missing"
+
+
+def create_all(title, user, integration_pk=None):
+    """Gera os boletos que faltam no título. Cada parcela é uma cobrança própria: a que falhar não desfaz as
+    outras. Devolve {"created": n, "errors": [{"number", "message"}]}."""
+    if title.kind != FinancialTitle.Kind.RECEIVABLE:
+        raise StateConflict("Só conta a receber gera boleto.", code="charge_not_receivable")
+    _, missing = _missing(FinancialTitle.all_objects.prefetch_related("installments__charges").get(pk=title.pk))
+    if not missing:
+        raise StateConflict("Todas as parcelas em aberto já têm boleto.", code="charge_exists")
+    created, errors = 0, []
+    for part in sorted(missing, key=lambda p: p.number):
+        try:
+            create(part, user, integration_pk)
+            created += 1
+        except BusinessError as error:
+            errors.append({"number": part.number, "message": str(error.detail)})
+    if not created:
+        raise BusinessError(errors[0]["message"], code="charge_all_failed")
+    return {"created": created, "errors": errors}
 
 
 def _financial_account(integration):
@@ -133,6 +230,7 @@ def apply_event(integration, payload):
         if charge.status == InstallmentCharge.Status.PENDING:
             charge.status, charge.note = InstallmentCharge.Status.CANCELLED, "Cancelada no serviço."
             charge.save()
+            _drop_document(charge, None)
         return "processed"
     if charge.settled:
         return "processed"  # já baixada por esta cobrança

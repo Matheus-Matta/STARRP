@@ -4,12 +4,14 @@
   parcela ou de um pagamento (baixa). Só tipos de documento/imagem (nada de HTML/SVG/script) e até 10 MB;
 - `remove`: tira o anexo (exclusão lógica: o arquivo continua guardado para a auditoria);
 - `organize`: responsável e tags do título;
+- `attach_charge`: o PDF do boleto/fatura da cobrança gerada (baixado do serviço) vira anexo "Boleto" da parcela;
 - `activity`: a linha do tempo do painel — pagamentos (com os comprovantes deles), cobranças e anexos.
 Tudo que muda vai para o histórico (auditoria) do título.
 """
 from pathlib import Path
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 
 from starrp.core.audit import record_audit
@@ -61,7 +63,7 @@ def _check_file(upload):
 
 
 @transaction.atomic
-def add(title, upload, user, *, installment=None, settlement=None, kind=TitleAttachment.Kind.OTHER, note=""):
+def add(title, upload, user, *, installment=None, settlement=None, kind=TitleAttachment.Kind.OTHER, note="", charge=None):
     title = FinancialTitle.all_objects.select_for_update().get(pk=title.pk)
     if upload is None:
         raise BusinessError("Escolha o arquivo.", code="attachment_empty")
@@ -82,13 +84,30 @@ def add(title, upload, user, *, installment=None, settlement=None, kind=TitleAtt
         installment = settlement.installment
     name = Path(upload.name).name[:200]
     row = TitleAttachment(account_id=title.account_id, title=title, installment=installment, settlement=settlement,
-                          kind=kind, name=name, content_type=ALLOWED[ext], size=upload.size,
+                          charge=charge, kind=kind, name=name, content_type=ALLOWED[ext], size=upload.size,
                           note=str(note or "").strip()[:255], created_by=user)
     row.file.save(name, upload, save=False)
     row.save()
     record_audit(action=AuditLog.Action.UPDATED, instance=title, actor=user, reason=f"Anexo incluído: {name}",
                  changes={"fields": [{"key": "attachments", "field": "Anexos", "from": "—", "to": _where(row)}]})
     return row
+
+
+@transaction.atomic
+def attach_charge(charge, user):
+    """Anexa o PDF do boleto/fatura da cobrança à parcela (uma vez só). Falha do serviço: `BusinessError`."""
+    from starrp.services import integrations
+
+    existing = charge.attachments.filter(deleted_at__isnull=True).first()
+    if existing:
+        return existing
+    document = integrations.handler(charge.integration).charge_document(charge)
+    if not document:
+        return None
+    name, content = document
+    upload = SimpleUploadedFile(name, content, content_type="application/pdf")
+    return add(charge.installment.title, upload, user, installment=charge.installment.pk,
+               kind=TitleAttachment.Kind.BILL, note=f"Cobrança {charge.integration.name}", charge=charge)
 
 
 @transaction.atomic
@@ -150,6 +169,7 @@ def serialize(att):
             "installment": str(att.installment_id) if att.installment_id else None,
             "installment_number": att.installment.number if att.installment_id else None,
             "settlement": str(att.settlement_id) if att.settlement_id else None,
+            "charge": str(att.charge_id) if att.charge_id else None,
             "inline": extension(att.name) in INLINE, "created_at": att.created_at.isoformat(), "by": _user(att.created_by)}
 
 
@@ -159,10 +179,12 @@ def activity(title):
     receivable = title.kind == FinancialTitle.Kind.RECEIVABLE
     atts = list(TitleAttachment.all_objects.filter(title=title, deleted_at__isnull=True)
                 .select_related("installment", "created_by"))
-    by_settlement = {}
+    by_settlement, by_charge = {}, {}
     for att in atts:
         if att.settlement_id:
             by_settlement.setdefault(att.settlement_id, []).append(serialize(att))
+        elif att.charge_id:
+            by_charge.setdefault(att.charge_id, []).append(serialize(att))
     events = []
     settlements = (InstallmentSettlement.all_objects.filter(installment__title=title, deleted_at__isnull=True)
                    .select_related("installment", "created_by"))
@@ -190,10 +212,10 @@ def activity(title):
             "tone": {"paid": "success", "cancelled": "neutral"}.get(charge.status, "info"), "icon": "pi pi-send",
             "at": charge.created_at.isoformat(), "amount": str(charge.amount), "by": _user(charge.created_by),
             "note": charge.get_status_display() + (f" · {charge.note}" if charge.note else ""),
-            "url": charge.url if charge.status == "pending" else "", "attachments": [],
+            "url": charge.url if charge.status == "pending" else "", "attachments": by_charge.get(charge.pk, []),
         })
     for att in atts:
-        if att.settlement_id:
+        if att.settlement_id or att.charge_id:  # vão dentro do pagamento / da cobrança
             continue
         where = f"parcela {att.installment.number}" if att.installment_id else "título"
         events.append({"id": f"a-{att.pk}", "kind": "attachment", "installment": str(att.installment_id or ""),

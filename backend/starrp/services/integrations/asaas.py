@@ -1,14 +1,22 @@
 """Asaas (cobranças: boleto, Pix, cartão). Docs: https://docs.asaas.com
 
-Por enquanto: a configuração e o teste de conexão. A emissão de boletos das contas a receber (as recorrências
-geram títulos a receber, então entram juntas) e a baixa pelo webhook vêm nas próximas fases.
+- `create_charge`: cliente no Asaas (com CPF/CNPJ, reaproveitado) + a cobrança (`/payments`) da parcela;
+  devolve o link da fatura e o PDF do boleto (`bankSlipUrl`), que é anexado ao título;
+- `cancel_charge`: remove a cobrança no Asaas;
+- `charge_event`: o webhook (token conferido) PAYMENT_RECEIVED/PAYMENT_CONFIRMED → paga; PAYMENT_DELETED → cancelada.
+O Asaas não tem chave de idempotência: a cobrança leva `externalReference` = id da cobrança aqui, e antes de criar
+procura por ela (o clique repetido/reenvio não gera boleto duplicado).
 """
 import hmac
+from datetime import date
+from decimal import Decimal
 
 import requests
 
-from .base import CheckResult, Field, IntegrationType, Purpose, register
-from .rules import TITLE
+from starrp.core.errors import BusinessError
+
+from .base import CheckResult, Field, IntegrationType, Purpose, billing_address, digits, fetch_document, register
+from .rules import TITLE, title_context
 
 BASE_URLS = {"sandbox": "https://api-sandbox.asaas.com/v3", "production": "https://api.asaas.com/v3"}
 
@@ -24,6 +32,7 @@ class Asaas(IntegrationType):
     docs_url = "https://docs.asaas.com"
     supports_webhooks = True
     webhook_secret_field = "webhook_token"
+    charges = True
     fields = (
         Field("environment", "Ambiente", "select", required=True, default="sandbox",
               options=(("sandbox", "Sandbox (testes)"), ("production", "Produção")),
@@ -44,7 +53,7 @@ class Asaas(IntegrationType):
                 "Cada parcela marcada vira um boleto/Pix no Asaas — inclusive as das contas recorrentes, que já "
                 "geram o título a receber.", default=True, rules=TITLE),
         Purpose("auto_settle", "Dar baixa automática ao receber",
-                "O aviso de pagamento do Asaas baixa a parcela e lança a taxa como despesa.", default=True, rules=TITLE),
+                "O aviso de pagamento do Asaas baixa a parcela na conta financeira do Asaas.", default=True, rules=TITLE),
         Purpose("notify_customer", "O Asaas avisa o cliente",
                 "E-mail/SMS do Asaas com o boleto e os lembretes de vencimento.", rules=TITLE),
     )
@@ -81,6 +90,76 @@ class Asaas(IntegrationType):
         expected = str(self.get("webhook_token") or "")
         received = str(headers.get("asaas-access-token") or "")
         return bool(expected and received) and hmac.compare_digest(expected.encode(), received.encode())
+
+    # --- cobrança ------------------------------------------------------------------------------------
+    def call(self, method, path, **kwargs):
+        """Chamada que precisa dar certo: erro do Asaas vira `BusinessError` com a mensagem dele."""
+        try:
+            response = self.request(method, path, **kwargs)
+        except requests.RequestException:
+            raise BusinessError("O Asaas não respondeu. Tente de novo em instantes.", code="asaas_unavailable") from None
+        try:
+            body = response.json()
+        except ValueError:
+            body = {}
+        if not response.ok:
+            errors = body.get("errors") or []
+            message = "; ".join(str(e.get("description")) for e in errors if e.get("description"))
+            raise BusinessError(f"Asaas: {message or f'respondeu {response.status_code}.'}", code="asaas_error")
+        return body
+
+    def _customer(self, customer, notify):
+        document = digits(customer.document)
+        if len(document) not in (11, 14):
+            raise BusinessError("Asaas: informe o CPF/CNPJ do cliente para gerar o boleto.", code="charge_customer")
+        found = self.call("GET", "/customers", params={"cpfCnpj": document, "limit": 1}).get("data") or []
+        if found:
+            return found[0]["id"]
+        data = {"name": customer.name[:200], "cpfCnpj": document, "externalReference": str(customer.pk),
+                "notificationDisabled": not notify}
+        if customer.email:
+            data["email"] = customer.email
+        address = billing_address(customer)
+        if address and digits(address.zip_code):
+            data.update({"postalCode": digits(address.zip_code), "address": address.street, "addressNumber": address.number,
+                         "complement": address.complement, "province": address.district})
+        return self.call("POST", "/customers", json=data)["id"]
+
+    def create_charge(self, charge, customer):
+        part = charge.installment
+        title = part.title
+        notify = self.allows("notify_customer", title_context(title, charge.amount))
+        customer_ref = charge.customer_ref or self._customer(customer, notify)
+        reference = str(charge.pk)
+        existing = self.call("GET", "/payments", params={"externalReference": reference, "limit": 1}).get("data") or []
+        payment = existing[0] if existing else self.call("POST", "/payments", json={
+            "customer": customer_ref, "billingType": self.get("billing_type") or "BOLETO",
+            "value": float(charge.amount), "dueDate": charge.due_date.isoformat(),
+            "description": f"{title.description} — parcela {part.number}"[:500], "externalReference": reference,
+        })
+        return {"external_id": payment["id"], "url": payment.get("invoiceUrl") or "",
+                "pdf_url": payment.get("bankSlipUrl") or "", "customer_ref": customer_ref,
+                "note": f"Nosso número {payment['nossoNumero']}" if payment.get("nossoNumero") else ""}
+
+    def charge_document(self, charge):
+        """O PDF do boleto (`bankSlipUrl`): só de *.asaas.com."""
+        content = fetch_document(charge.pdf_url, ("asaas.com",), "Asaas")
+        return f"boleto-parcela-{charge.installment.number}-{charge.external_id}.pdf", content
+
+    def cancel_charge(self, charge):
+        self.call("DELETE", f"/payments/{charge.external_id}")
+
+    def charge_event(self, payload):
+        event, payment = str(payload.get("event") or ""), payload.get("payment") or {}
+        if not payment.get("id"):
+            return None
+        if event in ("PAYMENT_RECEIVED", "PAYMENT_CONFIRMED", "PAYMENT_RECEIVED_IN_CASH"):
+            when = payment.get("clientPaymentDate") or payment.get("paymentDate") or payment.get("confirmedDate")
+            return {"external_id": payment["id"], "status": "paid", "amount": str(Decimal(str(payment.get("value") or 0))),
+                    "date": date.fromisoformat(when) if when else date.today()}
+        if event == "PAYMENT_DELETED":
+            return {"external_id": payment["id"], "status": "cancelled"}
+        return None
 
     def webhook_event_id(self, headers, payload, raw_body=b""):
         return str(payload.get("id") or "")

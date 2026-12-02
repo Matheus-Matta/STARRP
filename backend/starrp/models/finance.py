@@ -377,6 +377,9 @@ class TitleAttachment(TenantModel):
                                     on_delete=models.CASCADE)
     settlement = models.ForeignKey(InstallmentSettlement, null=True, blank=True, related_name="attachments",
                                    on_delete=models.CASCADE)
+    #: O boleto/fatura que veio da cobrança gerada pela integração (anexado sozinho ao gerar).
+    charge = models.ForeignKey("starrp.InstallmentCharge", null=True, blank=True, related_name="attachments",
+                               on_delete=models.SET_NULL)
     kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.OTHER)
     file = models.FileField(upload_to=attachment_path, storage=private_storage, max_length=200)
     name = models.CharField(max_length=200)

@@ -19,13 +19,15 @@ from django.utils import timezone
 
 from starrp.core.errors import BusinessError
 
-from .base import CheckResult, Field, IntegrationType, Purpose, register
+from .base import CheckResult, Field, IntegrationType, Purpose, billing_address, digits, fetch_document, register
 from .rules import TITLE, title_context
 
 API = "https://api.stripe.com/v1"
 #: Entrega com carimbo mais velho que isso é recusada (reenvio capturado de terceiros).
 TOLERANCE_SECONDS = 300
 METHODS = {"boleto_card": ["boleto", "card"], "boleto": ["boleto"], "card": ["card"]}
+#: Versão da API fixa: os campos lidos aqui (invoice.payment_intent, next_action do boleto) não mudam sozinhos.
+API_VERSION = "2024-06-20"
 
 
 def _cents(value):
@@ -39,6 +41,7 @@ class Stripe(IntegrationType):
     description = "Faturas com boleto e cartão para as contas a receber, com baixa automática pelo webhook."
     category = "Cobrança"
     icon = "pi pi-credit-card"
+    logo = "/integrations/stripe.png"
     docs_url = "https://docs.stripe.com/invoicing"
     supports_webhooks = True
     webhook_secret_field = "webhook_secret"
@@ -54,7 +57,8 @@ class Stripe(IntegrationType):
                    "invoice.paid, invoice.voided e invoice.marked_uncollectible, e cole aqui o segredo de assinatura."),
         Field("payment_methods", "Formas de pagamento", "select", default="boleto_card",
               options=(("boleto_card", "Boleto e cartão"), ("boleto", "Só boleto"), ("card", "Só cartão")),
-              help="As formas precisam estar ativas na sua conta do Stripe (Configurações → Formas de pagamento)."),
+              help="As formas precisam estar ativas na sua conta do Stripe (Configurações → Formas de pagamento). "
+                   "\"Só boleto\": com CPF/CNPJ, e-mail e endereço do cliente, o boleto já sai gerado e anexado."),
     )
     purposes = (
         Purpose("receivable_boleto", "Gerar cobrança das contas a receber",
@@ -72,7 +76,7 @@ class Stripe(IntegrationType):
         return str(self.get("secret_key", "")).startswith(("sk_live_", "rk_live_"))
 
     def request(self, method, path, data=None, idempotency_key=None):
-        headers = {"User-Agent": "Starrp"}
+        headers = {"User-Agent": "Starrp", "Stripe-Version": API_VERSION}
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key
         return requests.request(method, f"{API}{path}", auth=(self.get("secret_key", ""), ""), data=data,
@@ -140,8 +144,50 @@ class Stripe(IntegrationType):
         invoice = self.call("POST", f"/invoices/{invoice['id']}/finalize", {"auto_advance": "false"}, f"{key}-finalize")
         if self.allows("notify_customer", title_context(title, charge.amount)) and customer.email:
             self.call("POST", f"/invoices/{invoice['id']}/send", None, f"{key}-send")
-        return {"external_id": invoice["id"], "url": invoice.get("hosted_invoice_url") or "",
-                "pdf_url": invoice.get("invoice_pdf") or "", "customer_ref": customer_ref}
+        result = {"external_id": invoice["id"], "url": invoice.get("hosted_invoice_url") or "",
+                  "pdf_url": invoice.get("invoice_pdf") or "", "customer_ref": customer_ref, "note": ""}
+        if self.get("payment_methods") == "boleto" and invoice.get("payment_intent"):
+            self._boleto(invoice["payment_intent"], customer, key, result)
+        return result
+
+    def _boleto(self, payment_intent, customer, key, result):
+        """Só boleto: confirma o pagamento com o boleto para ele já sair gerado (número + PDF do boleto). Precisa de
+        CPF/CNPJ, e-mail e endereço do cliente; sem eles, ou se o Stripe recusar, fica a fatura (o cliente gera o
+        boleto pelo link)."""
+        address = billing_address(customer)
+        document = digits(customer.document)
+        missing = [label for label, ok in (("CPF/CNPJ", len(document) in (11, 14)), ("e-mail", customer.email),
+                                           ("endereço", address and address.street and address.city
+                                            and address.state and digits(address.zip_code))) if not ok]
+        if missing:
+            result["note"] = f"Boleto não gerado agora (falta {', '.join(missing)} do cliente): o cliente gera pelo link."
+            return
+        line1 = ", ".join(x for x in (address.street, address.number) if x)
+        data = {"payment_method_data[type]": "boleto", "payment_method_data[boleto][tax_id]": document,
+                "payment_method_data[billing_details][name]": customer.name[:256],
+                "payment_method_data[billing_details][email]": customer.email,
+                "payment_method_data[billing_details][address][line1]": line1[:200],
+                "payment_method_data[billing_details][address][line2]": (address.complement or address.district or "")[:200],
+                "payment_method_data[billing_details][address][city]": address.city,
+                "payment_method_data[billing_details][address][state]": address.state,
+                "payment_method_data[billing_details][address][postal_code]": digits(address.zip_code),
+                "payment_method_data[billing_details][address][country]": "BR"}
+        try:
+            intent = self.call("POST", f"/payment_intents/{payment_intent}/confirm", data, f"{key}-boleto")
+        except BusinessError as error:
+            result["note"] = f"Boleto não gerado agora ({error.detail}): o cliente gera pelo link."[:255]
+            return
+        details = (intent.get("next_action") or {}).get("boleto_display_details") or {}
+        if details.get("pdf"):
+            result["pdf_url"] = details["pdf"]
+        if details.get("number"):
+            result["note"] = f"Boleto {details['number']}"[:255]
+
+    def charge_document(self, charge):
+        """O PDF do boleto (quando já gerado) ou da fatura: só de *.stripe.com (o link redireciona para files.stripe.com)."""
+        name = "boleto" if "boleto" in charge.pdf_url else "fatura"
+        content = fetch_document(charge.pdf_url, ("stripe.com",), "Stripe")
+        return f"{name}-parcela-{charge.installment.number}-{charge.external_id}.pdf", content
 
     def cancel_charge(self, charge):
         self.call("POST", f"/invoices/{charge.external_id}/void", None, f"starrp-void-{charge.pk}")

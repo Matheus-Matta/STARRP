@@ -20,8 +20,9 @@ SECRET = "whsec_teste_com_bastante_entropia_123456"
 
 
 class _Response:
-    def __init__(self, status, body):
+    def __init__(self, status, body, content=b"", headers=None):
         self.status_code, self._body, self.ok = status, body, 200 <= status < 300
+        self.content, self.headers = content, headers or {}
 
     def json(self):
         return self._body
@@ -30,10 +31,23 @@ class _Response:
 class FakeStripe:
     """Responde como a API do Stripe e guarda as chamadas."""
 
-    def __init__(self, fail=None):
-        self.calls, self.fail = [], fail
+    PDF = b"%PDF-1.4\n%fatura stripe\n"
 
-    def __call__(self, method, url, auth=None, data=None, headers=None, timeout=None):
+    def __init__(self, fail=None, pdf=None):
+        self.calls, self.fail = [], fail
+        #: Como responde o PDF: None = redireciona para files.stripe.com e entrega; ou um _Response.
+        self.pdf = pdf
+
+    def __call__(self, method, url, auth=None, data=None, headers=None, timeout=None, allow_redirects=True):
+        if url.startswith("https://pay.stripe.com/invoice/"):
+            self.calls.append((method, url, {}, {}))
+            return self.pdf or _Response(302, {}, headers={"Location": "https://files.stripe.com/links/fatura.pdf"})
+        if url.startswith("https://payments.stripe.com/boleto/"):
+            self.calls.append((method, url, {}, {}))
+            return _Response(200, {}, content=self.PDF)
+        if url.startswith("https://files.stripe.com/"):
+            self.calls.append((method, url, {}, {}))
+            return _Response(200, {}, content=self.PDF)
         path = url.split("/v1", 1)[1]
         self.calls.append((method, path, dict(data or {}), dict(headers or {})))
         if self.fail and path.startswith(self.fail):
@@ -47,7 +61,15 @@ class FakeStripe:
         if path.endswith("/finalize"):
             invoice = path.split("/")[2]
             return _Response(200, {"id": invoice, "hosted_invoice_url": f"https://invoice.stripe.com/i/{invoice}",
-                                   "invoice_pdf": f"https://pay.stripe.com/invoice/{invoice}/pdf"})
+                                   "invoice_pdf": f"https://pay.stripe.com/invoice/{invoice}/pdf",
+                                   "payment_intent": f"pi_{invoice}"})
+        if path.startswith("/payment_intents/") and path.endswith("/confirm"):
+            if self.fail and "boleto".startswith(self.fail):
+                return _Response(400, {"error": {"message": "tax_id inválido"}})
+            return _Response(200, {"id": path.split("/")[2], "status": "requires_action", "next_action": {
+                "type": "boleto_display_details", "boleto_display_details": {
+                    "number": "23790.00009 01234.567890 12345.678901 1 99990000010000",
+                    "pdf": "https://payments.stripe.com/boleto/voucher/test_1/pdf"}}})
         if path.endswith("/void"):
             return _Response(200, {"id": path.split("/")[2], "status": "void"})
         return _Response(404, {"error": {"message": "não simulado"}})
@@ -104,7 +126,7 @@ def _webhook(fin, payload, **kw):
 
 def test_stripe_aparece_como_tipo_que_gera_cobranca(fin):
     types = {t["key"]: t for t in fin.client().get("/api/v1/integrations/types/").json()}
-    assert types["stripe"]["charges"] is True and types["asaas"]["charges"] is False
+    assert types["stripe"]["charges"] is True and types["asaas"]["charges"] is True
     assert {f["name"] for f in types["stripe"]["fields"]} >= {"secret_key", "webhook_secret", "financial_account"}
     options = fin.client().get(f"{I}charge-options/").json()
     assert [o["name"] for o in options] == ["Stripe"]
@@ -128,7 +150,7 @@ def test_gera_fatura_com_boleto_e_cartao_e_guarda_o_link(fin):
     assert invoice["payment_settings[payment_method_types][1]"] == "card"
     item = next(c for c in fake.calls if c[1] == "/invoiceitems")[2]
     assert item["amount"] == 10000
-    assert all(c[3].get("Idempotency-Key") for c in fake.calls)  # clique repetido não cria duas faturas
+    assert all(c[3].get("Idempotency-Key") for c in fake.calls if c[0] == "POST")  # clique repetido não cria duas faturas
     assert again.status_code == 409 and again.json()["error"]["code"] == "charge_exists"
 
 

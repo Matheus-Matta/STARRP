@@ -13,7 +13,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, OuterRef, Q
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
@@ -27,7 +27,7 @@ from starrp.core.text import decimals_as_text
 from starrp.core.viewsets import TenantViewSet
 from starrp.models import (
     FinancialAccount, FinancialCategory, FinancialTitle, FinancialTransaction, Installment, InstallmentCharge,
-    RecurringTitle, TitleAttachment, UserProfile,
+    RecurringTitle, TitleAttachment, TitleStatus, UserProfile,
 )
 from starrp.models.platform import Module
 from starrp.serializers import finance as s
@@ -103,10 +103,26 @@ class FinancialTitleViewSet(FinanceView, TenantViewSet):
     serializer_class = s.FinancialTitleSerializer
     http_method_names = ["get", "post", "patch", "head", "options"]
     select_related = ("customer", "supplier", "category")
-    prefetch_related = ("installments__charges__integration", "tags")
+    prefetch_related = ("installments__charges__integration", "installments__charges__attachments", "tags")
     filterset_fields = {"kind": ["exact"], "status": ["exact"], "customer": ["exact"], "supplier": ["exact"],
                         "issue_date": ["gte", "lte"]}
     search_fields = ["description", "document_number", "customer__name", "supplier__name"]
+
+    def get_queryset(self):
+        """`?boleto=missing`: contas a receber com parcela em aberto sem boleto; `?boleto=generated`: todas com boleto."""
+        qs = super().get_queryset()
+        wanted = self.request.query_params.get("boleto")
+        if wanted not in ("missing", "generated"):
+            return qs
+        live = InstallmentCharge.all_objects.filter(installment=OuterRef("pk"), deleted_at__isnull=True,
+                                                    status__in=charges.LIVE)
+        bare = (Installment.all_objects.filter(title=OuterRef("pk"), deleted_at__isnull=True, status__in=charges.OPEN)
+                .annotate(has_live=Exists(live)).filter(has_live=False))
+        any_open = Installment.all_objects.filter(title=OuterRef("pk"), deleted_at__isnull=True, status__in=charges.OPEN)
+        qs = qs.filter(kind=FinancialTitle.Kind.RECEIVABLE).exclude(status=TitleStatus.CANCELLED)
+        if wanted == "missing":
+            return qs.filter(Exists(bare))
+        return qs.filter(Exists(any_open)).exclude(Exists(bare))
 
     def list(self, request, *args, **kwargs):
         from starrp.services.report_closing import ensure_recurring
@@ -118,7 +134,14 @@ class FinancialTitleViewSet(FinanceView, TenantViewSet):
     action_permissions = {"replan": "finance.update", "remove": "finance.manage", "activity": "finance.view",
                           "attach": "finance.update", "attachment_file": "finance.view",
                           "remove_attachment": "finance.update", "organize": "finance.update",
-                          "assignees": "finance.view"}
+                          "assignees": "finance.view", "charge_all": "finance.update"}
+
+    @action(detail=True, methods=["post"], url_path="charge-all")
+    def charge_all(self, request, pk=None):
+        """Gera os boletos de todas as parcelas em aberto que ainda não têm: {"integration"?}."""
+        title = self.get_object()
+        self.check_writable(title)
+        return Response(charges.create_all(title, request.user, request.data.get("integration") or None))
 
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
@@ -207,8 +230,10 @@ class InstallmentViewSet(FinanceView, TenantViewSet):
     serializer_class = s.InstallmentSerializer
     http_method_names = ["get", "post", "head", "options"]
     select_related = ("title__customer", "title__supplier")
-    prefetch_related = ("charges__integration",)
-    action_permissions = {"charge": "finance.update", "cancel_charge": "finance.update", "charge_options": "finance.view"}
+    prefetch_related = ("charges__integration", "charges__attachments")
+    action_permissions = {"charge": "finance.update", "cancel_charge": "finance.update", "charge_document": "finance.update",
+                          "recharge": "finance.update",
+                          "charge_options": "finance.view"}
     filterset_fields = {"title": ["exact"], "status": ["exact"], "due_date": ["gte", "lte"],
                         "title__kind": ["exact"], "title__customer": ["exact"], "title__supplier": ["exact"]}
 
@@ -255,6 +280,24 @@ class InstallmentViewSet(FinanceView, TenantViewSet):
         charge = get_object_or_404(InstallmentCharge.all_objects, pk=request.data.get("charge"),
                                    installment=installment, deleted_at__isnull=True)
         charges.cancel(charge, request.user)
+        return Response(self.get_serializer(self.get_queryset().get(pk=installment.pk)).data)
+
+    @action(detail=True, methods=["post"])
+    def recharge(self, request, pk=None):
+        """Refazer o boleto: exclui o aguardando pagamento (e o PDF dele) e gera outro na mesma integração."""
+        installment = self.get_object()
+        self.check_writable(installment.title)
+        charges.redo(installment, request.user)
+        return Response(self.get_serializer(self.get_queryset().get(pk=installment.pk)).data)
+
+    @action(detail=True, methods=["post"], url_path="charge-document")
+    def charge_document(self, request, pk=None):
+        """Anexa (de novo) o PDF do boleto/fatura da cobrança ao título: {"charge"}."""
+        installment = self.get_object()
+        self.check_writable(installment.title)
+        charge = get_object_or_404(InstallmentCharge.all_objects, pk=request.data.get("charge"),
+                                   installment=installment, deleted_at__isnull=True)
+        charges.attach_document(charge, request.user)
         return Response(self.get_serializer(self.get_queryset().get(pk=installment.pk)).data)
 
     @action(detail=True, methods=["get"])

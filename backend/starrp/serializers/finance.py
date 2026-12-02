@@ -16,7 +16,7 @@ from starrp.models import (
     RecurringTitle,
 )
 from starrp.serializers.tags import TagNamesField
-from starrp.services import finance, recurring
+from starrp.services import charges, finance, recurring
 
 Money = {"max_digits": 14, "decimal_places": 2}
 
@@ -69,11 +69,17 @@ class PlanSerializer(serializers.Serializer):
 class InstallmentChargeSerializer(serializers.ModelSerializer):
     integration_name = serializers.CharField(source="integration.name", read_only=True)
     status_label = serializers.CharField(source="get_status_display", read_only=True)
+    document = serializers.SerializerMethodField()
+
+    def get_document(self, obj):
+        """O anexo com o PDF do boleto/fatura (no título), ou None se ainda não entrou."""
+        row = next((a for a in obj.attachments.all() if a.deleted_at is None), None)
+        return str(row.pk) if row else None
 
     class Meta:
         model = InstallmentCharge
         fields = ["id", "provider", "integration", "integration_name", "status", "status_label", "amount", "due_date",
-                  "url", "pdf_url", "paid_amount", "paid_at", "settled", "note", "created_at"]
+                  "url", "pdf_url", "paid_amount", "paid_at", "settled", "note", "document", "created_at"]
         read_only_fields = fields
 
 
@@ -117,6 +123,8 @@ class FinancialTitleSerializer(TenantSerializer):
     tags = TagNamesField(read_only=True)
     open_amount = serializers.SerializerMethodField()
     next_due = serializers.SerializerMethodField()
+    #: Marca da conta a receber: "generated" (todas as parcelas em aberto com boleto), "partial", "missing" ou None.
+    boleto = serializers.SerializerMethodField()
     installment_count = serializers.IntegerField(write_only=True, required=False, default=1, min_value=1,
                                                  max_value=420)  # 35 anos por mês
     first_due = serializers.DateField(write_only=True, required=False)
@@ -138,6 +146,9 @@ class FinancialTitleSerializer(TenantSerializer):
 
     def get_open_amount(self, obj):
         return str(sum((i.balance for i in self._open(obj)), Decimal("0")))
+
+    def get_boleto(self, obj):
+        return charges.boleto_state(obj)
 
     def get_next_due(self, obj):
         dates = sorted(i.due_date for i in self._open(obj))
