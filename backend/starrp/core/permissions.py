@@ -127,8 +127,10 @@ class HasViewPermission(BasePermission):
             if request.method in SAFE_METHODS or current == "bulk":
                 operation = "view"
             else:
+                # Documentos e compartilhamento (abas comuns do formulário): quem altera o registro.
                 operation = {"create": "create", "update": "update", "partial_update": "update",
-                             "destroy": "delete"}.get(current, "manage")
+                             "destroy": "delete", "documents": "update", "remove_document": "update",
+                             "sharing": "update"}.get(current, "manage")
             code = f"{base}.{operation}"
         return has_permission_code(request.user, code)
 

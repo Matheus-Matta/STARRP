@@ -10,15 +10,17 @@ O que ela faz, uma vez para todas:
 - create/update preenchem conta/loja/autor e gravam auditoria;
 - `/bulk/` executa ações em massa nos selecionados (ver `core/bulk.py`).
 """
+import re
 from collections.abc import Mapping
 
 from django.db import transaction
 from django.db.models import Count, Q
+from django.http import FileResponse
 from django.utils.dateparse import parse_datetime
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from rest_framework.exceptions import ParseError, PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, ParseError, PermissionDenied, ValidationError
 
 from starrp.core.audit import record_audit
 from starrp.core.bulk import BulkActionsMixin
@@ -198,6 +200,71 @@ class TenantViewSet(BulkActionsMixin, viewsets.ModelViewSet):
         rows = history.events(self.get_object(), request.user)
         page = self.paginate_queryset(rows)
         return self.get_paginated_response(page) if page is not None else Response(rows)
+
+    # ── Abas comuns do formulário: Documentos e Compartilhamento (ver `services/records.py`). ─────────────────
+    # Tudo passa pelo `get_object()` deste cadastro: conta, filial e permissão de ver já conferidas.
+
+    def _record(self):
+        # Só cadastro com permissão própria (`permission_code`): a view aberta à conta confere por dentro o que
+        # cada ação dela pode, e estas ações não saberiam (S-09).
+        if not getattr(self, "permission_code", None):
+            raise NotFound("Este cadastro não tem documentos nem compartilhamento.")
+        instance = self.get_object()
+        if not hasattr(instance, "account_id"):
+            raise NotFound("Este cadastro não tem documentos nem compartilhamento.")
+        return instance
+
+    @action(detail=True, methods=["get", "post"], url_path="documents")
+    def documents(self, request, pk=None):
+        """GET: os documentos anexados. POST (multipart): file, note? — anexa um arquivo."""
+        from starrp.services import records
+
+        instance = self._record()
+        if request.method == "GET":
+            return Response([records.serialize_document(row) for row in records.documents(instance)])
+        self.check_writable(instance)
+        row = records.add_document(instance, request.FILES.get("file"), request.user, note=request.data.get("note", ""))
+        return Response(records.serialize_document(row), status=201)
+
+    @action(detail=True, methods=["get"], url_path=r"documents/(?P<doc>[0-9a-f-]{36})")
+    def document_file(self, request, pk=None, doc=None):
+        """O arquivo, só pela API (pasta privada). PDF/imagem abrem no navegador; o resto baixa."""
+        from starrp.services import attachments, records
+
+        row = records.document(self._record(), doc)
+        inline = attachments.extension(row.name) in attachments.INLINE and request.query_params.get("download") != "1"
+        response = FileResponse(row.file.open("rb"), as_attachment=not inline, filename=row.name,
+                                content_type=row.content_type or "application/octet-stream")
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Content-Security-Policy"] = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox"
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    @action(detail=True, methods=["post"], url_path=r"documents/(?P<doc>[0-9a-f-]{36})/remove")
+    def remove_document(self, request, pk=None, doc=None):
+        from starrp.services import records
+
+        instance = self._record()
+        self.check_writable(instance)
+        records.remove_document(instance, records.document(instance, doc), request.user)
+        return Response(status=204)
+
+    @action(detail=True, methods=["get", "post"], url_path="sharing")
+    def sharing(self, request, pk=None):
+        """GET: quem criou/alterou, responsável, quem acompanha e as pessoas da conta.
+        POST: {"responsible"?: id|null, "followers"?: [ids], "resource"?: nome da tela (link do aviso)}."""
+        from starrp.services import records
+
+        instance = self._record()
+        if request.method == "GET":
+            return Response(records.sharing(instance))
+        data = request.data
+        name = str(data.get("resource") or "")
+        url = f"/cadastros/{name}/{instance.pk}" if re.fullmatch(r"[a-z0-9-]{1,60}", name) else ""
+        responsible = {"id": data.get("responsible")} if "responsible" in data else None
+        return Response(records.share(instance, request.user, responsible=responsible,
+                                      followers=data.get("followers") if "followers" in data else None,
+                                      label=str(instance)[:120], url=url))
 
     @transaction.atomic
     def perform_destroy(self, instance):

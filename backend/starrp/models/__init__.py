@@ -194,6 +194,7 @@ from starrp.models.sync import (  # noqa: F401
     SyncNode,
     SyncEvent,
 )
+from starrp.models.records import RecordAttachment, RecordFollower  # noqa: F401
 from starrp.models.sync_records import (  # noqa: F401
     SyncRun,
     SyncConflict,
