@@ -19,6 +19,9 @@ const TitleOrganizer = defineAsyncComponent(() => import("@/components/finance/T
 
 export const titleStatus = choices({ open: "Em aberto", partial: "Parcial", paid: "Pago", cancelled: "Cancelado" });
 export const titleKind = choices({ receivable: "A receber", payable: "A pagar" });
+/** Marca da conta a receber: o boleto de cada parcela em aberto já foi gerado e vinculado? */
+const boletoMark = choices({ generated: "Gerado", partial: "Parcial", missing: "Sem boleto" });
+const boletoTones: Record<string, Tone> = { generated: "success", partial: "warning", missing: "danger" };
 const txKind = choices({ in: "Entrada", out: "Saída" });
 const categoryKind = choices({ income: "Receita", expense: "Despesa" });
 const sessionStatus = choices({
@@ -90,6 +93,10 @@ function titles(kind: "receivable" | "payable"): ResourceDef {
     beforeHistory: TitleOrganizer,
     formActions: [
       { label: "Imprimir", icon: "pi pi-print", run: async ({ id }) => openPrint("titulo", id) },
+      ...(receivable ? [{ label: "Gerar boletos", icon: "pi pi-barcode", permission: "finance.update",
+        visible: (v: Record<string, unknown>) => v.boleto === "missing" || v.boleto === "partial",
+        confirm: "Gerar o boleto de cada parcela em aberto que ainda não tem? Cada um já fica anexado ao título.",
+        success: "Boletos gerados e anexados", run: ({ id }: { id: string }) => financeApi.chargeAll(id) }] : []),
       { label: "Cancelar título", icon: "pi pi-ban", severity: "danger",
         visible: (v) => v.status === "open" && !v.sale && !v.inbound_nfe,
         confirm: "Cancelar este título? As parcelas saem do que está em aberto.",
@@ -98,7 +105,14 @@ function titles(kind: "receivable" | "payable"): ResourceDef {
       { label: "Excluir título", icon: "pi pi-trash", severity: "danger", permission: "finance.manage",
         visible: (v) => v.status === "cancelled" && !v.sale && !v.payment && !v.inbound_nfe, dialog: TitleRemoveDialog },
     ],
-    rowActions: [{ label: "Imprimir", icon: "pi pi-print", run: async (row) => openPrint("titulo", String(row.id)) }],
+    rowActions: [
+      { label: "Imprimir", icon: "pi pi-print", run: async (row) => openPrint("titulo", String(row.id)) },
+      ...(receivable ? [{ label: "Gerar boletos", icon: "pi pi-barcode", permission: "finance.update",
+        visible: (row: Record<string, unknown>) => row.boleto === "missing" || row.boleto === "partial",
+        confirm: "Gerar o boleto de cada parcela em aberto desta conta que ainda não tem?",
+        success: "Boletos gerados e anexados", run: (row: Record<string, unknown>) => financeApi.chargeAll(String(row.id)) }]
+        : []),
+    ],
     deletable: false,
     ordering: "-issue_date",
     /** Título abre as parcelas: "Parcela 1/3" na descrição, vencimento, valor e situação. */
@@ -162,9 +176,14 @@ function titles(kind: "receivable" | "payable"): ResourceDef {
       { key: "total", label: "Total", type: "money", total: true },
       { key: "open_amount", label: "Em aberto", type: "money", sortable: false, total: true },
       { key: "status", label: "Situação", type: "tag", map: titleStatus.map },
+      // Marca de segurança: cada conta a receber mostra se as parcelas em aberto já têm boleto gerado e vinculado.
+      ...(receivable ? [{ key: "boleto", label: "Boleto", type: "tag" as const, sortable: false, map: boletoMark.map,
+                          tones: boletoTones }] : []),
     ],
     filters: [
       { name: "status", label: "Situação", type: "select", options: titleStatus.options },
+      ...(receivable ? [{ name: "boleto", label: "Boleto", type: "select" as const, options: [
+        { value: "missing", label: "Sem boleto" }, { value: "generated", label: "Boleto gerado" }] }] : []),
       receivable
         ? { name: "customer", label: "Cliente", type: "relation", relation: { endpoint: "/customers/" } }
         : { name: "supplier", label: "Fornecedor", type: "relation", relation: { endpoint: "/suppliers/" } },

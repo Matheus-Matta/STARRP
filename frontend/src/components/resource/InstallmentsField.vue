@@ -12,7 +12,7 @@
  * "Editar parcelas" (título lançado à mão, em aberto): vencimento, valor e desconto das parcelas SEM baixa,
  * incluir e tirar parcela. As que já têm baixa ficam como estão; a soma fecha o total do título.
  *
- * "Gerar cobrança" (a receber, com uma integração de cobrança ativa — Stripe): cria a fatura com boleto/cartão
+ * "Gerar cobrança" (a receber, com uma integração de cobrança ativa — Stripe ou Asaas): cria o boleto/fatura
  * pelo saldo da parcela e mostra o link para mandar ao cliente. O pagamento dá a baixa sozinho (webhook).
  */
 import Button from "primevue/button";
@@ -132,7 +132,7 @@ async function saveReplan() {
   }
 }
 
-/* Cobrança pelo Stripe (ou outra integração de cobrança). */
+/* Cobrança pelo Stripe ou Asaas (integrações com `charges`). */
 const chargeOptions = ref<ChargeOption[]>([]);
 onMounted(() => {
   if (receivable.value) void financeApi.chargeOptions().then((r) => { chargeOptions.value = r; }).catch(() => undefined);
@@ -170,17 +170,46 @@ async function copyLink(charge: Charge) {
     window.prompt("Copie o link da cobrança:", charge.url);
   }
 }
-const cancelling = ref<{ row: Installment; charge: Charge } | null>(null);
+/** O boleto/fatura anexado ao título (o arquivo guardado no sistema, não o link do serviço). */
+async function openDocument(charge: Charge) {
+  if (!charge.document || !props.context?.id) return;
+  try {
+    const response = await financeApi.attachmentFile(String(props.context.id), charge.document);
+    const url = URL.createObjectURL(new Blob([response.data], { type: "application/pdf" }));
+    window.open(url, "_blank", "noopener");
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (error) {
+    notify.error(error, "Não foi possível abrir o boleto");
+  }
+}
+const attaching = ref<string | null>(null);
+async function attachDocument(row: Installment, charge: Charge) {
+  attaching.value = charge.id;
+  try {
+    await financeApi.attachChargeDocument(row.id, charge.id);
+    notify.success("Boleto anexado ao título");
+    emit("changed");
+  } catch (error) {
+    notify.error(error, "Não foi possível anexar o PDF");
+  } finally {
+    attaching.value = null;
+  }
+}
+/** Excluir o boleto (`redo` = false) ou refazer (exclui e gera outro na mesma integração). */
+const cancelling = ref<{ row: Installment; charge: Charge; redo: boolean } | null>(null);
 async function cancelCharge() {
   if (!cancelling.value || saving.value) return;
   saving.value = true;
+  const { row, charge, redo } = cancelling.value;
   try {
-    await financeApi.cancelCharge(cancelling.value.row.id, cancelling.value.charge.id);
-    notify.success("Cobrança cancelada");
+    if (redo) await financeApi.recharge(row.id);
+    else await financeApi.cancelCharge(row.id, charge.id);
+    notify.success(redo ? "Boleto refeito" : "Boleto excluído", redo ? "O novo boleto já está anexado ao título." : undefined);
     cancelling.value = null;
     emit("changed");
   } catch (error) {
-    notify.error(error, "Não foi possível cancelar a cobrança");
+    notify.error(error, redo ? "Não foi possível refazer o boleto" : "Não foi possível excluir o boleto");
+    emit("changed");  // refazer pode ter excluído o antigo antes de falhar: mostra o estado real
   } finally {
     saving.value = false;
   }
@@ -240,12 +269,20 @@ async function settle() {
                 {{ c.integration_name }}: {{ c.status === "paid" ? `paga ${c.paid_at ? date(c.paid_at) : ""}` : `aguardando ${money(c.amount)}` }}
               </span>
               <small v-if="c.note && c.status === 'paid'" class="muted">{{ c.note }}</small>
+              <Button v-if="c.document" label="Boleto" icon="pi pi-paperclip" size="small" text
+                      title="PDF anexado ao título (Anexos)" @click="openDocument(c)" />
+              <Button v-else-if="c.pdf_url && c.status !== 'cancelled'" label="Anexar PDF" icon="pi pi-paperclip" size="small"
+                      text severity="warn" :loading="attaching === c.id" title="O PDF não entrou no título: tentar de novo"
+                      @click="attachDocument(row, c)" />
               <template v-if="c.status === 'pending'">
                 <Button label="Copiar link" icon="pi pi-copy" size="small" text @click="copyLink(c)" />
                 <a :href="c.url" target="_blank" rel="noopener noreferrer" class="link"><i class="pi pi-external-link" /> Abrir</a>
                 <a v-if="c.pdf_url" :href="c.pdf_url" target="_blank" rel="noopener noreferrer" class="link">
                   <i class="pi pi-file-pdf" /> PDF</a>
-                <Button label="Cancelar cobrança" size="small" severity="danger" text @click="cancelling = { row, charge: c }" />
+                <Button label="Refazer boleto" icon="pi pi-refresh" size="small" text
+                        @click="cancelling = { row, charge: c, redo: true }" />
+                <Button label="Excluir boleto" icon="pi pi-trash" size="small" severity="danger" text
+                        @click="cancelling = { row, charge: c, redo: false }" />
               </template>
             </template>
           </template>
@@ -309,13 +346,17 @@ async function settle() {
       </div>
     </Dialog>
 
-    <Dialog :visible="cancelling !== null" modal header="Cancelar a cobrança"
-            :style="{ width: 'min(420px, calc(100vw - 24px))' }" @update:visible="cancelling = null">
-      <p class="muted">A fatura é anulada no {{ cancelling?.charge.integration_name }} e o link para de aceitar pagamento.
-        A parcela continua em aberto; dá para gerar outra cobrança depois.</p>
+    <Dialog :visible="cancelling !== null" modal :header="cancelling?.redo ? 'Refazer o boleto' : 'Excluir o boleto'"
+            :style="{ width: 'min(440px, calc(100vw - 24px))' }" @update:visible="cancelling = null">
+      <p class="muted">O boleto atual é excluído no {{ cancelling?.charge.integration_name }} (o link e o código param de
+        aceitar pagamento) e o PDF dele sai dos anexos do título — fica no histórico.
+        <template v-if="cancelling?.redo"> Na sequência é gerado um boleto novo pelo saldo da parcela, já anexado.</template>
+        <template v-else> A parcela continua em aberto e fica marcada "Sem boleto" até gerar outro.</template></p>
       <template #footer>
         <Button label="Voltar" severity="secondary" text @click="cancelling = null" />
-        <Button label="Cancelar cobrança" icon="pi pi-times" severity="danger" :loading="saving" @click="cancelCharge" />
+        <Button :label="cancelling?.redo ? 'Refazer boleto' : 'Excluir boleto'"
+                :icon="cancelling?.redo ? 'pi pi-refresh' : 'pi pi-trash'" :severity="cancelling?.redo ? undefined : 'danger'"
+                :loading="saving" @click="cancelCharge" />
       </template>
     </Dialog>
 

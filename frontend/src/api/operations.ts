@@ -114,6 +114,8 @@ export type Charge = {
   id: string; provider: string; integration_name: string; status: "pending" | "paid" | "cancelled"; status_label: string;
   amount: string; due_date: string; url: string; pdf_url: string; paid_amount: string; paid_at: string | null;
   settled: boolean; note: string; created_at: string;
+  /** Anexo do título com o PDF do boleto/fatura (entra sozinho ao gerar); null = ainda não anexado. */
+  document: string | null;
 };
 export type SettleInput = {
   financial_account: string | null; amount: string; interest?: string; fine?: string; discount?: string; date?: string;
@@ -143,6 +145,15 @@ export const financeApi = {
   /** Gera a cobrança (fatura/boleto) da parcela a receber com o saldo dela. */
   charge: (installment: string, integration?: string) =>
     data(http.post(`/finance/installments/${installment}/charge/`, integration ? { integration } : {})),
+  /** Gera os boletos de todas as parcelas em aberto do título que ainda não têm. */
+  chargeAll: (title: string) =>
+    data(http.post<{ created: number; errors: { number: number; message: string }[] }>(
+      `/finance/titles/${title}/charge-all/`, {})),
+  /** Refazer o boleto: exclui o aguardando pagamento (e o PDF anexado) e gera outro na mesma integração. */
+  recharge: (installment: string) => data(http.post(`/finance/installments/${installment}/recharge/`, {})),
+  /** Anexa (de novo) o PDF do boleto/fatura da cobrança ao título. */
+  attachChargeDocument: (installment: string, charge: string) =>
+    data(http.post(`/finance/installments/${installment}/charge-document/`, { charge })),
   cancelCharge: (installment: string, charge: string) =>
     data(http.post(`/finance/installments/${installment}/cancel-charge/`, { charge })),
   /** Painel do título: linha do tempo (pagamentos com comprovantes, cobranças, anexos), responsável e tags. */

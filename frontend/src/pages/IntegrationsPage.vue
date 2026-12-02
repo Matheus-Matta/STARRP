@@ -37,6 +37,15 @@ const testing = ref<string | null>(null);
 const rulesOpen = ref(false);
 const rulesOf = ref<Integration | null>(null);
 
+async function copyWebhook(row: Integration) {
+  if (!row.webhook_url) return;
+  try {
+    await navigator.clipboard.writeText(row.webhook_url);
+    notify.success("Endereço do webhook copiado", "Cole no serviço (ex.: Asaas → Integrações → Webhooks).");
+  } catch {
+    window.prompt("Copie o endereço do webhook:", row.webhook_url);
+  }
+}
 function openRules(row: Integration) {
   rulesOf.value = row;
   rulesOpen.value = true;
@@ -145,6 +154,8 @@ function remove(row: Integration) {
         <template #body="{ data }">
           <Button v-if="typeOf(data.kind)?.testable" icon="pi pi-bolt" text rounded title="Testar conexão"
                   :loading="testing === data.id" aria-label="Testar conexão" @click="test(data)" />
+          <Button v-if="data.webhook_url" icon="pi pi-share-alt" text rounded title="Copiar endereço do webhook"
+                  aria-label="Copiar endereço do webhook" @click="copyWebhook(data)" />
           <Button icon="pi pi-sliders-h" text rounded title="Regras" aria-label="Regras"
                   :severity="data.rules_pending.length ? 'warn' : undefined" @click="openRules(data)" />
           <Button icon="pi pi-pencil" text rounded title="Editar" aria-label="Editar" @click="edit(data)" />

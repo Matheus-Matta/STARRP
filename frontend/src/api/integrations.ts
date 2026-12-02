@@ -28,6 +28,8 @@ export type Integration = {
   fields: Record<string, unknown>; purposes: string[]; purpose_labels: string[]; notes: string;
   /** {ação: {regra: valor}} — só as ações com regras salvas funcionam. */
   rules: Record<string, RuleValues>; rules_pending: string[];
+  /** Endereço para cadastrar no serviço (null: o tipo não recebe webhook); `webhook_ready`: segredo/token guardado. */
+  webhook_url: string | null; webhook_ready: boolean;
   last_check_at: string | null; last_check_ok: boolean | null; last_check_message: string; updated_at: string;
 };
 export type IntegrationInput = Partial<Pick<Integration, "kind" | "name" | "is_active" | "is_default" | "fields" |

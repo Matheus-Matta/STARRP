@@ -24,6 +24,7 @@ import {
 } from "@/api/integrations";
 import FormField from "@/components/resource/FormField.vue";
 import IntegrationLogo from "./IntegrationLogo.vue";
+import WebhookSetup from "./WebhookSetup.vue";
 import { useNotify } from "@/composables/useNotify";
 import type { FieldDef } from "@/resources/types";
 
@@ -55,8 +56,16 @@ const categories = computed(() => {
 const blocked = (t: IntegrationType) => !t.multiple && props.existing.some((i) => i.kind === t.key);
 
 /* Abrir: novo começa no tipo; edição vem preenchida e começa na configuração. */
+function finish() {
+  visible.value = false;
+}
 watch(visible, (open) => {
-  if (!open) return;
+  if (!open) {
+    // Fechou depois de criar (Concluir ou o X): a lista atualiza e as regras abrem.
+    if (created.value) emit("saved", created.value);
+    created.value = null;
+    return;
+  }
   errors.value = {};
   check.value = null;
   const e = props.editing;
@@ -145,6 +154,10 @@ async function runCheck() {
   }
 }
 
+/* Webhook: o endereço só existe depois de criada (leva o id). Criou um tipo com webhook: o assistente não fecha,
+   vai para a etapa "Webhook" com o endereço para colar no serviço. */
+const created = ref<Integration | null>(null);
+
 function next() {
   if (validateConfig()) step.value = "3";
 }
@@ -166,6 +179,11 @@ async function save() {
       ? await integrationsApi.update(props.editing.id, input)
       : await integrationsApi.create({ ...input, kind: kind.value });
     notify.success(props.editing ? "Integração salva" : "Integração criada", saved.name);
+    if (!props.editing && saved.webhook_url) {
+      created.value = saved;  // mostra o endereço do webhook antes de fechar
+      step.value = "4";
+      return;
+    }
     emit("saved", saved);
     visible.value = false;
   } catch (error) {
@@ -187,6 +205,7 @@ async function save() {
         <Step value="1" :disabled="Boolean(editing)">Tipo</Step>
         <Step value="2" :disabled="!kind">Configuração</Step>
         <Step value="3" :disabled="!kind">O que vai fazer?</Step>
+        <Step v-if="created" value="4">Webhook</Step>
       </StepList>
       <StepPanels>
         <!-- 1. Tipo -->
@@ -238,6 +257,9 @@ async function save() {
               <FormField v-for="f in optional" :key="f.name" v-model="values[f.name]" :field="toFieldDef(f)"
                          :context="values" :error="errors[f.name]" />
             </div>
+            <WebhookSetup v-if="editing?.webhook_url" :kind="kind" :url="editing.webhook_url" :ready="editing.webhook_ready" />
+            <p v-else-if="!editing && ['asaas', 'stripe', 'shopify'].includes(kind)" class="muted">
+              <i class="pi pi-bolt" /> O endereço do webhook aparece logo depois de clicar em "Criar integração".</p>
             <div v-if="check" class="iw__check" :class="check.ok ? 'ok' : 'bad'">
               <i :class="check.ok ? 'pi pi-check-circle' : 'pi pi-times-circle'" /> {{ check.message }}
             </div>
@@ -284,6 +306,18 @@ async function save() {
             <Button label="Voltar" text icon="pi pi-arrow-left" @click="step = '2'" />
             <span class="grow" />
             <Button :label="editing ? 'Salvar' : 'Criar integração'" icon="pi pi-check" :loading="saving" @click="save" />
+          </div>
+        </StepPanel>
+        <!-- 4. Webhook (logo depois de criar) -->
+        <StepPanel v-if="created" value="4">
+          <div class="iw__body">
+            <p class="muted"><strong>{{ created.name }}</strong> criada. Cadastre este endereço no {{ type?.label }} para os avisos
+              de pagamento darem a baixa sozinhos. Ele também fica em Editar e no botão de webhook da lista.</p>
+            <WebhookSetup :kind="created.kind" :url="created.webhook_url!" :ready="created.webhook_ready" />
+          </div>
+          <div class="iw__foot">
+            <span class="grow" />
+            <Button label="Concluir e configurar as regras" icon="pi pi-check" @click="finish" />
           </div>
         </StepPanel>
       </StepPanels>
