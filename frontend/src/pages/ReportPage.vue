@@ -17,7 +17,7 @@ import EmptyState from "@/components/common/EmptyState.vue";
 import type { Format } from "@/components/report/chart";
 import KpiTile from "@/components/report/KpiTile.vue";
 import ReportBlock from "@/components/report/ReportBlock.vue";
-import { findReport, visibleGroups } from "@/reports/catalog";
+import { findReport } from "@/reports/catalog";
 import { useSession } from "@/stores/session";
 import { useNotify } from "@/composables/useNotify";
 import { date } from "@/utils/format";
@@ -30,7 +30,6 @@ const session = useSession();
 const notify = useNotify();
 const slug = computed(() => String(route.params.slug));
 const def = computed(() => findReport(slug.value));
-const siblings = computed(() => visibleGroups(session.can, session.hasModule).find((g) => g.label === def.value?.group)?.reports ?? []);
 
 const iso = (d: Date) => d.toLocaleDateString("sv-SE");
 const today = () => new Date();
@@ -158,10 +157,6 @@ async function exportReport(format: "xlsx" | "csv", extra: { bloco?: number; aba
     </aside>
     <p class="report__period">{{ date(params.date_from) }} a {{ date(params.date_to) }} · {{ scope }}</p>
 
-    <nav v-if="siblings.length > 1" class="tabs no-print" aria-label="Outros relatórios do grupo">
-      <RouterLink v-for="r in siblings" :key="r.slug" :to="{ path: `/relatorios/${r.slug}`, query: { periodo: route.query.periodo } }"
-                  class="tab" :class="{ active: r.slug === slug }"><i :class="r.icon" /> {{ r.title }}</RouterLink>
-    </nav>
 
     <EmptyState v-if="query.isError.value" title="Não foi possível abrir o relatório" icon="pi pi-exclamation-circle"
                 description="Confira se você tem acesso a ele e tente de novo." />
@@ -218,12 +213,6 @@ h1 { margin: 2px 0 0; font: 800 22px/1.2 var(--font-sans); letter-spacing: -0.02
 .about__more ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; color: var(--text-body); }
 .filters__scope { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--text-muted); }
 .report__period { display: none; }
-.tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--border); scrollbar-width: none; }
-.tab { display: inline-flex; align-items: center; gap: 7px; padding: 9px 12px; margin-bottom: -1px; white-space: nowrap;
-       border-bottom: 2px solid transparent; color: var(--text-muted); font: 600 13px/1 var(--font-sans); }
-.tab i { font-size: 12px; }
-.tab:hover { color: var(--text-strong); }
-.tab.active { color: var(--text-brand); border-bottom-color: var(--brand); }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px; }
 .blocks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .block { min-width: 0; padding: 16px 18px 18px; border: 1px solid var(--border); border-radius: var(--radius-lg);

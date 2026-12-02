@@ -43,7 +43,7 @@
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
   --radius-sm: 6px; --radius-md: 8px; --radius-lg: 12px; --radius-xl: 16px; --radius-pill: 999px;
-  --sidebar-w: 232px; --sidebar-w-mini: 64px; --topbar-h: 52px; --page-max: 1680px;
+  --sidebar-w: 232px; --sidebar-w-mini: 64px; --rail-w: 56px; --topbar-h: 52px; --page-max: 1680px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1); --ease-spring: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dur-fast: 120ms; --dur-base: 180ms; --dur-slow: 280ms;
 }

@@ -245,7 +245,7 @@ const money = (v: number | null) => (v === null ? null : v.toFixed(2));
 .row:not(.head):hover { background: var(--surface-hover); }
 .row--open { background: var(--brand-subtle); }
 .row--off .name { opacity: 0.55; }
-.head { background: var(--surface-sunken); font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.head { background: var(--surface-sunken); font-size: 12px; font-weight: 500; color: var(--text-muted); }
 .name { display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-weight: 600; color: var(--text-strong); }
 .chips { display: flex; flex-wrap: wrap; gap: 0.25rem; }
 .star {

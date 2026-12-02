@@ -179,7 +179,7 @@ const totals = computed(() => ({
 .row.bins { grid-template-columns: minmax(220px, 3fr) minmax(110px, 1fr) minmax(150px, 1fr) minmax(150px, 1fr) 40px; }
 .row.cost.bins { grid-template-columns: minmax(220px, 3fr) minmax(110px, 1fr) minmax(120px, 1fr) minmax(150px, 1fr) 40px; }
 .row.cost.lots.bins { grid-template-columns: minmax(200px, 3fr) 110px 120px 100px 130px 150px 40px; }
-.head { border-top: 0; background: var(--surface-sunken); font: 650 11.5px/1.3 var(--font-sans); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+.head { border-top: 0; background: var(--surface-sunken); font: 500 12px/1.3 var(--font-sans); color: var(--text-muted); }
 .right { text-align: right; }
 :deep(.right) { text-align: right; }
 .name { font-weight: 600; color: var(--text-strong); }

@@ -23,9 +23,9 @@ export const StarrpPreset = definePreset(Aura, {
   semantic: {
     primary: brand,
     focusRing: { width: "3px", style: "solid", color: "color-mix(in srgb, {primary.500} 40%, transparent)", offset: "1px" },
-    // Compacto (estilo PrimeBlocks): campos de ~36px, cabem mais por tela.
-    formField: { borderRadius: "7px", paddingX: "0.7rem", paddingY: "0.45rem", transitionDuration: "0.12s",
-                 sm: { fontSize: "0.8125rem", paddingX: "0.6rem", paddingY: "0.32rem" } },
+    // Compacto e simples: campos de ~30px, preenchidos e sem borda aparente (ver `primevue.css`).
+    formField: { borderRadius: "6px", paddingX: "0.6rem", paddingY: "0.3rem", transitionDuration: "0.12s",
+                 sm: { fontSize: "0.75rem", paddingX: "0.5rem", paddingY: "0.22rem" } },
     colorScheme: {
       light: {
         surface: slate,
@@ -45,14 +45,15 @@ export const StarrpPreset = definePreset(Aura, {
   },
   components: {
     datatable: {
-      headerCell: { padding: "0.55rem 0.9rem" },
-      bodyCell: { padding: "0.6rem 0.9rem" },
+      headerCell: { padding: "0.35rem 0.75rem" },
+      bodyCell: { padding: "0.45rem 0.75rem" },
       row: { stripedBackground: "{surface.50}" },
       colorScheme: {
         dark: { row: { stripedBackground: "{surface.950}" } },
       },
     },
-    button: { root: { borderRadius: "7px", paddingY: "0.45rem", paddingX: "0.85rem", sm: { fontSize: "0.8125rem", paddingY: "0.3rem", paddingX: "0.65rem" } } },
+    button: { root: { borderRadius: "6px", paddingY: "0.3rem", paddingX: "0.7rem", gap: "0.4rem",
+                      sm: { fontSize: "0.75rem", paddingY: "0.22rem", paddingX: "0.55rem" } } },
     card: { root: { borderRadius: "12px" } },
     dialog: { root: { borderRadius: "14px" } },
   },

@@ -2,9 +2,13 @@
 /**
  * Formulário de QUALQUER cadastro: criar, ver/editar e excluir.
  *
- * Cada seção: título e explicação em cima, campos embaixo numa grade de 6
- * colunas usando a largura toda. Atalhos: Ctrl+S
- * salva, Ctrl+Enter "salva e cria outro", Esc volta para a lista.
+ * No topo, o título e as ações do registro; embaixo, o rodapé de salvar preso na tela (os dois em todas as abas).
+ * Entre eles, as abas: cada
+ * seção do cadastro é uma aba (acha e edita logo o que quer), depois as consultas do registro (`views`,
+ * páginas próprias) e, em registro salvo, Histórico, Documentos e Compartilhamento. Aba com campo errado
+ * ganha um ponto vermelho, e salvar com erro abre a primeira delas.
+ * Campos numa grade de 6 colunas usando a largura toda. Atalhos: Ctrl+S salva, Ctrl+Enter "salva e cria
+ * outro", Esc volta para a lista.
  */
 import Button from "primevue/button";
 import Dialog from "primevue/dialog";
@@ -15,15 +19,17 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized, useRoute, useRouter } from "vue-router";
 
 import { resourceApi } from "@/api/resource";
+import EmbeddedList from "@/components/resource/EmbeddedList.vue";
 import FormField from "@/components/resource/FormField.vue";
 import { useNotify } from "@/composables/useNotify";
 import { useResourceForm } from "@/composables/useResourceForm";
 import { findResource } from "@/resources";
 import FormActions from "@/components/resource/FormActions.vue";
-import RecordTabs from "@/components/resource/RecordTabs.vue";
 import RecordView from "@/components/resource/RecordView.vue";
+import RecordDocuments from "@/components/resource/RecordDocuments.vue";
+import RecordSharing from "@/components/resource/RecordSharing.vue";
 import HistoryFeed from "@/components/view/HistoryFeed.vue";
-import { type FieldDef, newLabel, type ResourceDef } from "@/resources/types";
+import { type DetailView, type FieldDef, newLabel, type ResourceDef } from "@/resources/types";
 import { useSession } from "@/stores/session";
 import { type Draft, loadDraft, removeDraft, saveDraft } from "@/utils/drafts";
 import { dateTime } from "@/utils/format";
@@ -139,6 +145,69 @@ const skeletonSections = computed(() => {
   return [...counts.values()].slice(0, 4).map((n) => Math.min(n, 6));
 });
 
+/** Abas do topo: tudo troca aqui mesmo, sem sair da página. `views`: consultas do registro mostradas na aba. */
+type Tab = { key: string; label: string; error?: boolean; views?: DetailView[] };
+const tab = ref(typeof route.query.aba === "string" ? route.query.aba : "");
+/**
+ * Seções em abas. Seção pequena (até SMALL campos: Imagens, Descrição, Ficha técnica...) entra na aba da anterior:
+ * aba só com um ou dois campos obrigaria a pessoa a ficar trocando. O nome da aba cita as seções dela (até 3:
+ * "Crédito, Endereços e Metacampos"); com mais, fica o da primeira (Identificação, no produto).
+ */
+const SMALL = 2;
+const sectionTab = computed(() => {
+  const owner = new Map<string, string>();
+  let current = "";
+  for (const [name, fields] of sections.value) {
+    if (!current || fields.length > SMALL) current = name;
+    owner.set(name, current);
+  }
+  return owner;
+});
+const sectionTabs = computed<Tab[]>(() => {
+  if (viewing.value) return [{ key: "dados", label: "Dados" }];
+  const tabs = new Map<string, Tab & { names: string[] }>();
+  for (const [name, fields] of sections.value) {
+    const head = sectionTab.value.get(name)!;
+    const tab = tabs.get(head) ?? { key: `s:${head}`, label: head, error: false, names: [] };
+    tab.error ||= fields.some((f) => errors.value[f.name]);
+    tab.names.push(name);
+    tabs.set(head, tab);
+  }
+  return [...tabs.values()].map(({ names, ...tab }) => ({
+    ...tab, label: names.length > 3 ? names[0]! : names.length === 1 ? names[0]!
+      : `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`,
+  }));
+});
+/** Aba com mais de uma seção: cada uma mostra o título dela. */
+const titled = (name: string) => [...sectionTab.value.values()].filter((head) => head === sectionTab.value.get(name)).length > 1;
+/**
+ * Consultas do registro (estoque do produto, vendas do cliente...) viram abas também. Com o mesmo nome de uma
+ * aba de seções ("Estoque" e "Estoque"), entram NELA, abaixo dos campos: uma aba só, sem nome repetido.
+ */
+const views = computed(() => (isNew.value ? [] : (resource.value.views ?? [])
+  .filter((v) => session.can(v.permission) && session.hasModule(v.module))));
+const sameName = (a: string, b: string) => a.localeCompare(b, "pt-BR", { sensitivity: "base" }) === 0;
+const tabs = computed<Tab[]>(() => {
+  const own = sectionTabs.value.map((t) => ({ ...t, views: [] as DetailView[] }));
+  const extra: Tab[] = [];
+  for (const view of views.value) {
+    const host = own.find((t) => sameName(t.label, view.label));
+    if (host) host.views.push(view);
+    else extra.push({ key: `v:${view.name}`, label: view.label, views: [view] });
+  }
+  return [...own, ...extra, ...(isNew.value ? [] : [{ key: "historico", label: "Histórico" },
+    { key: "documentos", label: "Documentos" }, { key: "compartilhamento", label: "Compartilhamento" }])];
+});
+/** A aba escolhida some (seção que deixou de valer, outro registro): volta para a primeira. O endereço antigo de
+ *  uma consulta (`?aba=<nome da consulta>`) abre a aba onde ela está. */
+const activeTab = computed(() => {
+  const found = tabs.value.find((t) => t.key === tab.value || t.views?.some((v) => v.name === tab.value));
+  return found?.key ?? sectionTabs.value[0]?.key ?? "";
+});
+const activeViews = computed(() => tabs.value.find((t) => t.key === activeTab.value)?.views ?? []);
+const onSections = computed(() => sectionTabs.value.some((t) => t.key === activeTab.value));
+watch([resource, id], () => (tab.value = ""));
+
 /** Seção que é só um editor de texto: o editor vira o próprio cartão (sem caixa dentro de caixa). */
 const isBare = (fields: FieldDef[]) => fields.length === 1 && fields[0]!.type === "richtext";
 
@@ -167,7 +236,11 @@ async function submit(another = false) {
   await nextTick();
   try {
     const saved = await save();
-    if (!saved) return notify.warn("Confira os campos destacados.");
+    if (!saved) {
+      const wrong = sectionTabs.value.find((t) => t.error);
+      if (wrong && wrong.key !== activeTab.value) tab.value = wrong.key;
+      return notify.warn("Confira os campos destacados.");
+    }
     dropDraft();  // salvou de verdade: o rascunho não serve mais
     snapshot.value = JSON.stringify(values.value);
     notify.success(isNew.value ? "Cadastro criado" : "Alterações salvas");
@@ -238,24 +311,34 @@ onBeforeUnmount(() => clearInterval(pollTimer));
 
 <template>
   <form class="page form-page" @submit.prevent="submit()">
+    <!-- Barra do topo: título e ações do registro, em qualquer aba. -->
     <header class="head">
       <Button icon="pi pi-arrow-left" text rounded severity="secondary" size="small" :aria-label="`Voltar para ${resource.title}`"
               @click="router.push(listPath)" />
       <div class="head__text">
         <div class="head__title">
+          <span class="head__crumb">{{ resource.title }} /</span>
           <h1>{{ title }}</h1>
           <span v-if="!isNew && values.is_active === false" class="pill pill--neutral">Inativo</span>
           <span v-for="badge in badges" :key="badge.label" class="pill" :class="`pill--${badge.tone ?? 'brand'}`">
             <i v-if="badge.icon" :class="badge.icon" /> {{ badge.label }}
           </span>
         </div>
-        <p>{{ isNew ? `Preencha os dados ${resource.feminine ? "da" : "do"} ${resource.singular}` : `${resource.group} · ${resource.title}` }}</p>
       </div>
-      <FormActions v-if="!isNew && !loading && resource.formActions?.length" :actions="resource.formActions"
-                   :ctx="{ id: id!, values, reload: () => reload(true) }" class="head__actions" />
+      <div class="head__actions">
+        <FormActions v-if="!isNew && !loading && resource.formActions?.length" :actions="resource.formActions"
+                     :ctx="{ id: id!, values, reload: () => reload(true) }" />
+      </div>
     </header>
 
-    <RecordTabs v-if="!isNew && resource.views?.length" :resource="resource" :id="id!" active="dados" />
+    <nav v-if="!loading && tabs.length > 1" class="ftabs" aria-label="Partes do cadastro">
+      <template v-for="t in tabs" :key="t.key">
+        <button type="button" class="ftab" :class="{ 'ftab--active': activeTab === t.key }"
+                :aria-current="activeTab === t.key ? 'page' : undefined" @click="tab = t.key">
+          {{ t.label }}<i v-if="t.error" class="ftab__error" title="Campo com erro nesta aba" />
+        </button>
+      </template>
+    </nav>
 
     <Message v-if="polling" severity="info" :closable="false" icon="pi pi-spin pi-spinner">{{ resource.poll?.message }}</Message>
 
@@ -282,13 +365,15 @@ onBeforeUnmount(() => clearInterval(pollTimer));
         </div>
       </section>
     </div>
-    <component :is="resource.summary" v-if="!isNew && !loading && resource.summary"
+    <component :is="resource.summary" v-if="!isNew && !loading && resource.summary && onSections"
                :ctx="{ id: id!, values, reload: () => reload(true) }" />
-    <RecordView v-if="!loading && viewing" :resource="resource" :ctx="{ id: id!, values, reload: () => reload(true) }" />
-    <fieldset v-else-if="!loading && sections.length" :disabled="!canWrite" class="sections">
-      <section v-for="[name, fields] in sections" :key="name" class="fsec">
-        <div class="fsec__aside">
-          <h2><i v-if="resource.sections?.[name]?.icon" :class="resource.sections?.[name]?.icon" /> {{ name }}</h2>
+    <RecordView v-if="!loading && viewing && activeTab === 'dados'" :resource="resource"
+                :ctx="{ id: id!, values, reload: () => reload(true) }" />
+    <!-- Todas as seções ficam montadas (v-show): trocar de aba não perde o que foi digitado nem o estado dos campos. -->
+    <fieldset v-else-if="!loading && sections.length && !viewing" v-show="onSections" :disabled="!canWrite" class="sections">
+      <section v-for="[name, fields] in sections" v-show="activeTab === `s:${sectionTab.get(name)}`" :key="name" class="fsec">
+        <div v-if="titled(name) || resource.sections?.[name]?.description" class="fsec__aside">
+          <h2 v-if="titled(name)"><i v-if="resource.sections?.[name]?.icon" :class="resource.sections?.[name]?.icon" /> {{ name }}</h2>
           <p v-if="resource.sections?.[name]?.description">{{ resource.sections?.[name]?.description }}</p>
         </div>
         <div class="fsec__card grid-form" :class="{ 'fsec__card--bare': isBare(fields) }">
@@ -300,30 +385,45 @@ onBeforeUnmount(() => clearInterval(pollTimer));
       </section>
     </fieldset>
 
-    <component :is="resource.beforeHistory" v-if="!isNew && !loading && resource.beforeHistory"
-               :ctx="{ id: id!, values, reload: () => reload(true) }" />
-    <!-- Histórico sempre no fim da página, em qualquer registro já salvo (feed com rolagem própria). -->
-    <HistoryFeed v-if="!isNew && !loading" :resource="resource" :id="id!" :version="values.updated_at" />
+    <!-- Consultas do registro na aba ativa (montadas só quando abertas: cada uma busca os próprios dados). -->
+    <template v-if="!isNew && !loading">
+      <section v-for="view in activeViews" :key="view.name" class="fview">
+        <div v-if="view.description" class="fsec__aside"><p>{{ view.description }}</p></div>
+        <EmbeddedList v-if="view.list" :view="view.list" :id="id!" :values="values" :title="`${title} - ${view.label}`"
+                      :resource-name="resource.name" :view-name="view.name" />
+        <component :is="view.component" v-else-if="view.component" :id="id!" :values="values" />
+      </section>
+    </template>
+    <template v-if="!isNew && !loading">
+      <HistoryFeed v-if="activeTab === 'historico'" :resource="resource" :id="id!" :version="values.updated_at" />
+      <!-- Documentos: o organizador próprio do cadastro (títulos: anexos, boletos e notas) ou os anexos gerais. -->
+      <template v-else-if="activeTab === 'documentos'">
+        <component :is="resource.beforeHistory" v-if="resource.beforeHistory" :ctx="{ id: id!, values, reload: () => reload(true) }" />
+        <RecordDocuments v-else :resource="resource" :id="id!" />
+      </template>
+      <RecordSharing v-else-if="activeTab === 'compartilhamento'" :resource="resource" :id="id!" :values="values" />
+    </template>
 
-    <div v-if="canWrite || (!isNew && canDelete)" class="actionbar" :class="{ 'actionbar--dirty': dirty }">
-      <span v-if="canWrite" class="actionbar__status">
+    <!-- Rodapé de salvar: preso embaixo, na largura toda, com o fundo e a borda da barra lateral. -->
+    <footer v-if="canWrite || (!isNew && canDelete)" class="savebar" :class="{ 'savebar--dirty': dirty }">
+      <span v-if="canWrite" class="savebar__status">
         <i :class="dirty ? 'pi pi-circle-fill' : 'pi pi-check-circle'" />
         <span>{{ dirty ? "Alterações não salvas" : isNew ? "Novo cadastro" : "Tudo salvo" }}</span>
-        <span class="hint"><kbd class="kbd">Ctrl S</kbd> salva</span>
+        <kbd class="kbd hint">Ctrl S</kbd><span class="hint">salva</span>
       </span>
-      <div class="actionbar__buttons">
+      <div class="savebar__buttons">
         <Button v-if="!isNew && canDelete && resource.deletable !== false && !(resource.systemData && !session.me?.is_superuser)"
-                icon="pi pi-trash" severity="danger" text size="small"
-                aria-label="Excluir" title="Excluir" @click="remove" />
+                icon="pi pi-trash" severity="danger" text size="small" aria-label="Excluir" title="Excluir" @click="remove" />
         <Button v-if="canWrite && dirty" label="Guardar rascunho" icon="pi pi-bookmark" severity="secondary" text size="small"
                 title="Guarda as alterações neste navegador para terminar depois" class="another" :disabled="saving"
                 @click="leaveKeepingDraft" />
-        <Button v-if="canWrite && canCreate" label="Salvar e novo" severity="secondary" outlined size="small" title="Ctrl+Enter" class="another"
-                :disabled="saving" @click="submit(true)" />
-        <Button v-if="canWrite" type="submit" label="Salvar" icon="pi pi-check" size="small" :loading="saving"
+        <Button v-if="canWrite && canCreate" label="Salvar e novo" severity="secondary" size="small" title="Ctrl+Enter"
+                class="another" :disabled="saving" @click="submit(true)" />
+        <Button v-if="canWrite" type="submit" label="Salvar" icon="pi pi-check" size="small" :loading="saving" title="Ctrl+S"
                 :disabled="!dirty && !isNew" />
       </div>
-    </div>
+    </footer>
+
     <!-- Sair com alterações não salvas: continuar, descartar ou guardar rascunho. -->
     <!-- Sair com alterações: curto e direto; o rascunho fica neste navegador para continuar depois. -->
     <Dialog :visible="leaveTo !== null" modal header="Sair sem salvar?" :draggable="false"
@@ -339,7 +439,8 @@ onBeforeUnmount(() => clearInterval(pollTimer));
 </template>
 
 <style scoped>
-.form-page { padding-bottom: 5rem; }
+/* Largura toda e altura mínima da tela: o rodapé de salvar fica sempre embaixo. */
+.form-page { max-width: none; padding-bottom: 0; min-height: calc(100dvh - var(--topbar-h)); }
 .draft-banner {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-radius: 10px;
   background: var(--warning-subtle); color: var(--warning-text); border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
@@ -349,14 +450,29 @@ onBeforeUnmount(() => clearInterval(pollTimer));
 .draft-banner p b { color: var(--text-strong); }
 .leave { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--text-body); }
 .nowrap { white-space: nowrap; }
-.head { display: flex; align-items: center; gap: 0.5rem; }
-.head__text { min-width: 0; }
-.head__title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* Barra de ações fixa no topo (a página rola por baixo). */
+.head {
+  position: sticky; top: var(--topbar-h); z-index: 10; display: flex; align-items: center; gap: 0.5rem;
+  margin: -1.25rem calc(-1 * clamp(1rem, 2vw, 2rem)) 0; padding: 8px clamp(1rem, 2vw, 2rem);
+  background: var(--surface-ground); border-bottom: 1px solid var(--border-subtle);
+}
+.head__text { min-width: 0; flex: 1; }
+.head__title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .head__title .pill i { font-size: 11px; }
-.head__actions { margin-left: auto; }
-h1 { font: 700 19px/1.2 var(--font-sans); letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.head__text p { font-size: 12.5px; color: var(--text-muted); }
+.head__crumb { color: var(--text-muted); font-size: 15px; white-space: nowrap; }
+.head__actions { display: flex; align-items: center; gap: 0.4rem; flex-shrink: 0; }
+h1 { font: 600 15px/1.2 var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sections { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; }
+/* Abas: texto simples, a ativa sublinhada. */
+.ftabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--border); scrollbar-width: none; margin-top: -0.25rem; }
+.ftab {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; margin-bottom: -1px; white-space: nowrap;
+  border: 0; border-bottom: 2px solid transparent; background: transparent; cursor: pointer;
+  color: var(--text-muted); font: 500 13px/1 var(--font-sans); transition: color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+.ftab:hover { color: var(--text-strong); }
+.ftab--active { color: var(--text-strong); border-bottom-color: var(--text-strong); }
+.ftab__error { width: 6px; height: 6px; border-radius: 50%; background: var(--danger); }
 /* Seção = coluna explicativa (esquerda) + cartão com os campos (direita). */
 /* Seção = título com explicação em cima + cartão com os campos embaixo (largura toda). */
 .fsec { display: flex; flex-direction: column; gap: 0.6rem; padding: 1rem 0 0; }
@@ -367,32 +483,29 @@ h1 { font: 700 19px/1.2 var(--font-sans); letter-spacing: -0.01em; white-space: 
 .fsec__aside p { font-size: 12.5px; line-height: 1.5; color: var(--text-muted); }
 .fsec__card { background: var(--surface-card); border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.1rem; box-shadow: var(--shadow-xs); }
 .fsec__card--bare { padding: 0; display: block; }
-.actionbar {
-  position: sticky; bottom: 12px; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-  padding: 8px 8px 8px 14px; border-radius: 10px; border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface-raised) 92%, transparent); backdrop-filter: blur(8px); box-shadow: var(--shadow-md);
+.fview { display: flex; flex-direction: column; gap: 0.6rem; padding-top: 1rem; }
+/* Rodapé de salvar: mesma altura do perfil no fim da barra principal (48px), fundo e borda da barra lateral. */
+.savebar {
+  position: sticky; bottom: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  height: 48px; flex-shrink: 0; margin: auto calc(-1 * clamp(1rem, 2vw, 2rem)) 0; padding: 0 clamp(1rem, 2vw, 2rem);
+  background: var(--nav-bg); border-top: 1px solid var(--nav-border); border-radius: 0;
 }
-.actionbar--dirty { border-color: var(--brand-border); }
-.actionbar__status { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--text-muted); min-width: 0; }
-.actionbar__status > i { font-size: 9px; color: var(--success); }
-.actionbar--dirty .actionbar__status { color: var(--text-strong); }
-.actionbar--dirty .actionbar__status > i { color: var(--accent); }
-.actionbar__status .hint { font-weight: 500; color: var(--text-subtle); margin-left: 6px; }
-.actionbar__buttons { display: flex; gap: 0.4rem; }
+.savebar__status { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; font-weight: 500; color: var(--nav-muted); }
+.savebar__status > i { font-size: 9px; color: var(--success); }
+.savebar--dirty .savebar__status { color: var(--nav-strong); }
+.savebar--dirty .savebar__status > i { color: var(--accent); }
+.savebar .hint { color: var(--nav-muted); font-weight: 400; }
+.savebar__buttons { display: flex; align-items: center; gap: 0.4rem; }
 @media (max-width: 640px) {
   /* Celular: as ações descem para uma linha própria que rola para o lado (não esmagam o título). */
-  .head { flex-wrap: wrap; row-gap: 10px; }
-  .head__text { flex: 1; }
-  .head__title { gap: 6px; }
-  h1 { font-size: 18px; white-space: normal; }
-  .head__actions { order: 3; flex: 1 1 100%; margin: 0 -16px; padding: 0 16px 2px; flex-wrap: nowrap; overflow-x: auto;
-                   justify-content: flex-start; scrollbar-width: none; }
+  .head { flex-wrap: wrap; row-gap: 6px; margin: -1rem -1rem 0; padding: 8px 1rem; }
+  .savebar { margin: auto -1rem 0; padding: 0 1rem; }
+  .head__crumb { display: none; }
+  .head__actions { order: 3; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .head__actions :deep(.p-button) { flex: none; }
 }
 @media (max-width: 560px) {
-  .actionbar { padding: 6px; gap: 0.4rem; }
-  .actionbar__status > span, .another { display: none; }
-  .actionbar__buttons { flex: 1; justify-content: flex-end; }
+  .another, .savebar .hint, .savebar__status > span { display: none; }
   .fsec__card { padding: 0.85rem; }
 }
 </style>

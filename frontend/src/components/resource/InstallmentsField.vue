@@ -383,7 +383,7 @@ async function settle() {
 .table { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .row { display: grid; grid-template-columns: 44px 1.2fr 1fr 1fr 1fr 1fr 110px; gap: 0.5rem; align-items: center;
        padding: 8px 12px; border-top: 1px solid var(--border-subtle); font-size: 13.5px; }
-.head { border-top: 0; background: var(--surface-sunken); font: 650 11.5px/1.3 var(--font-sans); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+.head { border-top: 0; background: var(--surface-sunken); font: 500 12px/1.3 var(--font-sans); color: var(--text-muted); }
 .undo { grid-column: 1 / -1; justify-self: end; }
 .charge { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 0.35rem; flex-wrap: wrap; }
 .link { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; padding: 0 6px; }

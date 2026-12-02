@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Início do widget: saudação, "Nova conversa", sugestões e as conversas anteriores. */
+/** Início da gaveta: saudação (com os ícones de ação na mesma linha), "Nova conversa", sugestões e as conversas anteriores. */
 import Button from "primevue/button";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -8,6 +8,7 @@ import { useCosmos } from "@/stores/cosmos";
 import { useSession } from "@/stores/session";
 import { dateTime } from "@/utils/format";
 
+import CosmosActions from "./CosmosActions.vue";
 import CosmosAvatar from "./CosmosAvatar.vue";
 import { suggestionsFor } from "./suggestions";
 
@@ -57,8 +58,12 @@ function relative(value: string) {
   <div class="home">
     <section class="hello">
       <CosmosAvatar :size="44" />
-      <div>
-        <h3>Olá{{ firstName ? `, ${firstName}` : "" }}!</h3>
+      <div class="hello__text">
+        <!-- Título e ações na mesma linha: o título encolhe e corta com "…", os ícones ficam inteiros. -->
+        <div class="hello__row">
+          <h3 :title="`Olá${firstName ? `, ${firstName}` : ''}!`">Olá{{ firstName ? `, ${firstName}` : "" }}!</h3>
+          <CosmosActions />
+        </div>
         <p>Sou a Cosmos. Tiro dúvidas, consulto dados, ajudo nos cadastros e monto relatórios com gráficos.</p>
       </div>
     </section>
@@ -113,7 +118,10 @@ function relative(value: string) {
 <style scoped>
 .home { padding: 16px; display: grid; gap: 12px; align-content: start; }
 .hello { display: flex; gap: 12px; align-items: center; }
-.hello h3 { margin: 0; font: 800 17px var(--font-sans); color: var(--text-strong); }
+.hello__text { flex: 1; min-width: 0; }
+.hello__row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hello h3 { flex: 1; min-width: 0; margin: 0; font: 800 17px var(--font-sans); color: var(--text-strong);
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hello p { margin: 2px 0 0; font-size: 12.5px; color: var(--text-muted); line-height: 1.45; }
 .off { font-size: 12.5px; padding: 8px 10px; border-radius: 8px; background: var(--warning-subtle); color: var(--warning-text); }
 .new { width: 100%; height: 38px; min-height: 38px; flex-shrink: 0; justify-content: center; }

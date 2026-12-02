@@ -504,17 +504,19 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
         </tbody>
       </table>
       </div>
+      <!-- Lista vazia: o aviso ocupa a área toda da tabela, centralizado (dentro da tabela ele ficava numa linha
+           cortada, com fundo de hover e fora do centro quando a tabela é larga). -->
+      <div v-else-if="tree ? !nodes.length : !rows.length" :class="['body', 'body--empty', { refreshing: loading }]">
+        <EmptyState :title="hasFilters ? 'Nada encontrado com esses filtros' : `Nenhum ${resource.singular} ainda`"
+                    :description="hasFilters ? 'Tente outra busca ou limpe os filtros.' : 'Os registros aparecem aqui assim que forem criados.'"
+                    :icon="hasFilters ? 'pi pi-search' : resource.icon">
+          <Button v-if="!hasFilters && canCreate" :label="newLabel(resource)" icon="pi pi-plus" size="small" @click="open()" />
+        </EmptyState>
+      </div>
       <TreeTable v-else-if="tree" v-model:expanded-keys="expandedKeys" v-model:selection-keys="selectedKeys" :value="nodes" lazy
                  selection-mode="single" :class="['body', 'tree', { refreshing: loading }]" row-hover removable-sort scrollable
                  scroll-height="flex" size="small" :sort-field="sortField" :sort-order="sortOrder" @sort="onSort"
                  @node-expand="onExpand" @node-select="onNodeSelect">
-        <template #empty>
-          <EmptyState :title="hasFilters ? 'Nada encontrado com esses filtros' : `Nenhum ${resource.singular} ainda`"
-                      :description="hasFilters ? 'Tente outra busca ou limpe os filtros.' : 'Os registros aparecem aqui assim que forem criados.'"
-                      :icon="hasFilters ? 'pi pi-search' : resource.icon">
-            <Button v-if="!hasFilters && canCreate" :label="newLabel(resource)" icon="pi pi-plus" size="small" @click="open()" />
-          </EmptyState>
-        </template>
         <Column header-class="check" body-class="check">
           <template #header>
             <button type="button" class="check-all" :class="`check-all--${selection.header.value}`" :title="headerTitle"
@@ -552,14 +554,6 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                  data-key="id" row-hover removable-sort scrollable scroll-height="flex" size="small"
                  :sort-field="sortField" :sort-order="sortOrder" :row-class="rowClass"
                  :pt="{ bodyRow: rowPt }" @sort="onSort" @row-click="openRow($event.data)">
-        <template #empty>
-          <EmptyState :title="hasFilters ? 'Nada encontrado com esses filtros' : `Nenhum ${resource.singular} ainda`"
-                      :description="hasFilters ? 'Tente outra busca ou limpe os filtros.' : 'Os registros aparecem aqui assim que forem criados.'"
-                      :icon="hasFilters ? 'pi pi-search' : resource.icon">
-            <Button v-if="!hasFilters && canCreate" :label="newLabel(resource)" icon="pi pi-plus" size="small"
-                    @click="open()" />
-          </EmptyState>
-        </template>
         <Column header-class="check" body-class="check">
           <template #header>
             <button type="button" class="check-all" :class="`check-all--${selection.header.value}`" :title="headerTitle"
@@ -625,19 +619,20 @@ h1 { font: 700 19px/1.2 var(--font-sans); letter-spacing: -0.01em; }
 }
 /* O corpo estica e rola por dentro; cabeçalho da tabela e paginação ficam no lugar. */
 .body { flex: 1; min-height: 0; overflow: auto; }
+.body--empty { display: grid; place-items: center; padding: 24px 16px; }
 .body:deep(.p-datatable-table-container) { height: 100%; }
 /* Árvore: mesmo visual da tabela; filho com fundo leve e recuado pelo próprio TreeTable. */
 .tree:deep(.p-treetable-table-container) { height: 100%; }
 .tree :deep(.p-treetable-thead > tr > th) {
-  position: sticky; top: 0; z-index: 1; height: 46px; background: var(--surface-sunken); color: var(--text-muted);
-  font: 650 12px/1.3 var(--font-sans); letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; border-color: var(--border);
+  position: sticky; top: 0; z-index: 1; height: 34px; background: var(--surface-sunken); color: var(--text-muted);
+  font: 500 12.5px/1.3 var(--font-sans); white-space: nowrap; border-color: var(--border-subtle);
 }
 .tree :deep(.p-treetable-tbody > tr) { cursor: pointer; }
-.tree :deep(.p-treetable-tbody > tr > td) { padding-block: 0.7rem; border-color: var(--border-subtle); color: var(--text-body); font-size: 14px; }
+.tree :deep(.p-treetable-tbody > tr > td) { padding-block: 0.45rem; border-color: var(--border-subtle); color: var(--text-body); font-size: 13px; }
 .tree :deep(.p-treetable-tbody > tr[aria-level="2"]),
 .tree :deep(.p-treetable-tbody > tr[aria-level="3"]) { background: color-mix(in srgb, var(--surface-sunken) 60%, var(--surface-card)); }
 .tree :deep(.p-treetable-tbody > tr[aria-level="2"] > td),
-.tree :deep(.p-treetable-tbody > tr[aria-level="3"] > td) { padding-block: 0.5rem; font-size: 13.5px; }
+.tree :deep(.p-treetable-tbody > tr[aria-level="3"] > td) { padding-block: 0.35rem; font-size: 12.5px; }
 .tree :deep(.p-treetable-column-sorted) { color: var(--text-brand); background: var(--brand-subtle); }
 .tree :deep(.p-treetable-sort-icon) { width: 11px; height: 11px; margin-left: 6px; color: var(--text-subtle); }
 .tree :deep(.p-treetable-node-toggle-button) { width: 1.6rem; height: 1.6rem; margin-right: 0.35rem; }
@@ -667,7 +662,7 @@ h1 { font: 700 19px/1.2 var(--font-sans); letter-spacing: -0.01em; }
 .chip button:hover { background: var(--surface-hover); }
 .toolbar__end { margin-left: auto; display: flex; gap: 2px; }
 .ghost { width: 100%; border-collapse: collapse; font-size: 13px; }
-.ghost th { position: sticky; top: 0; text-align: left; padding: 0.55rem 0.9rem; background: var(--surface-sunken); color: var(--text-subtle); font: 700 11px/1.2 var(--font-sans); letter-spacing: 0.06em; text-transform: uppercase; border-bottom: 1px solid var(--border); }
+.ghost th { position: sticky; top: 0; text-align: left; padding: 0.35rem 0.75rem; background: var(--surface-sunken); color: var(--text-subtle); font: 500 12.5px/1.2 var(--font-sans); border-bottom: 1px solid var(--border-subtle); }
 .ghost td { padding: 0.75rem 0.9rem; border-bottom: 1px solid var(--border-subtle); }
 .ghost td.right :deep(.p-skeleton) { margin-left: auto; }
 /* Recarregando com dados na tela: só esmaece, sem trocar por spinner. */

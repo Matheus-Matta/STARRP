@@ -1,19 +1,17 @@
 /* Ajustes finos do PrimeVue sobre os tokens (o PrimeVue fica numa camada CSS
    abaixo destes estilos, então nada aqui precisa de !important). */
 
-/* Tabela: cabeçalho discreto em caixa alta, linha com hover suave */
-.p-datatable { font-size: 14px; }
-/* Cabeçalho mais alto e legível; a coluna ordenada fica com a cor da marca. */
+/* Tabela compacta e simples: cabeçalho baixo em texto normal (sem caixa alta), linhas de ~34px. */
+.p-datatable { font-size: 13px; }
+/* A coluna ordenada fica com a cor da marca. */
 .p-datatable .p-datatable-thead > tr > th {
-  height: 46px;
-  padding-block: 0.75rem;
+  height: 34px;
+  padding-block: 0.35rem;
   background: var(--surface-sunken);
   color: var(--text-muted);
-  font: 650 12px/1.3 var(--font-sans);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font: 500 12.5px/1.3 var(--font-sans);
   white-space: nowrap;
-  border-color: var(--border);
+  border-color: var(--border-subtle);
 }
 .p-datatable .p-datatable-sort-icon { width: 11px; height: 11px; margin-left: 6px; color: var(--text-subtle); }
 .p-datatable .p-datatable-column-sorted { color: var(--text-brand); background: var(--brand-subtle); }
@@ -28,11 +26,26 @@
 .p-datatable .p-paginator { border-top: 1px solid var(--border-subtle); background: transparent; }
 .p-datatable .p-sortable-column:not(.p-datatable-column-sorted):hover { background: var(--surface-hover); color: var(--text-strong); }
 
-/* Campos compactos: o texto digitado no mesmo corpo da tela (13,5px), não 16px. */
+/* Campos compactos: texto de 13px. */
 .p-inputtext, .p-select-label, .p-multiselect-label, .p-textarea, .p-togglebutton, .p-select-option, .p-multiselect-option {
-  font-size: 13.5px;
+  font-size: 13px;
 }
-.p-inputtext.p-inputtext-sm, .p-select-sm .p-select-label, .p-multiselect-sm .p-multiselect-label { font-size: 12.5px; }
+.p-inputtext.p-inputtext-sm, .p-select-sm .p-select-label, .p-multiselect-sm .p-multiselect-label { font-size: 12px; }
+/* Campos simples: preenchidos com o fundo rebaixado e sem borda aparente; a borda aparece no hover e no foco. */
+.p-inputtext, .p-select, .p-multiselect, .p-textarea, .p-autocomplete-input-multiple, .p-treeselect, .p-cascadeselect {
+  background: var(--surface-sunken);
+  border-color: transparent;
+  box-shadow: none;
+}
+.p-inputtext:enabled:hover, .p-select:not(.p-disabled):hover, .p-multiselect:not(.p-disabled):hover,
+.p-textarea:enabled:hover, .p-treeselect:not(.p-disabled):hover { border-color: var(--border-strong); }
+.p-inputtext:enabled:focus, .p-select.p-focus, .p-multiselect.p-focus, .p-textarea:focus, .p-treeselect.p-focus {
+  border-color: var(--brand); background: var(--surface-card);
+}
+/* Campo dentro de outro (número com botões, senha, grupo com ícone): só o de fora pinta. */
+.p-inputgroup .p-inputtext, .p-iconfield .p-inputtext { background: var(--surface-sunken); }
+.p-inputtext.p-invalid, .p-select.p-invalid, .p-multiselect.p-invalid, .p-textarea.p-invalid,
+.p-inputnumber.p-invalid .p-inputtext, .p-datepicker.p-invalid .p-inputtext { border-color: var(--danger); }
 /* Mesma altura em todos os controles: o input usava line-height "normal" e ficava ~4px menor que o select. */
 .p-inputtext { line-height: 1.5; }
 .p-select.p-disabled, .p-multiselect.p-disabled, .p-inputtext:disabled, .p-textarea:disabled { opacity: 1; }
@@ -70,7 +83,8 @@
 .p-button:not(.p-button-text):not(.p-button-outlined):not(.p-button-secondary):not(.p-button-danger):enabled:hover {
   box-shadow: var(--shadow-brand);
 }
-.p-button { font-weight: 600; }
+.p-button { font-weight: 500; font-size: 13px; }
+.p-button .p-button-icon { font-size: 12px; }
 
 /* Avisos */
 .p-toast-message { border-radius: 10px; box-shadow: var(--shadow-lg); backdrop-filter: blur(6px); }

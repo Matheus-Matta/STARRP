@@ -1,31 +1,34 @@
 <script setup lang="ts">
 /**
- * Casca da retaguarda: menu escuro compacto, barra fina e busca rápida (Ctrl+K).
+ * Casca da retaguarda: menu em duas barras (principal com ícones, secundária com os itens) e busca rápida
+ * (Ctrl+K). Sem barra no topo: a tela começa pela barra de ações dela. No celular, uma barrinha só com o
+ * botão do menu e o nome da tela.
  *
  * Troca de tela SEM animação de saída (ela só atrasava) e com o código das
  * telas principais baixado quando o navegador fica ocioso. A barra de
  * progresso só aparece se a rota demorar mais de 150 ms.
  */
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 
 import CosmosWidget from "@/components/cosmos/CosmosWidget.vue";
 import { usePrefetch } from "@/composables/usePrefetch";
+import { findResource } from "@/resources";
 import { useSession } from "@/stores/session";
 
 import AppSidebar from "./AppSidebar.vue";
-import AppTopbar from "./AppTopbar.vue";
 import CommandPalette from "./CommandPalette.vue";
 
-const KEY = "starrp.nav.mini";
-const readMini = () => {
+/** Secundária encolhida (só a principal à vista), guardada por navegador. */
+const KEY = "starrp.nav.secondary";
+const readSecondary = () => {
   try {
-    return localStorage.getItem(KEY) === "1";
+    return localStorage.getItem(KEY) !== "0";
   } catch {
-    return false;
+    return true;
   }
 };
-const collapsed = ref(readMini());
+const secondaryOpen = ref(readSecondary());
 const mobileOpen = ref(false);
 const paletteOpen = ref(false);
 const loading = ref(false);
@@ -57,27 +60,34 @@ onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKey);
 });
 
-function onMenu() {
-  if (window.matchMedia("(max-width: 960px)").matches) {
-    mobileOpen.value = !mobileOpen.value;
-    return;
-  }
-  collapsed.value = !collapsed.value;
+function setSecondary(open: boolean) {
+  secondaryOpen.value = open;
   try {
-    localStorage.setItem(KEY, collapsed.value ? "1" : "0");
+    localStorage.setItem(KEY, open ? "1" : "0");
   } catch {
     // sem storage: vale só nesta aba
   }
 }
+
+/** Nome da tela na barrinha do celular. */
+const title = computed(() => {
+  const resource = route.params.resource ? findResource(String(route.params.resource)) : null;
+  return resource?.title ?? String(route.meta.title ?? "Painel");
+});
 </script>
 
 <template>
   <div class="shell">
     <div v-if="loading" class="progress" />
-    <AppSidebar :collapsed="collapsed" :mobile-open="mobileOpen" @close="mobileOpen = false" @search="paletteOpen = true" />
+    <AppSidebar :secondary-open="secondaryOpen" :mobile-open="mobileOpen" @close="mobileOpen = false"
+                @search="paletteOpen = true; mobileOpen = false" @secondary="setSecondary" />
     <div v-if="mobileOpen" class="scrim" @click="mobileOpen = false" />
     <div class="main">
-      <AppTopbar @menu="onMenu" @search="paletteOpen = true" />
+      <header class="mobilebar">
+        <button type="button" aria-label="Menu" @click="mobileOpen = true"><i class="pi pi-bars" /></button>
+        <strong>{{ title }}</strong>
+        <button type="button" aria-label="Buscar" @click="paletteOpen = true"><i class="pi pi-search" /></button>
+      </header>
       <main>
         <RouterView v-slot="{ Component, route }">
           <component :is="Component" :key="route.fullPath" />
@@ -91,9 +101,23 @@ function onMenu() {
 </template>
 
 <style scoped>
-.shell { display: flex; min-height: 100%; }
+/* Sem barra no topo: as telas que ocupam a altura toda (listas) descontam 0. */
+.shell { display: flex; min-height: 100%; --topbar-h: 0px; }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 main { flex: 1; }
+.mobilebar { display: none; }
+@media (max-width: 960px) {
+  .shell { --topbar-h: 48px; }
+  .mobilebar {
+    position: sticky; top: 0; z-index: 20; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 8px;
+    background: color-mix(in srgb, var(--surface-ground) 88%, transparent); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+  }
+  .mobilebar strong { flex: 1; min-width: 0; font-size: 14px; color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mobilebar button { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 8px;
+                      background: transparent; color: var(--text-muted); cursor: pointer; }
+  .mobilebar button:hover { background: var(--surface-hover); color: var(--text-strong); }
+}
 .scrim { position: fixed; inset: 0; z-index: 25; background: var(--surface-overlay); }
 .progress {
   position: fixed; z-index: 100; top: 0; left: 0; height: 2px; width: 40%;

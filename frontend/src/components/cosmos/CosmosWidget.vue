@@ -1,29 +1,26 @@
 <script setup lang="ts">
 /**
- * Widget da Cosmos no canto inferior direito: o balão abre o painel com as conversas anteriores
- * e o botão de nova conversa; dentro, a conversa e (para quem supervisiona) os alertas da equipe.
- * Alerta novo aparece num balãozinho sobre o botão, mesmo com o painel fechado.
+ * Cosmos em gaveta à direita: uma coluna da altura da tela que empurra a página (não flutua por cima).
+ * Abre pelo botão da Cosmos na barra principal do menu. Dentro: as conversas anteriores e a nova
+ * conversa, o chat e (para quem supervisiona) os alertas da equipe. Alerta novo aparece num aviso no
+ * canto, mesmo com a gaveta fechada. No celular, a gaveta ocupa a tela toda.
  */
 import Button from "primevue/button";
 import { computed, onBeforeUnmount, onMounted } from "vue";
 
 import { useCosmos } from "@/stores/cosmos";
 
+import CosmosActions from "./CosmosActions.vue";
 import CosmosAlerts from "./CosmosAlerts.vue";
 import CosmosAvatar from "./CosmosAvatar.vue";
 import CosmosChat from "./CosmosChat.vue";
 import CosmosHome from "./CosmosHome.vue";
 
 const cosmos = useCosmos();
-const alertsCount = computed(() => cosmos.status?.open_alerts ?? 0);
 const title = computed(() => {
   if (cosmos.view === "alerts") return "Supervisão da equipe";
   if (cosmos.view === "chat") return cosmos.active?.title ?? "Nova conversa";
   return "Cosmos";
-});
-const subtitle = computed(() => {
-  if (cosmos.connection === "on") return cosmos.busy[cosmos.key] ? "digitando…" : "online";
-  return cosmos.connection === "connecting" ? "conectando…" : "reconectando…";
 });
 
 function onKey(event: KeyboardEvent) {
@@ -40,36 +37,22 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <transition name="dock">
+    <aside v-if="cosmos.status?.can_use && cosmos.open" class="panel no-print" aria-label="Cosmos, assistente de IA">
+      <!-- No início, os ícones ficam na linha do "Olá" (sem cabeçalho repetindo o nome e o símbolo). -->
+      <header v-if="cosmos.view !== 'home'" class="panel__head">
+        <Button icon="pi pi-arrow-left" text rounded size="small" aria-label="Voltar" @click="cosmos.view = 'home'" />
+        <strong class="panel__title" :title="title">{{ title }}</strong>
+        <CosmosActions />
+      </header>
+      <div class="panel__body">
+        <CosmosChat v-if="cosmos.view === 'chat'" />
+        <CosmosAlerts v-else-if="cosmos.view === 'alerts'" />
+        <CosmosHome v-else />
+      </div>
+    </aside>
+  </transition>
   <div v-if="cosmos.status?.can_use" class="cosmos no-print">
-    <transition name="pop">
-      <section v-if="cosmos.open" class="panel" role="dialog" aria-label="Cosmos, assistente de IA">
-        <header class="panel__head">
-          <Button v-if="cosmos.view !== 'home'" icon="pi pi-arrow-left" text rounded size="small" aria-label="Voltar"
-                  @click="cosmos.view = 'home'" />
-          <CosmosAvatar :size="32" />
-          <div class="panel__title">
-            <strong>{{ title }}</strong>
-            <small><span class="dot" :class="`dot--${cosmos.connection}`" /> Cosmos · {{ subtitle }}</small>
-          </div>
-          <!-- O contador fica FORA do botão (o botão corta o que passa da borda dele). -->
-          <span v-if="cosmos.status?.can_supervise" class="badge-host">
-            <Button icon="pi pi-shield" text rounded size="small" aria-label="Alertas da equipe" title="Alertas da equipe"
-                    @click="cosmos.view = 'alerts'" />
-            <span v-if="alertsCount" class="badge">{{ alertsCount > 99 ? "99+" : alertsCount }}</span>
-          </span>
-          <Button icon="pi pi-pen-to-square" text rounded size="small" aria-label="Nova conversa"
-                  title="Nova conversa" @click="cosmos.newConversation()" />
-          <Button icon="pi pi-times" text rounded size="small" aria-label="Fechar"
-                  @click="cosmos.toggle(false)" />
-        </header>
-        <div class="panel__body">
-          <CosmosChat v-if="cosmos.view === 'chat'" />
-          <CosmosAlerts v-else-if="cosmos.view === 'alerts'" />
-          <CosmosHome v-else />
-        </div>
-      </section>
-    </transition>
-
     <transition name="pop">
       <aside v-if="cosmos.peek && !cosmos.open" class="peek" :class="`peek--${cosmos.peek.severity}`">
         <button type="button" class="peek__close" aria-label="Fechar aviso" @click="cosmos.peek = null">
@@ -98,12 +81,6 @@ onBeforeUnmount(() => {
       </aside>
     </transition>
 
-    <button type="button" class="launcher" :class="{ 'launcher--open': cosmos.open }"
-            :aria-label="cosmos.open ? 'Fechar a Cosmos' : 'Abrir a Cosmos'" @click="cosmos.toggle()">
-      <i v-if="cosmos.open" class="pi pi-chevron-down" />
-      <CosmosAvatar v-else :size="56" />
-      <span v-if="!cosmos.open && alertsCount" class="launcher__badge">{{ alertsCount > 99 ? "99+" : alertsCount }}</span>
-    </button>
   </div>
 </template>
 
@@ -111,26 +88,12 @@ onBeforeUnmount(() => {
 .cosmos { position: fixed; right: 20px; bottom: 20px; z-index: 60; display: flex; flex-direction: column;
           align-items: flex-end; gap: 12px; pointer-events: none; }
 .cosmos > * { pointer-events: auto; }
-.launcher { position: relative; overflow: visible; width: 56px; height: 56px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
-            display: grid; place-items: center; background: var(--surface-raised); color: var(--text-strong);
-            box-shadow: var(--shadow-lg); transition: transform var(--dur-base) var(--ease-spring); }
-.launcher:hover { transform: scale(1.06); }
-.launcher--open { background: var(--surface-raised); color: var(--text-strong); border: 1px solid var(--border); }
-.launcher__badge, .badge { position: absolute; z-index: 2; pointer-events: none; top: -2px; right: -2px; min-width: 18px; height: 18px; padding: 0 5px;
-                           border-radius: 9px; background: var(--danger); color: #fff; font: 700 10.5px/18px var(--font-sans);
-                           text-align: center; box-shadow: 0 0 0 2px var(--surface-card); }
-.badge { top: 0; right: -2px; min-width: 16px; height: 16px; line-height: 16px; font-size: 9.5px; }
-.panel { width: min(420px, calc(100vw - 24px)); height: min(680px, calc(100vh - 110px)); display: flex; flex-direction: column;
-         border-radius: var(--radius-xl); overflow: hidden; background: var(--surface-card); border: 1px solid var(--border);
-         box-shadow: var(--shadow-lg); }
-.panel__head { display: flex; align-items: center; gap: 8px; padding: 10px 8px 10px 12px; color: var(--text-strong);
+.panel { width: var(--cosmos-w, 400px); flex-shrink: 0; height: 100vh; height: 100dvh; position: sticky; top: 0; z-index: 25;
+         display: flex; flex-direction: column; overflow: hidden; background: var(--surface-card);
+         border-left: 1px solid var(--border); }
+.panel__head { height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; color: var(--text-strong);
                background: var(--surface-card); border-bottom: 1px solid var(--border); }
-.panel__title { flex: 1; min-width: 0; display: grid; }
-.panel__title strong { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.panel__title small { font-size: 11.5px; color: var(--text-muted); display: inline-flex; gap: 5px; align-items: center; }
-.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warning); }
-.dot--on { background: var(--success); }
-.badge-host { position: relative; display: inline-flex; }
+.panel__title { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .panel__body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
 .panel__body > * { flex: 1; min-height: 0; }
 .peek { position: relative; width: min(320px, calc(100vw - 32px)); padding: 12px 14px; border-radius: var(--radius-lg);
@@ -144,11 +107,13 @@ onBeforeUnmount(() => {
 .peek__actions { display: flex; justify-content: flex-end; gap: 4px; flex-wrap: nowrap; }
 .peek__actions :deep(.p-button) { white-space: nowrap; }
 .peek__close { position: absolute; top: 6px; right: 6px; border: 0; background: none; color: var(--text-subtle); cursor: pointer; }
+.dock-enter-active, .dock-leave-active { transition: width var(--dur-slow) var(--ease-out), opacity var(--dur-base) ease; }
+.dock-enter-from, .dock-leave-to { width: 0; opacity: 0; }
 .pop-enter-active, .pop-leave-active { transition: opacity var(--dur-base) ease, transform var(--dur-base) var(--ease-out); }
 .pop-enter-from, .pop-leave-to { opacity: 0; transform: translateY(12px) scale(0.98); }
-@media (max-width: 640px) {
+@media (max-width: 960px) {
   .cosmos { right: 12px; bottom: 12px; }
-  .panel { position: fixed; inset: 0; width: 100vw; height: 100dvh; border-radius: 0; border: 0; }
+  .panel { position: fixed; inset: 0; z-index: 70; width: 100vw; border: 0; }
 }
-@media print { .cosmos { display: none; } }
+@media print { .cosmos, .panel { display: none; } }
 </style>
