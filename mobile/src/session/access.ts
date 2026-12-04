@@ -10,8 +10,10 @@ import type { Me } from "@/api/types";
 
 export const MODULE_BASE = "base";
 
-export function can(me: Me | null, code: string) {
+export function can(me: Me | null, code: string): boolean {
   if (!me) return false;
+  // "a&b": todas exigidas (ex.: relatório de OS = ver OS E ver relatórios), como na retaguarda.
+  if (code.includes("&")) return code.split("&").every((part) => can(me, part));
   if (me.is_superuser || me.is_account_admin) return true;
   return me.permissions.includes("*") || me.permissions.includes(code);
 }

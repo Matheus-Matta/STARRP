@@ -29,7 +29,7 @@ const DECIMALS: Record<string, number> = { money: 2, percent: 2, quantity: 3, me
 const NUMERIC = Object.keys(DECIMALS);
 /** Compostos: aparecem para leitura. */
 const READ_ONLY = ["variants", "volumes", "grid", "stock-items", "installments", "addresses", "zip-ranges", "metafields",
-                   "promotion-rules"];
+                   "promotion-rules", "service-order-items"];
 
 function maskOf(field: FieldDef, values: Values): string | undefined {
   if (field.mask) return field.mask;

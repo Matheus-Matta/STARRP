@@ -24,8 +24,9 @@ export const DOC_KINDS: Record<DocKind, { label: string; short: string; icon: "a
 
 export const EXIT_REASONS = [
   { value: "consumption", label: "Consumo interno" },
-  { value: "loss", label: "Perda / avaria" },
-  { value: "expiration", label: "Vencimento" },
+  { value: "damage", label: "Avaria" },
+  { value: "loss", label: "Perda de material" },
+  { value: "expiration", label: "Validade / vencimento" },
 ];
 
 export const DOC_STATUS: Record<string, { label: string; tone: "warning" | "success" | "danger" }> = {

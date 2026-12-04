@@ -37,7 +37,9 @@ export type FieldType =
   // Endereços de entrega do cliente; faixas de CEP da tabela de frete; metacampos (padrão do StarHub).
   | "addresses" | "zip-ranges" | "metafields"
   // Regras da tabela de desconto (dentro da própria tabela).
-  | "promotion-rules";
+  | "promotion-rules"
+  // Ordem de serviço: peças e mão de obra (só leitura no celular).
+  | "service-order-items";
 
 export type FieldDef = {
   name: string;

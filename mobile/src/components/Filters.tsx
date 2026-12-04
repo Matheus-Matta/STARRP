@@ -104,14 +104,14 @@ export const PRESETS: { key: string; label: string; range: () => Range }[] = [
   { key: "30", label: "30 dias", range: () => ({ from: shift(-29), to: iso(new Date()) }) },
   { key: "month", label: "Este mês", range: () => {
     const d = new Date();
-    return { from: iso(new Date(d.getFullYear(), d.getMonth(), 1)), to: iso(d) };
+    return { from: iso(new Date(d.getFullYear(), d.getMonth(), 1)), to: iso(new Date(d.getFullYear(), d.getMonth() + 1, 0)) };
   } },
   { key: "last-month", label: "Mês passado", range: () => {
     const d = new Date();
     return { from: iso(new Date(d.getFullYear(), d.getMonth() - 1, 1)), to: iso(new Date(d.getFullYear(), d.getMonth(), 0)) };
   } },
   { key: "90", label: "90 dias", range: () => ({ from: shift(-89), to: iso(new Date()) }) },
-  { key: "year", label: "Este ano", range: () => ({ from: `${new Date().getFullYear()}-01-01`, to: iso(new Date()) }) },
+  { key: "year", label: "Este ano", range: () => ({ from: `${new Date().getFullYear()}-01-01`, to: `${new Date().getFullYear()}-12-31` }) },
   { key: "12m", label: "12 meses", range: () => ({ from: shift(-364), to: iso(new Date()) }) },
 ];
 

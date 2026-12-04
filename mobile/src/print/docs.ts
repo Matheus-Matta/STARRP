@@ -86,7 +86,9 @@ const venda: Loader = async (id, { query }) => {
 const DOC_KIND: Record<string, string> = { entry: "Entrada", exit: "Saída", transfer: "Transferência", adjustment: "Ajuste",
   inventory: "Inventário", supplier_return: "Devolução ao fornecedor", relocation: "Mudança de endereço" };
 const DOC_STATUS: Record<string, string> = { draft: "Rascunho", posted: "Confirmado", cancelled: "Cancelado" };
-const EXIT_REASON: Record<string, string> = { consumption: "Consumo interno", loss: "Perda / avaria", expiration: "Vencimento" };
+const EXIT_REASON: Record<string, string> = {
+  consumption: "Consumo interno", damage: "Avaria", loss: "Perda de material", expiration: "Validade / vencimento",
+};
 const estoque: Loader = async (id) => {
   const doc = await api.get<Any>(`/stock/documents/${id}/`);
   const entry = doc.kind === "entry";

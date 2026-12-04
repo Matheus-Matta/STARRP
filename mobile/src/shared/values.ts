@@ -94,6 +94,15 @@ export function stripHtml(html: string) {
 
 /** Campos compostos: as mesmas tabelas da leitura da retaguarda. */
 const TABLES: Record<string, { columns: ColumnDef[]; rows: (v: Row[]) => Row[] }> = {
+  // Ordem de serviço: peças e mão de obra do orçamento.
+  "service-order-items": {
+    columns: [
+      { key: "name", label: "Peça ou serviço", title: true }, { key: "quantity", label: "Qtd.", type: "quantity" },
+      { key: "unit_price", label: "Preço", type: "money" }, { key: "total", label: "Total", type: "money" },
+    ],
+    rows: (v) => v.map((i) => ({ ...i, name: i.description || i.variant_name,
+      total: (Number(i.quantity) * Number(i.unit_price)).toFixed(2) })),
+  },
   "stock-items": {
     columns: [
       { key: "variant_name", label: "Produto", title: true }, { key: "sku", label: "SKU" },
