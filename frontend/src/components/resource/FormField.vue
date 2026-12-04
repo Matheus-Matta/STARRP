@@ -29,6 +29,8 @@ import StockItemsField from "./StockItemsField.vue";
 import AddressListField from "./AddressListField.vue";
 import MetafieldsField from "./MetafieldsField.vue";
 import PromotionRulesField from "./PromotionRulesField.vue";
+import ProposalOptionsField from "@/components/proposals/ProposalOptionsField.vue";
+import ServiceOrderItemsField from "@/components/serviceOrders/ServiceOrderItemsField.vue";
 import PermissionMatrixField from "./PermissionMatrixField.vue";
 import TagsInput from "./TagsInput.vue";
 import ZipRangesField from "./ZipRangesField.vue";
@@ -99,12 +101,14 @@ const suffix = computed(() => {
 });
 const decimals = computed(() => ({ money: 2, percent: 2, quantity: 3, measure: 1, number: 0 })[props.field.type as string] ?? 0);
 const WIDE = ["textarea", "barcodes", "variants", "volumes", "grid", "stock-items", "installments", "installment-plan", "images", "richtext",
-              "addresses", "zip-ranges", "metafields", "promotion-rules", "permission-matrix"];
+              "addresses", "zip-ranges", "metafields", "promotion-rules", "permission-matrix", "proposal-options",
+              "service-order-items"];
 /** Campos que já são um bloco com títulos próprios: sem o rótulo de cima. */
 const SELF_LABELED = ["variants", "stock-items", "installments", "installment-plan", "images", "addresses", "zip-ranges", "metafields",
-                      "promotion-rules", "permission-matrix"];
-const sizeClass = computed(() => (props.field.full || WIDE.includes(props.field.type) ? "full"
-  : props.field.span ? `span-${props.field.span}` : ""));
+                      "promotion-rules", "permission-matrix", "proposal-options", "service-order-items"];
+// Texto longo ocupa a linha toda, a não ser que o cadastro peça uma largura (dois lado a lado).
+const sizeClass = computed(() => (props.field.full || (WIDE.includes(props.field.type)
+  && !(props.field.type === "textarea" && props.field.span)) ? "full" : props.field.span ? `span-${props.field.span}` : ""));
 const existingOptions = computed(() =>
   ((props.context?.variants ?? []) as { options?: { attribute: string; value: string }[] }[]).map((v) => v.options ?? []));
 
@@ -147,17 +151,17 @@ const color = computed({
 
 <template>
   <div class="field" :class="[sizeClass, { 'field--bare': bare }]" @focusout="emit('check')">
-    <label v-if="!bare && !SELF_LABELED.includes(field.type)" :for="id">{{ field.label }}<span v-if="field.required" class="req">*</span></label>
+    <label v-if="!bare && !SELF_LABELED.includes(field.type)" :for="id" :title="field.label">{{ field.label }}<span v-if="field.required" class="req">*</span></label>
 
     <!-- Rótulo em cima, como os outros campos: o switch fica na mesma linha dos inputs vizinhos. -->
     <div v-if="field.type === 'boolean'" class="switch-row" :class="{ on: !!model, disabled }" @click="toggle">
       <span class="switch-row__text">{{ field.hint ?? (model ? "Sim" : "Não") }}</span>
       <ToggleSwitch v-model="model as boolean" :input-id="id" :disabled="disabled" @click.stop />
     </div>
-    <Textarea v-else-if="field.type === 'textarea'" :id="id" v-model="model as string" rows="2" auto-resize
+    <Textarea v-else-if="field.type === 'textarea'" :id="id" v-model="model as string" :rows="field.rows ?? 3" auto-resize
               :maxlength="field.maxLength" :placeholder="placeholder" :invalid="!!error" :disabled="disabled" />
     <Editor v-else-if="field.type === 'richtext'" :id="id" v-model="model as string" :readonly="disabled"
-            editor-style="min-height: 180px" class="rich" :class="{ invalid: !!error }">
+            editor-style="min-height: 260px" class="rich" :class="{ invalid: !!error }">
       <template #toolbar>
         <span class="ql-formats">
           <select class="ql-header" aria-label="Estilo"><option value="2">Título</option><option value="3">Subtítulo</option><option selected>Texto</option></select>
@@ -227,6 +231,8 @@ const color = computed({
                       :separate-billing="context?.billing_same_as_delivery === false" />
     <ZipRangesField v-else-if="field.type === 'zip-ranges'" v-model="model as never" :disabled="disabled" />
     <PromotionRulesField v-else-if="field.type === 'promotion-rules'" v-model="model as never" :disabled="disabled" />
+    <ProposalOptionsField v-else-if="field.type === 'proposal-options'" v-model="model as never" :disabled="disabled" />
+    <ServiceOrderItemsField v-else-if="field.type === 'service-order-items'" v-model="model as never" :disabled="disabled" />
     <PermissionMatrixField v-else-if="field.type === 'permission-matrix'" v-model="model as string[]"
                            :context="context" :disabled="disabled" />
     <MetafieldsField v-else-if="field.type === 'metafields'" v-model="model as never" :owner="field.owner ?? 'product'"
@@ -284,7 +290,7 @@ const color = computed({
 .field--bare { gap: 0; }
 .field--bare .rich :deep(.p-editor-toolbar) { border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 10px 10px 0 0; padding: 6px 10px; }
 .field--bare .rich :deep(.p-editor-content) { border: 0; border-radius: 0 0 10px 10px; }
-.field--bare .rich :deep(.ql-editor) { min-height: 220px; padding: 16px 18px; }
+.field--bare .rich :deep(.ql-editor) { min-height: 300px; padding: 16px 18px; }
 .field--bare .error { padding: 0 18px 12px; }
 /* Prévia do Google */
 .seo { padding: 12px 14px; border: 1px dashed var(--border); border-radius: 8px; background: var(--surface-card); font-family: Arial, sans-serif; }

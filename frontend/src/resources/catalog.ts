@@ -30,6 +30,7 @@ const seedField = { section: "Estoque", createOnly: true, visible: seedsStock, p
 
 export const products = defineResource({
   name: "produtos",
+  tagScope: "product",
   views: [
     { name: "estoque", label: "Estoque", icon: "pi pi-chart-bar", permission: "stock.view", module: "stock",
       description: "Saldo de cada variação em cada depósito. Clique para ver o kardex.",
@@ -114,7 +115,8 @@ export const products = defineResource({
       section: "Identificação", span: 4 },
     { name: "purpose", label: "Finalidade (SPED)", type: "select", options: productPurpose.options, default: "00",
       section: "Identificação" },
-    { name: "tags", label: "Tags", type: "tags", section: "Identificação", full: true,
+    // Salvo o produto, as tags ficam nos chips ao lado do título.
+    { name: "tags", label: "Tags", type: "tags", section: "Identificação", full: true, createOnly: true,
       tagSource: { endpoint: "/tags/", params: { scope: "product" } }, placeholder: "lançamento, verão… (Enter para adicionar)" },
     { name: "images", label: "Fotos", type: "images", default: [], section: "Imagens" },
     { name: "grid", label: "Eixos da grade", type: "grid", section: "Grade", visible: (v) => v.type === "variable",
@@ -135,6 +137,11 @@ export const products = defineResource({
     { name: "ncm", label: "NCM", type: "text", format: "ncm", section: "Fiscal", span: 1, hint: "Vazio = o do perfil." },
     { name: "cest", label: "CEST", type: "text", format: "cest", section: "Fiscal", span: 1, hint: "Vazio = o do perfil." },
     { name: "origin", label: "Origem", type: "select", options: ORIGINS, default: "0", section: "Fiscal", span: 1 },
+    // Só com o módulo de OS e só em serviço: vender abre a ordem de serviço sozinha, ligada à venda.
+    { name: "creates_service_order", label: "Abre ordem de serviço na venda", type: "boolean", section: "Identificação",
+      module: "service_orders", visible: (v) => v.type === "service", full: true,
+      hint: "Ao concluir a venda, cada item deste serviço abre uma OS já paga (sozinho ou ligado a um produto, que vira o "
+        + "equipamento). Cancelar ou devolver a venda cancela a OS." },
     { name: "track_stock", label: "Controla estoque", type: "boolean", default: true, section: "Estoque", visible: stocks },
     { name: "track_lots", label: "Lote e validade", type: "boolean", section: "Estoque", visible: stocks },
     { name: "track_serial", label: "Número de série", type: "boolean", section: "Estoque", visible: stocks },

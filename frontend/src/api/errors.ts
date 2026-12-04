@@ -4,7 +4,13 @@
  *
  * `message` pode ser texto ou um objeto {campo: [erros]} (validação).
  */
-import { isAxiosError } from "axios";
+import type { AxiosError } from "axios";
+
+/** O mesmo teste do `isAxiosError` do axios, sem importar o pacote: o app (mobile) reaproveita este arquivo e
+ *  não tem axios. O import acima é só de tipo e some no bundle. */
+function isAxiosError(error: unknown): error is AxiosError {
+  return typeof error === "object" && error !== null && (error as { isAxiosError?: unknown }).isAxiosError === true;
+}
 
 export type FieldErrors = Record<string, string>;
 

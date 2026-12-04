@@ -22,11 +22,13 @@ export const documentKind = choices({
   supplier_return: "Devolução ao fornecedor", relocation: "Mudança de endereço",
 });
 export const documentStatus = choices({ draft: "Rascunho", posted: "Confirmado", cancelled: "Cancelado" });
-export const exitReason = choices({ consumption: "Consumo interno", loss: "Perda / avaria", expiration: "Vencimento" });
+export const exitReason = choices({
+  consumption: "Consumo interno", damage: "Avaria", loss: "Perda de material", expiration: "Validade / vencimento",
+});
 export const movementKind = choices({
   initial: "Implantação", purchase: "Compra", sale: "Venda", sale_return: "Devolução de cliente",
   transfer_in: "Transferência (entrada)", transfer_out: "Transferência (saída)", adjustment: "Ajuste / inventário",
-  consumption: "Consumo", loss: "Perda", expiration: "Vencimento", supplier_return: "Devolução ao fornecedor",
+  consumption: "Consumo", damage: "Avaria", loss: "Perda de material", expiration: "Validade / vencimento", supplier_return: "Devolução ao fornecedor",
   asset_disposal: "Baixa patrimonial", relocation: "Mudança de endereço", reversal: "Estorno",
 });
 export const divergenceReason = choices({
@@ -223,8 +225,9 @@ export const stockDocuments = defineResource({
     { name: "warehouse", label: "Depósito", type: "relation", relation: warehouse, required: true, section: "Lançamento" },
     { name: "destination", label: "Depósito de destino", type: "relation", relation: warehouse, section: "Lançamento",
       visible: is("transfer") },
-    { name: "exit_reason", label: "Motivo da saída", type: "select", options: exitReason.options, default: "consumption",
-      section: "Lançamento", visible: is("exit") },
+    { name: "exit_reason", label: "Motivo da saída", type: "segmented", options: exitReason.options, default: "consumption",
+      section: "Lançamento", full: true, visible: is("exit"),
+      hint: "Avaria: chegou ou ficou danificado. Perda: sumiu, quebrou no uso ou desperdício. Validade: venceu ou estragou." },
     { name: "supplier", label: "Fornecedor", type: "relation", relation: { endpoint: "/suppliers/" }, section: "Lançamento",
       visible: is("entry", "supplier_return") },
     { name: "external_number", label: "Nº da nota / documento", type: "text", maxLength: 60, section: "Lançamento" },
@@ -437,6 +440,9 @@ export const storageBins = defineResource({
 export const labelTemplates = defineResource({
   ...STOCK,
   name: "modelos-de-etiqueta",
+  // Etiqueta é do catálogo (preço na gôndola): vale sem o módulo Estoque, como no backend.
+  permission: "catalog",
+  module: "base",
   title: "Modelos de etiqueta",
   singular: "modelo",
   endpoint: "/stock/label-templates/",

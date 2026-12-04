@@ -13,6 +13,7 @@
 import Button from "primevue/button";
 import Dialog from "primevue/dialog";
 import Message from "primevue/message";
+import Select from "primevue/select";
 import Skeleton from "primevue/skeleton";
 import { useConfirm } from "primevue/useconfirm";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
@@ -28,9 +29,10 @@ import FormActions from "@/components/resource/FormActions.vue";
 import RecordView from "@/components/resource/RecordView.vue";
 import RecordDocuments from "@/components/resource/RecordDocuments.vue";
 import RecordSharing from "@/components/resource/RecordSharing.vue";
+import RecordTags from "@/components/resource/RecordTags.vue";
 import HistoryFeed from "@/components/view/HistoryFeed.vue";
 import { type DetailView, type FieldDef, newLabel, type ResourceDef } from "@/resources/types";
-import { useSession } from "@/stores/session";
+import { ALL_STORES, useSession } from "@/stores/session";
 import { type Draft, loadDraft, removeDraft, saveDraft } from "@/utils/drafts";
 import { dateTime } from "@/utils/format";
 
@@ -195,7 +197,7 @@ const tabs = computed<Tab[]>(() => {
     if (host) host.views.push(view);
     else extra.push({ key: `v:${view.name}`, label: view.label, views: [view] });
   }
-  return [...own, ...extra, ...(isNew.value ? [] : [{ key: "historico", label: "Histórico" },
+  return [...own, ...extra, ...(isNew.value || resource.value.recordTabs === false ? [] : [{ key: "historico", label: "Histórico" },
     { key: "documentos", label: "Documentos" }, { key: "compartilhamento", label: "Compartilhamento" }])];
 });
 /** A aba escolhida some (seção que deixou de valer, outro registro): volta para a primeira. O endereço antigo de
@@ -223,13 +225,23 @@ async function reload(force = false) {
   if (isNew.value) {
     const names = new Set(resource.value.fields.map((f) => f.name));
     for (const [key, value] of Object.entries(route.query)) if (names.has(key) && typeof value === "string") values.value[key] = value;
+    // Filial do topo: já vem com a filial ativa; em "Todas as filiais" fica vazia para escolher.
+    if (resource.value.storePicker && !values.value.store && session.activeStore) values.value.store = session.activeStore.id;
   }
   snapshot.value = JSON.stringify(values.value);
   draft.value = canWrite.value ? loadDraft(draftScope.value, resource.value.name, draftRecord.value) : null;
 }
 
+/** Escolher a filial no topo (registro de uma filial, ao criar). Com uma filial só, nem aparece: vai a dela. */
+const pickStore = computed(() => isNew.value && Boolean(resource.value.storePicker) && session.stores.length > 1);
+const storeMissing = ref(false);
+
 async function submit(another = false) {
   if (saving.value || !canWrite.value) return;
+  if (pickStore.value && !values.value.store) {
+    storeMissing.value = true;
+    return notify.warn("Escolha a filial no topo.", "Em \"Todas as filiais\", diga de qual filial é este cadastro.");
+  }
   if (another && !dirty.value && !isNew.value) return void router.push(`${listPath.value}/novo`);
   // Campo numérico só entrega o valor ao perder o foco: no Ctrl+S o cursor ainda está nele.
   (document.activeElement as HTMLElement | null)?.blur();
@@ -323,9 +335,16 @@ onBeforeUnmount(() => clearInterval(pollTimer));
           <span v-for="badge in badges" :key="badge.label" class="pill" :class="`pill--${badge.tone ?? 'brand'}`">
             <i v-if="badge.icon" :class="badge.icon" /> {{ badge.label }}
           </span>
+          <RecordTags v-if="!isNew && !loading && resource.tagScope" :resource="resource" :id="id!" :values="values" />
         </div>
       </div>
       <div class="head__actions">
+        <label v-if="pickStore && !loading" class="head__store" :class="{ 'head__store--missing': storeMissing && !values.store }">
+          <i class="pi pi-building" />
+          <Select :model-value="values.store" :options="session.stores" option-label="name" option-value="id" size="small"
+                  :placeholder="session.activeStoreId === ALL_STORES ? 'Escolha a filial' : 'Filial'" aria-label="Filial"
+                  :invalid="storeMissing && !values.store" @update:model-value="values.store = $event; storeMissing = false" />
+        </label>
         <FormActions v-if="!isNew && !loading && resource.formActions?.length" :actions="resource.formActions"
                      :ctx="{ id: id!, values, reload: () => reload(true) }" />
       </div>
@@ -401,7 +420,7 @@ onBeforeUnmount(() => clearInterval(pollTimer));
         <component :is="resource.beforeHistory" v-if="resource.beforeHistory" :ctx="{ id: id!, values, reload: () => reload(true) }" />
         <RecordDocuments v-else :resource="resource" :id="id!" />
       </template>
-      <RecordSharing v-else-if="activeTab === 'compartilhamento'" :resource="resource" :id="id!" :values="values" />
+      <RecordSharing v-else-if="activeTab === 'compartilhamento'" :resource="resource" :id="id!" :values="values" :title="title" />
     </template>
 
     <!-- Rodapé de salvar: preso embaixo, na largura toda, com o fundo e a borda da barra lateral. -->
@@ -457,10 +476,12 @@ onBeforeUnmount(() => clearInterval(pollTimer));
   background: var(--surface-ground); border-bottom: 1px solid var(--border-subtle);
 }
 .head__text { min-width: 0; flex: 1; }
-.head__title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.head__title { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
 .head__title .pill i { font-size: 11px; }
 .head__crumb { color: var(--text-muted); font-size: 15px; white-space: nowrap; }
 .head__actions { display: flex; align-items: center; gap: 0.4rem; flex-shrink: 0; }
+.head__store { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 12.5px; }
+.head__store :deep(.p-select) { min-width: 190px; }
 h1 { font: 600 15px/1.2 var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sections { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; }
 /* Abas: texto simples, a ativa sublinhada. */

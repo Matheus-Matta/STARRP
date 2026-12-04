@@ -1,9 +1,11 @@
 <script setup lang="ts">
 /**
- * Aba "Compartilhamento" de qualquer cadastro: quem criou e quem alterou por último, o responsável e quem acompanha.
+ * Aba "Compartilhamento" de qualquer cadastro: quem criou e quem alterou por último, o responsável, quem acompanha
+ * e o "Enviar" (WhatsApp, e-mail, copiar o resumo ou o link interno).
  * Quem entra é avisado nas notificações. Não muda quem pode ver o registro (isso continua pelo cargo).
  * Cada troca salva na hora (não depende do "Salvar" do formulário) e vai para o histórico.
  */
+import Button from "primevue/button";
 import MultiSelect from "primevue/multiselect";
 import Select from "primevue/select";
 import { computed, onMounted, ref } from "vue";
@@ -14,7 +16,7 @@ import type { ResourceDef } from "@/resources/types";
 import { useSession } from "@/stores/session";
 import { dateTime } from "@/utils/format";
 
-const props = defineProps<{ resource: ResourceDef; id: string; values: Record<string, unknown> }>();
+const props = defineProps<{ resource: ResourceDef; id: string; values: Record<string, unknown>; title: string }>();
 const notify = useNotify();
 const session = useSession();
 const state = ref<RecordSharing | null>(null);
@@ -30,6 +32,24 @@ onMounted(async () => {
     notify.error(error, "Não foi possível carregar o compartilhamento");
   }
 });
+
+/* --- Enviar ----------------------------------------------------------------------------------- */
+const link = () => window.location.href.split("?")[0]!;
+const summary = computed(() => props.resource.shareText?.(props.values)
+  ?? `${props.resource.singular[0]!.toUpperCase()}${props.resource.singular.slice(1)}: ${props.title}`);
+function send(where: "whatsapp" | "email") {
+  const text = encodeURIComponent(summary.value);
+  const subject = encodeURIComponent(props.title);
+  window.open(where === "whatsapp" ? `https://wa.me/?text=${text}` : `mailto:?subject=${subject}&body=${text}`, "_blank", "noopener");
+}
+async function copy(text: string, ok: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    notify.success(ok);
+  } catch {
+    notify.warn("Não deu para copiar: selecione e copie manualmente.");
+  }
+}
 
 async function save(body: { responsible?: string | null; followers?: string[] }) {
   saving.value = true;
@@ -77,6 +97,18 @@ async function save(body: { responsible?: string | null; followers?: string[] })
         </label>
       </div>
       <p class="muted note"><i class="pi pi-info-circle" /> Quem pode ver o registro continua definido pelo cargo de cada usuário.</p>
+
+      <div class="send">
+        <span class="share__label">Enviar</span>
+        <pre class="send__text">{{ summary }}</pre>
+        <div class="send__actions">
+          <Button label="WhatsApp" icon="pi pi-whatsapp" size="small" severity="secondary" outlined @click="send('whatsapp')" />
+          <Button label="E-mail" icon="pi pi-envelope" size="small" severity="secondary" outlined @click="send('email')" />
+          <Button label="Copiar resumo" icon="pi pi-copy" size="small" text @click="copy(summary, 'Resumo copiado')" />
+          <Button label="Copiar link" icon="pi pi-link" size="small" text title="Link interno: abre só para quem tem acesso ao sistema"
+                  @click="copy(link(), 'Link copiado')" />
+        </div>
+      </div>
     </template>
   </section>
 </template>
@@ -92,4 +124,8 @@ async function save(body: { responsible?: string | null; followers?: string[] })
 .field { display: flex; flex-direction: column; gap: 4px; }
 .muted { color: var(--text-muted); font-size: 11.5px; }
 .note { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.send { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+.send__text { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--surface-sunken); font: 12.5px/1.5 var(--font-sans);
+              color: var(--text-body); white-space: pre-wrap; word-break: break-word; }
+.send__actions { display: flex; gap: 6px; flex-wrap: wrap; }
 </style>

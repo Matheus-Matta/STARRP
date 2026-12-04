@@ -204,7 +204,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
 const MODULES: Record<string, string> = {
   stock: "Estoque e compras", finance: "Financeiro", fiscal: "Fiscal (NFC-e/NF-e)", inbound_nfe: "NF-e de entrada",
-  assets: "Patrimônio", sync: "Servidor local", pricing: "Precificação", seo: "Analítico de SEO", cosmos: "Cosmos (assistente de IA)", base: "Base (PDV, vendas, produtos, clientes)",
+  assets: "Patrimônio", sync: "Servidor local", pricing: "Precificação", seo: "Analítico de SEO", proposals: "Orçamentos e planos", cosmos: "Cosmos (assistente de IA)", base: "Base (PDV, vendas, produtos, clientes)",
 };
 </script>
 

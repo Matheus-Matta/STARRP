@@ -85,7 +85,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.cosmos { position: fixed; right: 20px; bottom: 20px; z-index: 60; display: flex; flex-direction: column;
+.cosmos { position: fixed; right: 20px; bottom: 64px; z-index: 60; display: flex; flex-direction: column;
           align-items: flex-end; gap: 12px; pointer-events: none; }
 .cosmos > * { pointer-events: auto; }
 .panel { width: var(--cosmos-w, 400px); flex-shrink: 0; height: 100vh; height: 100dvh; position: sticky; top: 0; z-index: 25;

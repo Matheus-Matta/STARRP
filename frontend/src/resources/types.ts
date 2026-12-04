@@ -37,6 +37,10 @@ export type FieldType =
   | "addresses" | "zip-ranges" | "metafields"
   // Regras da tabela de desconto (dentro da própria tabela).
   | "promotion-rules"
+  // Orçamento: as opções (planos) com os itens do catálogo.
+  | "proposal-options"
+  // Ordem de serviço: peças e mão de obra do orçamento.
+  | "service-order-items"
   // Cargos: matriz Ver / Criar / Editar / Excluir e ações especiais.
   | "permission-matrix";
 
@@ -67,7 +71,9 @@ export type FieldDef = {
   max?: number;
   signed?: boolean;
   placeholder?: string;
-  /** Colunas que o campo ocupa na grade de 6 (padrão 2; `full` = 6). */
+  /** Texto longo: altura inicial em linhas (padrão 3; cresce sozinho ao digitar). */
+  rows?: number;
+  /** Colunas que o campo ocupa na grade de 6 (padrão 2; `full` = 6). Texto longo com `span` deixa de ocupar a linha toda. */
   span?: 1 | 2 | 3 | 4 | 6;
   /** Relação: permite criar o registro digitado sem sair do formulário. */
   creatable?: boolean;
@@ -353,8 +359,16 @@ export type ResourceDef = {
   /** Painel do registro, acima dos campos e fora do formulário (props `{ ctx }`):
    *  para telas com interação própria, como o vínculo dos itens da NF-e. */
   summary?: Component;
-  /** Painel no fim do registro, logo antes do histórico (props `{ ctx }`): anexos, tags, responsável... */
+  /** Aba "Documentos" própria (props `{ ctx }`), no lugar da lista genérica de anexos. */
   beforeHistory?: Component;
+  /** `false`: sem as abas comuns (Histórico, Documentos, Compartilhamento) — o registro tem o próprio histórico. */
+  recordTabs?: boolean;
+  /** Registro de UMA filial: ao criar, o topo mostra "Filial" (já com a filial ativa; obrigatória em "Todas"). */
+  storePicker?: boolean;
+  /** Tags do registro em chips ao lado do título (salvas na hora). O valor é a família das sugestões. */
+  tagScope?: "product" | "customer" | "finance";
+  /** Texto do "Enviar" da aba Compartilhamento (WhatsApp, e-mail, copiar). Sem ele: o nome e o link do registro. */
+  shareText?: (values: Record<string, unknown>) => string;
   /** Rodada em lotes: a lista mostra quanto falta e se atualiza até terminar. `label` recebe o que já foi e o total. */
   progress?: { load: () => Promise<{ running: boolean; done: number; total: number; task?: string | null }>; label: (done: number, total: number) => string };
   /** Trabalho em segundo plano: enquanto `while` vale, a tela avisa e relê o registro (e a lista) sozinha. */

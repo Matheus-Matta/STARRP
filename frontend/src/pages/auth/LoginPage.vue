@@ -104,6 +104,7 @@ async function submit() {
         </label>
         <Button type="submit" label="Entrar" icon="pi pi-arrow-right" icon-pos="right" :loading="loading" size="large" fluid />
         <RouterLink to="/redefinir-senha" class="forgot">Esqueci minha senha</RouterLink>
+        <p class="signup">Ainda não usa o Starrp? <RouterLink to="/cadastro">Criar conta: 7 dias grátis</RouterLink></p>
       </form>
     </main>
   </div>
@@ -135,6 +136,8 @@ li small { color: rgba(230, 255, 251, 0.75); font-size: 12.5px; }
 .box h2 { font: 800 28px/1.1 var(--font-sans); letter-spacing: -0.02em; }
 .box > p { margin-top: -0.6rem; }
 .forgot { align-self: center; font-size: 13px; color: var(--brand-600); }
+.signup { text-align: center; font-size: 13px; color: var(--text-muted); padding-top: 0.6rem; border-top: 1px solid var(--border-subtle); }
+.signup a { color: var(--brand-600); font-weight: 600; }
 .field { display: flex; flex-direction: column; gap: 0.4rem; font-size: 13px; font-weight: 600; color: var(--text-strong); }
 @media (max-width: 900px) {
   .login { grid-template-columns: 1fr; }

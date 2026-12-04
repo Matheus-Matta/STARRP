@@ -85,8 +85,10 @@ export const useSession = defineStore("session", () => {
     me.value = null;
   }
 
-  function can(code: string | undefined) {
+  function can(code: string | undefined): boolean {
     if (!code) return true;
+    // "a&b": todas exigidas (ex.: relatório de OS = ver OS E ver relatórios), como no backend.
+    if (code.includes("&")) return code.split("&").every((part) => can(part));
     const perms = me.value?.permissions ?? [];
     if (perms.includes("*") || perms.includes(code)) return true;
     const impliedBy: Record<string, string[]> = {
@@ -104,6 +106,8 @@ export const useSession = defineStore("session", () => {
       "seo.manage": ["seo.full"],
       "tasks.view": ["catalog.view", "pricing.access", "pricing.full", "seo.access", "seo.full"],
       "tasks.manage": ["catalog.manage", "pricing.full", "seo.full"],
+      // Central "Trabalho da Cosmos": só quem gere as tarefas da equipe (o dono acompanha pelo cartão na conversa).
+      "cosmos_tasks.view": ["cosmos.tasks"],
     };
     return (impliedBy[code] ?? []).some((permission) => perms.includes(permission));
   }

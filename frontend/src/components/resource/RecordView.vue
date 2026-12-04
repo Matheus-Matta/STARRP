@@ -29,7 +29,7 @@ const values = computed(() => props.ctx.values);
 const display = computed(() => props.resource.display ?? {});
 const WIDE = ["textarea", "stock-items", "installments", "variants", "volumes", "grid", "tags", "multirelation", "barcodes"];
 const TABLE = ["stock-items", "installments", "variants", "volumes", "addresses", "zip-ranges", "metafields",
-               "promotion-rules"];
+               "promotion-rules", "proposal-options", "service-order-items"];
 
 const stats = computed(() => (display.value.stats ?? []).filter((s) => !s.visible || s.visible(values.value)));
 

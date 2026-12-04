@@ -35,6 +35,12 @@ const loading = ref(false);
 const route = useRoute();
 const router = useRouter();
 const session = useSession();
+/** Dias que faltam do teste grátis (null fora do teste). O bloqueio de verdade é no backend. */
+const trialDays = computed(() => {
+  const ends = session.me?.account?.trial_ends_at;
+  if (!ends) return null;
+  return Math.max(0, Math.floor((new Date(ends).getTime() - Date.now()) / 86_400_000));
+});
 let slow: ReturnType<typeof setTimeout> | undefined;
 const stopBefore = router.beforeEach(() => {
   slow = setTimeout(() => (loading.value = true), 150);
@@ -88,6 +94,11 @@ const title = computed(() => {
         <strong>{{ title }}</strong>
         <button type="button" aria-label="Buscar" @click="paletteOpen = true"><i class="pi pi-search" /></button>
       </header>
+      <div v-if="trialDays !== null" class="trial" :class="{ 'trial--last': trialDays <= 2 }" role="status">
+        <i class="pi pi-gift" />
+        <span>Teste grátis: <b>{{ trialDays === 0 ? "acaba hoje" : trialDays === 1 ? "falta 1 dia" : `faltam ${trialDays} dias` }}</b>.
+          Depois, sem plano, o acesso é bloqueado. Fale com o suporte para assinar.</span>
+      </div>
       <main>
         <RouterView v-slot="{ Component, route }">
           <component :is="Component" :key="route.fullPath" />
@@ -124,4 +135,8 @@ main { flex: 1; }
   background: var(--brand); animation: progress 900ms ease-in-out infinite;
 }
 @keyframes progress { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+.trial { display: flex; gap: 10px; align-items: center; padding: 8px 16px; font-size: 13px; color: var(--text-body);
+         background: color-mix(in srgb, var(--brand-500) 12%, var(--surface-card)); border-bottom: 1px solid var(--border-subtle); }
+.trial i { color: var(--text-brand); }
+.trial--last { background: color-mix(in srgb, var(--danger, #dc2626) 12%, var(--surface-card)); }
 </style>

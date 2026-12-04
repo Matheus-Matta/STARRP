@@ -71,6 +71,8 @@ export function useResourceForm(resource: Ref<ResourceDef>, id: Ref<string | nul
       if (field.type === "password" && !value) continue;
       body[field.name] = value === undefined ? null : value;
     }
+    // Filial escolhida no topo (`storePicker`): só na criação.
+    if (isNew.value && resource.value.storePicker && values.value.store) body.store = values.value.store;
     return body;
   }
 

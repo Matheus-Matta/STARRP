@@ -1,12 +1,15 @@
 /** Registro de todos os cadastros. Para criar um novo, declare-o e inclua aqui. */
 import { fiscalProfiles, financialAccounts, warehouses } from "./backoffice";
 import { brands, categories, products, serviceRules } from "./catalog";
+import { cosmosTasks } from "./cosmosTasks";
 import {
   cashSessions, financialCategories, installments, payables, receivables, recurringTitles, transactions,
 } from "./finance";
 import { fiscalConfigs, inboundNfes, invoices } from "./fiscal";
 import { customerGroups, customers, suppliers } from "./partners";
 import { competitorPrices, priceChecks } from "./pricing";
+import { proposals } from "./proposals";
+import { serviceOrders } from "./serviceOrders";
 import { coupons, discountTables } from "./promotions";
 import { reviews } from "./reviews";
 import { seoChecks } from "./seo";
@@ -27,7 +30,9 @@ import type { ResourceDef } from "./types";
 /** A ordem aqui é a ordem dentro de cada grupo do menu (o grupo vem do `group` de cada cadastro). */
 export const resources: ResourceDef[] = [
   // Vendas
-  sales, priceChecks, competitorPrices, seoChecks, reviews, customers, customerGroups,
+  sales, proposals, priceChecks, competitorPrices, seoChecks, reviews, customers, customerGroups,
+  // Serviços
+  serviceOrders,
   // Catálogo
   products, categories, brands, serviceRules, metafieldDefinitions,
   // Promoções
@@ -44,7 +49,7 @@ export const resources: ResourceDef[] = [
   // Fiscal
   invoices, fiscalConfigs, fiscalProfiles,
   // Configurações
-  stores, storeRules, users, roles, backgroundTasks,
+  stores, storeRules, users, roles, backgroundTasks, cosmosTasks,
 ];
 
 const byName = new Map(resources.map((r) => [r.name, r]));

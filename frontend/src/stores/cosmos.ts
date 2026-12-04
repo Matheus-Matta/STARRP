@@ -16,7 +16,7 @@ import { computed, ref, watch } from "vue";
 
 import {
   type CosmosAction, type CosmosAttachment, type CosmosConversation, type CosmosFinding, type CosmosMessage,
-  type CosmosStatus, CONVERSATION_PAGE, cosmosApi, cosmosError, cosmosSocketUrl,
+  type CosmosStatus, type CosmosTask, CONVERSATION_PAGE, cosmosApi, cosmosError, cosmosSocketUrl,
 } from "@/api/cosmos";
 import { http } from "@/api/http";
 
@@ -34,6 +34,7 @@ type ServerEvent =
   | { type: "alert"; finding: CosmosFinding }
   | { type: "digest"; conversation: CosmosConversation }
   | { type: "error"; conversation: string; message: string }
+  | { type: "task"; conversation: string; task: CosmosTask }
   | { type: "pong" };
 
 const RETRY_MAX = 30_000;
@@ -66,6 +67,8 @@ export const useCosmos = defineStore("cosmos", () => {
   /** Anexos já enviados ao servidor, esperando a mensagem (por conversa; "new" = conversa nova). */
   const files = ref<Record<string, CosmosAttachment[]>>({});
   const uploading = ref(0);
+  /** Tarefas em segundo plano mostradas nos cartões da conversa (atualizadas pelo socket, evento `task`). */
+  const tasks = ref<Record<string, CosmosTask>>({});
   /** Resumo diário que acabou de chegar (balão sobre o botão, com o widget fechado). */
   const digestPeek = ref<CosmosConversation | null>(null);
 
@@ -208,6 +211,9 @@ export const useCosmos = defineStore("cosmos", () => {
         break;
       case "digest":
         if (!open.value) digestPeek.value = event.conversation;
+        break;
+      case "task":
+        tasks.value[event.task.id] = event.task;
         break;
       case "error": {
         const target = event.conversation || key.value;
@@ -422,5 +428,6 @@ export const useCosmos = defineStore("cosmos", () => {
     loadMoreConversations, activeId, active, thread, messages, live, doing, busy, errors, alerts, peek,
     connection, key, canUse, files, uploading, digestPeek, attach, detach, openDigest, boot, connect, disconnect, loadConversations, openConversation, newConversation, ask,
     decide, stop, retryLast, lastAsked, removeConversation, renameConversation, loadAlerts, resolveAlert, fixWithCosmos, toggle,
+    tasks,
   };
 });

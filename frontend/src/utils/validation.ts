@@ -26,7 +26,7 @@ function fieldSchema(field: FieldDef): ZodType {
   if (field.type === "grid" || field.type === "seo-preview") return z.any().optional();  // prévia não é dado (zod 4.6: z.any() sozinho recusa campo ausente)
   if (field.type === "metafields") return z.record(z.string(), z.any()).optional().nullable();  // conferido no backend (definições)
   if (["multirelation", "barcodes", "volumes", "tags", "multiselect", "stock-items", "installments", "installment-plan",
-       "images", "addresses", "zip-ranges", "promotion-rules"]
+       "images", "addresses", "zip-ranges", "promotion-rules", "proposal-options", "service-order-items"]
     .includes(field.type)) {
     return z.array(z.any()).optional().nullable();
   }

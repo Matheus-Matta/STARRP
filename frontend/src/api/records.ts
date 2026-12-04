@@ -1,4 +1,4 @@
-/** Abas comuns do formulário de qualquer cadastro: Documentos (anexos) e Compartilhamento (responsável). */
+/** Abas comuns do formulário de qualquer cadastro: Documentos (anexos), Compartilhamento (responsável) e as tags do topo. */
 import { http } from "./http";
 
 const data = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data);
@@ -11,6 +11,8 @@ export type Person = { id: string; name: string };
 export type RecordSharing = {
   created_by: string | null; created_at: string | null; updated_by: string | null; updated_at: string | null;
   responsible: Person | null; followers: Person[]; people: Person[];
+  /** `null` = o cadastro não tem tags. */
+  tags: string[] | null; tag_scope: string | null;
 };
 
 /** `endpoint`: o do cadastro ("/customers/"); `id`: o registro. */
@@ -29,6 +31,6 @@ export const recordsApi = {
   removeDocument: (endpoint: string, id: string, doc: string) =>
     data(http.post(`${endpoint}${id}/documents/${doc}/remove/`, {})),
   sharing: (endpoint: string, id: string) => data(http.get<RecordSharing>(`${endpoint}${id}/sharing/`)),
-  share: (endpoint: string, id: string, body: { responsible?: string | null; followers?: string[]; resource: string }) =>
+  share: (endpoint: string, id: string, body: { responsible?: string | null; followers?: string[]; tags?: string[]; resource: string }) =>
     data(http.post<RecordSharing>(`${endpoint}${id}/sharing/`, body)),
 };

@@ -46,6 +46,7 @@ const sections: Record<string, SectionDef> = {
 
 export const customers = defineResource({
   name: "clientes",
+  tagScope: "customer",
   views: [
     { name: "compras", label: "Compras", icon: "pi pi-shopping-cart", permission: "sales.view",
       list: { endpoint: "/sales/", params: (id) => ({ customer: id }), columns: saleColumns, ordering: "-created_at",
@@ -97,7 +98,7 @@ export const customers = defineResource({
       section: "Crédito", span: 4 },
     { name: "credit_limit", label: "Limite do crediário", type: "money", section: "Crédito",
       hint: "0 = não vende a prazo." },
-    { name: "tags", label: "Tags", type: "tags", section: "Crédito", full: true,
+    { name: "tags", label: "Tags", type: "tags", section: "Crédito", full: true, createOnly: true,
       tagSource: { endpoint: "/tags/", params: { scope: "customer" } }, placeholder: "vip, atacado… (Enter para adicionar)" },
     { name: "billing_same_as_delivery", label: "Cobrança no mesmo endereço da entrega", type: "boolean", default: true,
       section: "Endereços", full: true,

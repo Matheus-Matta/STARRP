@@ -42,10 +42,10 @@ const PRESETS = [
   { label: "7 dias", value: "7", range: () => [back(7), today()] },
   { label: "30 dias", value: "30", range: () => [back(30), today()] },
   { label: "90 dias", value: "90", range: () => [back(90), today()] },
-  { label: "Este mês", value: "month", range: () => [new Date(today().getFullYear(), today().getMonth(), 1), today()] },
+  { label: "Este mês", value: "month", range: () => [new Date(today().getFullYear(), today().getMonth(), 1), new Date(today().getFullYear(), today().getMonth() + 1, 0)] },
   { label: "Próximo mês", value: "next-month",
     range: () => [new Date(today().getFullYear(), today().getMonth() + 1, 1), new Date(today().getFullYear(), today().getMonth() + 2, 0)] },
-  { label: "Este ano", value: "year", range: () => [new Date(today().getFullYear(), 0, 1), today()] },
+  { label: "Este ano", value: "year", range: () => [new Date(today().getFullYear(), 0, 1), new Date(today().getFullYear(), 11, 31)] },
 ];
 /** Período no endereço (`date_from`/`date_to`, ex.: vindo de um card de outro relatório) vale sobre o atalho. */
 const fromQuery = (key: string) => (typeof route.query[key] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(route.query[key] as string)

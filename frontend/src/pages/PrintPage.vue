@@ -22,6 +22,7 @@ const DOCS: Record<string, ReturnType<typeof defineAsyncComponent>> = {
   dre: defineAsyncComponent(() => import("@/print/docs/DrePrint.vue")),
   lista: defineAsyncComponent(() => import("@/print/docs/ListPrint.vue")),
   relatorio: defineAsyncComponent(() => import("@/print/docs/ReportBookPrint.vue")),
+  os: defineAsyncComponent(() => import("@/print/docs/ServiceOrderPrint.vue")),
 };
 
 const route = useRoute();

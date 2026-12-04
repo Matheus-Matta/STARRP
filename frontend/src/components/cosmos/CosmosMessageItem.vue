@@ -10,6 +10,7 @@ import { renderMarkdown } from "@/utils/markdown";
 import CosmosActionCard from "./CosmosActionCard.vue";
 import CosmosAvatar from "./CosmosAvatar.vue";
 import CosmosReportCard from "./CosmosReportCard.vue";
+import CosmosTaskCard from "./CosmosTaskCard.vue";
 
 const props = defineProps<{ message: CosmosMessage; busy?: boolean; last?: boolean }>();
 const emit = defineEmits<{ reply: [text: string]; decide: [action: CosmosAction, approve: boolean];
@@ -65,6 +66,7 @@ function onClick(event: MouseEvent) {
       <div v-if="message.content" class="bubble bubble--bot md" @click="onClick" v-html="html" />
       <template v-for="(block, i) in message.blocks" :key="i">
         <CosmosReportCard v-if="block.type === 'report'" :report="block.report" />
+        <CosmosTaskCard v-else-if="block.type === 'task'" :task-id="block.task.id" :title="block.task.title" />
         <CosmosActionCard v-else-if="block.type === 'action'" :action="block.action" :busy="busy"
                           @decide="(approve) => emit('decide', block.action, approve)" />
         <div v-if="block.type === 'action' && pending.length > 1 && block.action.id === pending[pending.length - 1]!.id"

@@ -25,7 +25,22 @@ export type CosmosBlock =
   | { type: "report"; report: BookReport & { id: string } }
   | { type: "action"; action: CosmosAction }
   | { type: "buttons"; buttons: CosmosButton[] }
-  | { type: "attachments"; items: CosmosAttachment[] };
+  | { type: "attachments"; items: CosmosAttachment[] }
+  | { type: "task"; task: { id: string; title: string } };
+
+/** Tarefa em segundo plano (services/cosmos/work.py `payload`). */
+export type CosmosTaskStatus = "planned" | "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "cancelled";
+export type CosmosTask = {
+  id: string; title: string; goal: string; expected: string; status: CosmosTaskStatus; status_label: string;
+  priority: "low" | "normal" | "high"; autonomy: string; autonomy_label: string; schedule: string; recurring: boolean;
+  due_at: string | null; next_run_at: string | null; next_step: string; last_error: string; owner: string;
+  progress: { done: number; total: number };
+  steps: { position: number; title: string; status: string; output: string; error: string }[];
+  pending: CosmosAction[];
+  run: { number: number; tokens: number; queries: number; changes: number; report: string } | null;
+  can_manage: boolean; created_at: string; updated_at: string;
+  events?: { kind: string; message: string; at: string }[];
+};
 
 export type CosmosMessage = { id: string; conversation: string; role: "user" | "assistant" | "event";
                               content: string; blocks: CosmosBlock[]; created_at: string };
@@ -78,6 +93,12 @@ export const cosmosApi = {
       .then((r) => r.data.results.map((f) => ({ ...f, actor: f.actor_name }))),
   resolveFinding: (id: string, status: "resolved" | "dismissed") =>
     http.post(`/cosmos/findings/${id}/resolve/`, { status }),
+  task: (id: string) => http.get<CosmosTask>(`/cosmos/tasks/${id}/`).then((r) => r.data),
+  /** Aprova ou recusa propostas da tarefa (a tarefa retoma sozinha quando não sobra nenhuma). */
+  decideTask: (id: string, actions: string[], approve: boolean) =>
+    http.post<CosmosTask>(`/cosmos/tasks/${id}/decide/`, { actions, approve }).then((r) => r.data),
+  taskCommand: (id: string, command: "cancel" | "pause" | "resume" | "run-now") =>
+    http.post<CosmosTask>(`/cosmos/tasks/${id}/${command}/`, {}).then((r) => r.data),
   async download(reportId: string, formato: "xlsx" | "csv") {
     const response = await http.get<Blob>(`/cosmos/reports/${reportId}/export/`, {
       params: { formato }, responseType: "blob", timeout: 120_000,

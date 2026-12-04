@@ -10055,7 +10055,7 @@ export interface components {
          *     * `expiration` - Vencimento
          * @enum {string}
          */
-        ExitReasonEnum: "consumption" | "loss" | "expiration";
+        ExitReasonEnum: "consumption" | "damage" | "loss" | "expiration";
         FinancialAccount: {
             /** Format: uuid */
             readonly id: string;
@@ -18549,7 +18549,7 @@ export interface components {
          *     * `reversal` - Estorno
          * @enum {string}
          */
-        StockMovementKindEnum: "initial" | "purchase" | "sale" | "sale_return" | "transfer_in" | "transfer_out" | "adjustment" | "consumption" | "loss" | "expiration" | "supplier_return" | "asset_disposal" | "relocation" | "reversal";
+        StockMovementKindEnum: "initial" | "purchase" | "sale" | "sale_return" | "transfer_in" | "transfer_out" | "adjustment" | "consumption" | "damage" | "loss" | "expiration" | "supplier_return" | "asset_disposal" | "relocation" | "reversal";
         StockRule: {
             /** Format: uuid */
             readonly id: string;
@@ -37036,7 +37036,7 @@ export interface operations {
                  *     * `relocation` - Movimentação entre endereços
                  *     * `reversal` - Estorno
                  */
-                kind?: "adjustment" | "asset_disposal" | "consumption" | "expiration" | "initial" | "loss" | "purchase" | "relocation" | "reversal" | "sale" | "sale_return" | "supplier_return" | "transfer_in" | "transfer_out";
+                kind?: "adjustment" | "asset_disposal" | "consumption" | "damage" | "expiration" | "initial" | "loss" | "purchase" | "relocation" | "reversal" | "sale" | "sale_return" | "supplier_return" | "transfer_in" | "transfer_out";
                 /** @description Qual campo usar ao ordenar os resultados. */
                 ordering?: string;
                 /** @description Um número de página dentro do conjunto de resultados paginado. */

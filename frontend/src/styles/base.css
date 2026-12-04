@@ -55,6 +55,8 @@ button:not(:disabled):active { transform: scale(0.975); }
 /* Grade de 6 colunas: o campo diz quantas ocupa (`span`), como nos blocos do PrimeBlocks. */
 .grid-form { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.85rem 1rem; }
 .grid-form > .field { grid-column: span 2; }
+/* Rótulo numa linha só: um rótulo comprido quebrando em duas desce o campo e desalinha a linha (o texto inteiro vai no title). */
+.grid-form > .field > label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .grid-form > .span-1 { grid-column: span 1; }
 .grid-form > .span-3 { grid-column: span 3; }
 .grid-form > .span-4 { grid-column: span 4; }

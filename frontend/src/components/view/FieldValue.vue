@@ -69,6 +69,24 @@ const TABLES: Record<string, { columns: ColumnDef[]; rows: (v: Row[]) => Row[] }
       place: [a.district, [a.city, a.state].filter(Boolean).join(" - ")].filter(Boolean).join(" · "),
       zip: applyMask(a.zip_code, MASKS.cep), star: a.is_default ? "★ Padrão" : "" })),
   },
+  "proposal-options": {
+    columns: [
+      { key: "option", label: "Opção" }, { key: "name", label: "Item", title: true }, { key: "quantity", label: "Qtd.", type: "quantity" },
+      { key: "unit_price", label: "Preço", type: "money" }, { key: "how", label: "Cobrança" }, { key: "kind", label: "Tipo" },
+    ],
+    rows: (v) => v.flatMap((o) => (o.items ?? []).map((i: Row) => ({
+      ...i, option: `${o.name}${o.is_recommended ? " ★" : ""}`, name: i.description || i.variant_name,
+      how: i.billing === "monthly" ? "Mensal" : "Uma vez", kind: i.optional ? "Opcional" : "Incluído",
+    }))),
+  },
+  "service-order-items": {
+    columns: [
+      { key: "name", label: "Peça ou serviço", title: true }, { key: "quantity", label: "Qtd.", type: "quantity" },
+      { key: "unit_price", label: "Preço", type: "money" }, { key: "total", label: "Total", type: "money" },
+    ],
+    rows: (v) => v.map((i) => ({ ...i, name: i.description || i.variant_name,
+      total: (Number(i.quantity) * Number(i.unit_price)).toFixed(2) })),
+  },
   "promotion-rules": {
     columns: [
       { key: "position", label: "Prioridade" }, { key: "name", label: "Regra", title: true },

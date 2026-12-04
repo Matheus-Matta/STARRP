@@ -15,10 +15,13 @@ export const router = createRouter({
   routes: [
     { path: "/login", component: () => import("@/pages/auth/LoginPage.vue"), meta: { public: true } },
     // Esqueci minha senha e o link do e-mail (#token=...).
+    { path: "/cadastro", component: () => import("@/pages/auth/RegisterPage.vue"),
+      meta: { public: true, title: "Criar conta" } },
     { path: "/redefinir-senha", component: () => import("@/pages/auth/ResetPasswordPage.vue"),
       meta: { public: true, title: "Redefinir senha" } },
     // Link que o cliente recebe para avaliar a compra (sem login, fora do layout do sistema).
     { path: "/avaliar/:token", component: () => import("@/pages/public/ReviewPage.vue"), meta: { public: true, title: "Avaliar compra" } },
+    { path: "/orcamento/:token", component: () => import("@/pages/public/ProposalPage.vue"), meta: { public: true, title: "Orçamento" } },
     { path: "/pdv", component: () => import("@/pages/pdv/PdvPage.vue"), meta: { permission: "sales.manage" } },
     // Documentos para imprimir/salvar PDF: fora do layout (só o papel e a barrinha de ações).
     { path: "/imprimir/:doc/:id?", component: () => import("@/pages/PrintPage.vue") },
@@ -35,6 +38,8 @@ export const router = createRouter({
         { path: "relatorios/:slug", component: () => import("@/pages/ReportPage.vue"), meta: { title: "Relatório" } },
         { path: "configuracoes", component: () => import("@/pages/AccountSettingsPage.vue"),
           meta: { title: "Configurações da conta", permission: "account.admin", hideCosmos: true } },
+        { path: "assinantes", component: () => import("@/pages/PlatformAccountsPage.vue"),
+          meta: { title: "Assinantes", permission: "account.admin", module: "master" } },
         { path: "integracoes", component: () => import("@/pages/IntegrationsPage.vue"),
           meta: { title: "Integrações", permission: "account.admin" } },
         // Endereços antigos (Lojas → Filiais, documentos de estoque → entradas e saídas): links salvos continuam abrindo.
@@ -44,8 +49,7 @@ export const router = createRouter({
           redirect: (to) => ({ path: ["/cadastros/entradas-e-saidas", ...[to.params.rest ?? []].flat()].join("/"),
                                query: to.query }) },
         { path: "cadastros/:resource", component: () => import("@/pages/ResourceListPage.vue") },
-        { path: "cadastros/:resource/:id", component: () => import("@/pages/ResourceFormPage.vue"),
-          meta: { hideCosmos: true } },
+        { path: "cadastros/:resource/:id", component: () => import("@/pages/ResourceFormPage.vue") },
         { path: "cadastros/:resource/:id/:view", component: () => import("@/pages/ResourceViewPage.vue") },
         { path: "sem-acesso", component: () => import("@/pages/NoAccessPage.vue"), meta: { title: "Sem acesso" } },
         { path: ":pathMatch(.*)*", component: () => import("@/pages/NoAccessPage.vue"), meta: { notFound: true, title: "Não encontrada" } },

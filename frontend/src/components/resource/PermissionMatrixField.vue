@@ -45,10 +45,14 @@ const areas = computed(() => {
 
 const specials = computed(() => (query.data.value?.results ?? []).filter((permission) => {
   const operation = permission.code.slice(permission.code.lastIndexOf(".") + 1);
-  if ([...CRUD.map((column) => column.key), "manage"].includes(operation)) return false;
+  if ([...CRUD.map((column) => column.key), "manage", "own_only"].includes(operation)) return false;
   // Crédito avulso continua exclusivo do Administrador/Diretor.
   return permission.code !== "partners.credit" || props.context?.code === "director";
 }));
+
+/** Restrições ("só os vinculados a ele", por área): tiram acesso em vez de dar. O administrador não tem nenhuma. */
+const restrictions = computed(() => (query.data.value?.results ?? []).filter((p) => p.code.endsWith(".own_only")));
+const restricted = (code: string) => !isAdmin.value && selected.value.has(code);
 
 function checked(code: string | undefined) {
   return isAdmin.value || Boolean(code && selected.value.has(code));
@@ -131,6 +135,17 @@ function toggleManage(area: (typeof areas.value)[number], enabled: boolean) {
         <span>{{ permission.name }}</span>
       </label>
     </section>
+
+    <section v-if="restrictions.length" class="pm__special pm__special--limit">
+      <h3>Restrições</h3>
+      <p>Marcada, a pessoa vê e edita naquela área só os registros ligados a ela: que criou, de que é responsável,
+        que vendeu ou que acompanha. Desmarcada, vê tudo que o cargo permite.</p>
+      <label v-for="permission in restrictions" :key="permission.code">
+        <Checkbox :model-value="restricted(permission.code)" binary :disabled="disabled || isAdmin"
+                  @update:model-value="toggle(permission.code, Boolean($event))" />
+        <span>{{ permission.name }}</span>
+      </label>
+    </section>
   </div>
 </template>
 
@@ -151,6 +166,7 @@ tbody tr:hover { background: var(--surface-hover); }
 .pm__special { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
 .pm__special h3, .pm__special p { grid-column: 1 / -1; margin: 0; }
 .pm__special h3 { color: var(--text-strong); font-size: 14px; }
+.pm__special--limit { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
 .pm__special p { color: var(--text-muted); font-size: 12px; }
 .pm__special label { display: flex; align-items: flex-start; gap: 8px; color: var(--text-body); font-size: 12.5px; }
 @media (max-width: 680px) { .pm__special { grid-template-columns: 1fr; } }

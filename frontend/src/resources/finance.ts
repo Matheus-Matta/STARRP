@@ -86,6 +86,23 @@ export const installmentColumns: ColumnDef[] = [
 ];
 const accounts = { endpoint: "/finance/accounts/", params: { is_active: "true" } };
 
+type SharedPart = { number: number; amount: string; due_date: string; status: string; charges?: { url?: string; status?: string }[] };
+
+/** Resumo do título para mandar (WhatsApp, e-mail): total, parcelas em aberto e o link de pagamento de cada uma. */
+function titleSummary(v: Record<string, unknown>, receivable: boolean) {
+  const brl = (x: unknown) => Number(x ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const day = (x: string) => x.split("-").reverse().join("/");
+  const parts = (v.installments as SharedPart[] | undefined) ?? [];
+  const open = parts.filter((p) => ["open", "partial"].includes(p.status));
+  const lines = [`${receivable ? "Conta a receber" : "Conta a pagar"}: ${String(v.description ?? "")}`, `Total: ${brl(v.total)}`];
+  if (open.length) lines.push(`Em aberto: ${open.map((p) => `${p.number}ª ${brl(p.amount)} vence ${day(p.due_date)}`).join("; ")}`);
+  for (const p of open) {
+    const link = (p.charges ?? []).find((c) => c.url && c.status !== "cancelled")?.url;
+    if (link) lines.push(`Pagar a ${p.number}ª: ${link}`);
+  }
+  return lines.join("\n");
+}
+
 /** Contas a receber e a pagar: o mesmo cadastro, mudando cliente/fornecedor e o tipo de categoria. */
 function titles(kind: "receivable" | "payable"): ResourceDef {
   const receivable = kind === "receivable";
@@ -102,6 +119,8 @@ function titles(kind: "receivable" | "payable"): ResourceDef {
     params: { kind },
     icon: receivable ? "pi pi-arrow-down-left" : "pi pi-arrow-up-right",
     beforeHistory: TitleOrganizer,
+    tagScope: "finance",
+    shareText: (v) => titleSummary(v, receivable),
     formActions: [
       { label: "Imprimir", icon: "pi pi-print", run: async ({ id }) => openPrint("titulo", id) },
       ...(receivable ? [{ label: "Gerar boletos", icon: "pi pi-barcode", permission: "finance.update",

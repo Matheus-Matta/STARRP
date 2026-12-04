@@ -18,11 +18,11 @@ const GROUP_ORDER = ["Vendas", "Catálogo", "Estoque", "Logística", "Financeiro
                      "Configurações"];
 
 /** Cadastros que entram em OUTRA categoria, como um bloco separado no fim dela (o grupo deles some do menu). */
-const MERGED: Record<string, string> = { Promoções: "Catálogo", Compras: "Financeiro" };
+const MERGED: Record<string, string> = { Promoções: "Catálogo", Compras: "Financeiro", Serviços: "Vendas" };
 
 /** Ícone de cada categoria na barra principal (só ícone, com o nome no tooltip). */
 export const GROUP_ICONS: Record<string, string> = {
-  Operação: "pi pi-th-large", Vendas: "pi pi-shopping-bag", Catálogo: "pi pi-box", Promoções: "pi pi-percentage",
+  Operação: "pi pi-th-large", Vendas: "pi pi-shopping-bag", Serviços: "pi pi-wrench", Catálogo: "pi pi-box", Promoções: "pi pi-percentage",
   Compras: "pi pi-cart-plus", Estoque: "pi pi-warehouse", Logística: "pi pi-truck", Financeiro: "pi pi-wallet",
   Fiscal: "pi pi-file", Configurações: "pi pi-cog",
 };
@@ -30,7 +30,7 @@ export const GROUP_ICONS: Record<string, string> = {
 /** Em que categoria do menu cada relatório aparece (o assunto dele). Sem entrada aqui, vale a do grupo do livro. */
 const REPORT_HOME_BY_GROUP: Record<string, string> = {
   Movimento: "Vendas", Mercadorias: "Catálogo", Promoções: "Catálogo", Contábil: "Financeiro", Logística: "Logística",
-  Relacionamento: "Vendas", Cruzamentos: "Vendas",
+  Relacionamento: "Vendas", Cruzamentos: "Vendas", Serviços: "Vendas",
 };
 const REPORT_HOME: Record<string, string> = {
   "posicao-de-estoque": "Estoque", "entradas-e-saidas": "Estoque", "erros-de-entrada": "Estoque",
@@ -43,6 +43,8 @@ const FOOTERS: Record<string, NavItem[]> = {
   Configurações: [
     { label: "Integrações", icon: "pi pi-link", to: "/integracoes", permission: "account.admin" },
     { label: "Configurações da conta", icon: "pi pi-cog", to: "/configuracoes", permission: "account.admin" },
+    // Só na conta master (o "módulo" master vem só para ela): a gestão das contas que usam o sistema.
+    { label: "Assinantes", icon: "pi pi-building", to: "/assinantes", permission: "account.admin", module: "master" },
   ],
 };
 

@@ -334,6 +334,19 @@ export const sales = defineResource({
     { label: "Imprimir", icon: "pi pi-print", run: async (row) => openPrint("venda", String(row.id)) },
   ],
   views: [
+    // Serviço com "abre ordem de serviço na venda": a OS nasce paga e segue a venda (cancelou/devolveu → cancela).
+    { name: "ordens-de-servico", label: "Ordens de serviço", icon: "pi pi-wrench", permission: "service_orders.view",
+      module: "service_orders", description: "As OS que esta venda abriu. Cancelar a venda ou devolver o serviço cancela a OS.",
+      list: { endpoint: "/service-orders/", params: (id) => ({ sale: id }), ordering: "number", searchable: false,
+              rowLink: (row) => `/cadastros/ordens-de-servico/${row.id}`,
+              columns: [
+                { key: "number", label: "OS", width: "70px" }, { key: "item", label: "Equipamento", title: true },
+                { key: "status", label: "Situação", type: "tag", map: {
+                  received: "Entrada", bench: "Em bancada", waiting: "Aguardando aprovação", approved: "Em execução",
+                  ready: "Pronto para retirada", pickup: "Aguardando retirada", delivered: "Entregue", discarded: "Descartado",
+                  cancelled: "Cancelado" } },
+                { key: "assignee_name", label: "Técnico", sortable: false }, { key: "created_at", label: "Aberta em", type: "date" },
+              ] } },
     { name: "itens", label: "Itens", icon: "pi pi-list",
       list: { endpoint: "/sales/items/", params: (id) => ({ sale: id }), ordering: "position", searchable: false,
               columns: [

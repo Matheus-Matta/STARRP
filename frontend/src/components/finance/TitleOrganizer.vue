@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
- * Painel do título a pagar/receber, no fim da página e antes do histórico (mesmo visual do `HistoryFeed`):
- * - Responsável, Anexos, Tags e Compartilhar — cada linha com o "+" à direita, salvos na hora;
+ * Aba "Documentos" do título a pagar/receber (mesmo visual do `HistoryFeed`): só os documentos vinculados —
+ * - Anexos, com o "+" à direita;
  * - Linha do tempo: pagamentos (com os comprovantes de cada um e o botão de anexar), cobranças e anexos.
+ * Responsável e o envio ficam na aba Compartilhamento; as tags, ao lado do título.
  * Anexo pode ser do título, de uma parcela ou de um pagamento. O arquivo só abre pela API (com login).
  */
-import AutoComplete from "primevue/autocomplete";
 import Button from "primevue/button";
 import Dialog from "primevue/dialog";
 import InputText from "primevue/inputtext";
@@ -15,7 +15,6 @@ import Timeline from "primevue/timeline";
 import { computed, onMounted, ref, watch } from "vue";
 
 import { financeApi, type TitleActivity, type TitleAttachment, type TitleEvent } from "@/api/operations";
-import { resourceApi } from "@/api/resource";
 import { useNotify } from "@/composables/useNotify";
 import type { FormActionContext } from "@/resources/types";
 import { useSession } from "@/stores/session";
@@ -29,7 +28,6 @@ const canEdit = computed(() => session.can("finance.update"));
 const info = ref<TitleActivity | null>(null);
 const loading = ref(false);
 const failed = ref(false);
-const receivable = computed(() => props.ctx.values.kind === "receivable");
 type Part = { id: string; number: number; due_date: string; amount: string };
 const parts = computed(() => (props.ctx.values.installments as Part[] | undefined) ?? []);
 
@@ -47,45 +45,6 @@ async function load() {
 onMounted(load);
 // Baixa, cobrança, edição de parcelas: o formulário recarrega e o painel acompanha.
 watch(() => [props.ctx.id, props.ctx.values.updated_at, JSON.stringify(props.ctx.values.installments ?? [])], load);
-
-/* --- Responsável -------------------------------------------------------------------------------- */
-const users = ref<{ id: string; name: string }[]>([]);
-const pickingUser = ref(false);
-async function startAssign() {
-  pickingUser.value = true;
-  if (!users.value.length) users.value = await financeApi.assignees().catch(() => []);
-}
-async function organize(body: { assignee?: string | null; tags?: string[] }, ok: string) {
-  try {
-    info.value = await financeApi.organizeTitle(props.ctx.id, body);
-    notify.success(ok);
-  } catch (error) {
-    notify.error(error, "Não foi possível salvar");
-  }
-}
-async function assign(id: string | null) {
-  pickingUser.value = false;
-  if (id !== (info.value?.assignee ?? null)) await organize({ assignee: id }, id ? "Responsável definido" : "Responsável removido");
-}
-
-/* --- Tags --------------------------------------------------------------------------------------- */
-const addingTag = ref(false);
-const tagText = ref("");
-const tagHints = ref<string[]>([]);
-async function searchTags(event: { query: string }) {
-  const page = await resourceApi.list<{ name: string }>("/tags/", { scope: "finance", search: event.query, page_size: 10 })
-    .catch(() => ({ results: [] as { name: string }[] }));
-  tagHints.value = page.results.map((t) => t.name).filter((n) => !info.value?.tags.includes(n));
-}
-async function addTag() {
-  const name = tagText.value.trim();
-  tagText.value = "";
-  if (!name || !info.value) return;
-  await organize({ tags: [...info.value.tags, name] }, "Tag adicionada");
-}
-async function removeTag(name: string) {
-  if (info.value) await organize({ tags: info.value.tags.filter((t) => t !== name) }, "Tag removida");
-}
 
 /* --- Anexos ------------------------------------------------------------------------------------- */
 const KINDS = [{ value: "receipt", label: "Comprovante" }, { value: "invoice", label: "Nota fiscal" },
@@ -158,18 +117,6 @@ const fileIcon = (att: TitleAttachment) => (att.content_type === "application/pd
   : att.content_type.startsWith("image/") ? "pi pi-image" : att.name.match(/\.(xlsx?|ods|csv)$/i) ? "pi pi-file-excel"
     : "pi pi-file");
 
-/* --- Compartilhar ------------------------------------------------------------------------------- */
-const sharing = ref(false);
-const pendingLinks = computed(() => (info.value?.events ?? []).filter((e) => e.kind === "charge" && e.url));
-const message = computed(() => {
-  const v = props.ctx.values;
-  const open = parts.value.filter((p) => ["open", "partial"].includes(String((p as Part & { status?: string }).status)));
-  const lines = [`${receivable.value ? "Conta a receber" : "Conta a pagar"}: ${String(v.description ?? "")}`,
-                 `Total: ${money(v.total as string)}`];
-  if (open.length) lines.push(`Em aberto: ${open.map((p) => `${p.number}ª ${money(p.amount)} vence ${date(p.due_date)}`).join("; ")}`);
-  for (const e of pendingLinks.value) lines.push(`Pagar: ${e.url}`);
-  return lines.join("\n");
-});
 async function copy(text: string, ok: string) {
   try {
     await navigator.clipboard.writeText(text);
@@ -177,12 +124,6 @@ async function copy(text: string, ok: string) {
   } catch {
     window.prompt("Copie:", text);
   }
-}
-const pageLink = () => window.location.href;
-function share(where: "whatsapp" | "email") {
-  const text = encodeURIComponent(message.value);
-  const subject = encodeURIComponent(String(props.ctx.values.description ?? "Conta"));
-  window.open(where === "whatsapp" ? `https://wa.me/?text=${text}` : `mailto:?subject=${subject}&body=${text}`, "_blank", "noopener");
 }
 
 function ago(at: string) {
@@ -200,8 +141,8 @@ const isPayment = (e: TitleEvent) => e.kind === "payment" && !e.label.startsWith
 <template>
   <section class="to">
     <header class="to__head">
-      <h2><i class="pi pi-paperclip" /> Anexos e organização <small v-if="info?.attachments.length">{{ info.attachments.length }}</small></h2>
-      <p>Comprovantes, boletos e notas do título, das parcelas e de cada pagamento; quem cuida, tags e o envio.</p>
+      <h2><i class="pi pi-paperclip" /> Documentos <small v-if="info?.attachments.length">{{ info.attachments.length }}</small></h2>
+      <p>Comprovantes, boletos e notas do título, das parcelas e de cada pagamento.</p>
     </header>
 
     <div class="to__card">
@@ -209,20 +150,6 @@ const isPayment = (e: TitleEvent) => e.kind === "payment" && !e.label.startsWith
       <p v-else-if="failed && !info" class="to__empty">Não foi possível carregar.
         <Button label="Tentar de novo" icon="pi pi-refresh" text size="small" @click="load" /></p>
       <template v-else-if="info">
-        <!-- Responsável -->
-        <div class="to__row">
-          <span class="to__label"><i class="pi pi-users" /> Responsável</span>
-          <div class="to__value">
-            <span v-if="info.assignee_name" class="to__chip"><i class="pi pi-user" /> {{ info.assignee_name }}
-              <button v-if="canEdit" type="button" aria-label="Tirar responsável" @click="assign(null)"><i class="pi pi-times" /></button></span>
-            <Select v-if="pickingUser" :options="users" option-label="name" option-value="id" filter placeholder="Escolha quem cuida"
-                    :model-value="info.assignee" size="small" class="to__select" @update:model-value="assign"
-                    @hide="pickingUser = false" />
-          </div>
-          <Button v-if="canEdit" icon="pi pi-plus" text rounded size="small" severity="secondary" aria-label="Definir responsável"
-                  @click="startAssign" />
-        </div>
-
         <!-- Anexos -->
         <div class="to__row">
           <span class="to__label"><i class="pi pi-paperclip" /> Anexos</span>
@@ -238,38 +165,6 @@ const isPayment = (e: TitleEvent) => e.kind === "payment" && !e.label.startsWith
           </div>
           <Button v-if="canEdit" icon="pi pi-plus" text rounded size="small" severity="secondary" aria-label="Anexar"
                   @click="startUpload()" />
-        </div>
-
-        <!-- Tags -->
-        <div class="to__row">
-          <span class="to__label"><i class="pi pi-tag" /> Tags</span>
-          <div class="to__value">
-            <span v-if="!info.tags.length && !addingTag" class="to__muted">Sem tags</span>
-            <span v-for="tag in info.tags" :key="tag" class="to__chip to__chip--tag">{{ tag }}
-              <button v-if="canEdit" type="button" :aria-label="`Tirar ${tag}`" @click="removeTag(tag)"><i class="pi pi-times" /></button></span>
-            <AutoComplete v-if="addingTag" v-model="tagText" :suggestions="tagHints" placeholder="Nova tag (Enter)" size="small"
-                          class="to__tag-input" autofocus @complete="searchTags" @keydown.enter.prevent="addTag"
-                          @option-select="addTag" @blur="addingTag = false" />
-          </div>
-          <Button v-if="canEdit" icon="pi pi-plus" text rounded size="small" severity="secondary" aria-label="Adicionar tag"
-                  @click="addingTag = true" />
-        </div>
-
-        <!-- Compartilhar -->
-        <div class="to__row">
-          <span class="to__label"><i class="pi pi-share-alt" /> Compartilhar</span>
-          <div class="to__value">
-            <template v-if="sharing">
-              <Button label="WhatsApp" icon="pi pi-whatsapp" size="small" text @click="share('whatsapp')" />
-              <Button label="E-mail" icon="pi pi-envelope" size="small" text @click="share('email')" />
-              <Button label="Copiar resumo" icon="pi pi-copy" size="small" text @click="copy(message, 'Resumo copiado')" />
-              <Button label="Copiar link do título" icon="pi pi-link" size="small" text
-                      title="Link interno: abre só para quem tem acesso ao sistema" @click="copy(pageLink(), 'Link copiado')" />
-            </template>
-            <span v-else class="to__muted">{{ pendingLinks.length ? "Resumo com o link de pagamento" : "Resumo das parcelas" }}</span>
-          </div>
-          <Button :icon="sharing ? 'pi pi-minus' : 'pi pi-plus'" text rounded size="small" severity="secondary"
-                  aria-label="Compartilhar" @click="sharing = !sharing" />
         </div>
 
         <!-- Linha do tempo -->
