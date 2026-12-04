@@ -11,6 +11,7 @@ from datetime import timedelta
 from django import forms
 from django.apps import apps
 from django.contrib import admin
+from django.contrib.admin.forms import AdminAuthenticationForm
 from django.db import models
 from django.utils import timezone
 from simple_history.admin import SimpleHistoryAdmin
@@ -475,7 +476,20 @@ def _superuser_only(request):
     return bool(request.user.is_active and request.user.is_superuser)
 
 
+class SuperuserLoginForm(AdminAuthenticationForm):
+    """Senha certa de quem NÃO é superusuário: antes, o login passava e o admin devolvia para o login sem dizer nada
+    (laço). Agora recusa com o motivo."""
+
+    def confirm_login_allowed(self, user):
+        super().confirm_login_allowed(user)
+        if not user.is_superuser:
+            raise forms.ValidationError(
+                "Este usuário não tem acesso ao painel técnico: só superusuário entra aqui. Os administradores das "
+                "contas usam o próprio Starrp.", code="not_superuser")
+
+
 admin.site.has_permission = _superuser_only
+admin.site.login_form = SuperuserLoginForm
 admin.site.site_header = "Starrp — Administração"
 admin.site.site_title = "Starrp Admin"
 admin.site.index_title = "Visão geral"

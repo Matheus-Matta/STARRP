@@ -61,3 +61,28 @@ def test_role_permissions_are_translated_grouped_checkboxes(ctx):
     assert "Produtos e catálogo" in html
     assert "Produtos e catálogo: executar ações" in html
     assert '<select name="permissions"' not in html
+
+
+def _admin_login(username, password):
+    """Como em produção: HTTPS atrás do proxy, cookies Secure e CSRF conferido."""
+    client = Client(enforce_csrf_checks=True)
+    token = client.get("/admin/login/", secure=True).cookies["csrftoken"].value
+    response = client.post("/admin/login/?next=/admin/", {"username": username, "password": password, "next": "/admin/",
+                                                         "csrfmiddlewaretoken": token}, secure=True,
+                           HTTP_REFERER="https://testserver/admin/login/")
+    return client, response
+
+
+def test_superusuario_entra_no_admin_e_staff_comum_ve_o_motivo_em_vez_de_voltar_ao_login(db, settings):
+    from django.contrib.auth import get_user_model
+
+    settings.SESSION_COOKIE_SECURE = settings.CSRF_COOKIE_SECURE = True
+    User = get_user_model()
+    User.objects.create_user("suporte", password="Senha-forte-123", is_staff=True, is_superuser=True)
+    User.objects.create_user("equipe", password="Senha-forte-123", is_staff=True)
+
+    root, ok = _admin_login("suporte", "Senha-forte-123")
+    _client, refused = _admin_login("equipe", "Senha-forte-123")
+
+    assert ok.status_code == 302 and root.get("/admin/", secure=True).status_code == 200
+    assert refused.status_code == 200 and "só superusuário entra aqui" in refused.content.decode()
