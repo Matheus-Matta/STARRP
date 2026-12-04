@@ -3,8 +3,10 @@
 Importe sempre daqui: `from starrp.models import Sale`.
 """
 from starrp.models.platform import (  # noqa: F401
+    MasterAction,
     Module,
     Plan,
+    PublicApiKey,
     Account,
     Subscription,
     SystemSetting,
@@ -174,6 +176,10 @@ from starrp.models.cosmos import (  # noqa: F401
     CosmosFinding,
     CosmosMessage,
     CosmosReport,
+    CosmosTask,
+    CosmosTaskEvent,
+    CosmosTaskRun,
+    CosmosTaskStep,
     CosmosUsage,
 )
 from starrp.models.market import CompetitorPrice, MarketOffer, PriceCheck, PriceSourceToken, PriceUsage  # noqa: F401
@@ -195,6 +201,8 @@ from starrp.models.sync import (  # noqa: F401
     SyncEvent,
 )
 from starrp.models.records import RecordAttachment, RecordFollower  # noqa: F401
+from starrp.models.proposals import Proposal, ProposalItem, ProposalOption  # noqa: F401
+from starrp.models.service_orders import ServiceOrder, ServiceOrderEntry, ServiceOrderItem  # noqa: F401
 from starrp.models.sync_records import (  # noqa: F401
     SyncRun,
     SyncConflict,

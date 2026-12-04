@@ -22,6 +22,8 @@ SKIP = {
     "IdempotencyRecord", "NFeEvent",
     # Conversa com a Cosmos: as falas e os relatórios nunca mudam depois de gravados.
     "CosmosMessage", "CosmosReport", "CosmosAttachment",
+    # Tarefas da Cosmos: o histórico delas é o CosmosTaskEvent (imutável); a tarefa muda a cada etapa.
+    "CosmosTask", "CosmosTaskRun", "CosmosTaskStep", "CosmosTaskEvent",
     # Contador de consumo: muda a cada resposta da Cosmos.
     "CosmosUsage",
     # Ofertas do mercado: trocadas a cada leitura (o histórico da referência está no PriceCheck).

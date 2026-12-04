@@ -164,6 +164,11 @@ class FinancialTitle(ScheduleMixin, StoreModel):
     recurring = models.ForeignKey("starrp.RecurringTitle", null=True, blank=True, related_name="titles",
                                   on_delete=models.SET_NULL)
     recurring_period = models.DateField(null=True, blank=True)
+    # Nasceu do aceite de um orçamento ("Gerar cobranças").
+    proposal = models.ForeignKey("starrp.Proposal", null=True, blank=True, related_name="titles", on_delete=models.SET_NULL)
+    # Nasceu da entrega de uma ordem de serviço aprovada no balcão (a aprovada pelo link vem pelo orçamento).
+    service_order = models.ForeignKey("starrp.ServiceOrder", null=True, blank=True, related_name="titles",
+                                      on_delete=models.SET_NULL)
     # Organização (painel antes do histórico): quem cuida do título e etiquetas livres ("aluguel", "renegociado").
     assignee = user_fk("+", verbose_name="Responsável")
     tags = models.ManyToManyField("starrp.Tag", related_name="financial_titles", blank=True)
@@ -335,6 +340,8 @@ class RecurringTitle(ScheduleMixin, StoreModel):
     end_date = models.DateField(null=True, blank=True, help_text="Vazio = sem fim.")
     lead_days = models.PositiveSmallIntegerField(default=10, help_text="Quantos dias antes do vencimento o título nasce.")
     next_period = models.DateField(null=True, blank=True, help_text="Próximo vencimento a gerar.")
+    proposal = models.ForeignKey("starrp.Proposal", null=True, blank=True, related_name="recurring_titles",
+                                 on_delete=models.SET_NULL)
     is_active = models.BooleanField(default=True)
     notes = models.TextField(blank=True)
 

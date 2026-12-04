@@ -7,7 +7,8 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from starrp.urls import catalog, finance, operations, platform, sales, stock, system
-from starrp.views import account, auth, cosmos, pdv, reports, reviews, webhooks, wms
+from starrp.views import account, auth, cosmos, pdv, proposals, public_plans, reports, reviews, webhooks, wms
+from starrp.views import platform as platform_views
 
 router = DefaultRouter()
 for module in (platform, catalog, sales, operations, stock, finance, system):
@@ -17,10 +18,13 @@ urlpatterns = [
     path("auth/login/", auth.LoginView.as_view(), name="auth-login"),
     path("auth/refresh/", auth.RefreshView.as_view(), name="auth-refresh"),
     path("auth/logout/", auth.LogoutView.as_view(), name="auth-logout"),
+    path("auth/register/", auth.RegisterView.as_view(), name="auth-register"),
     path("auth/password-reset/", auth.PasswordResetRequestView.as_view(), name="auth-password-reset"),
     path("auth/password-reset/confirm/", auth.PasswordResetConfirmView.as_view(), name="auth-password-confirm"),
     path("me/", auth.MeView.as_view(), name="me"),
     path("public/reviews/<str:token>/", reviews.PublicReviewView.as_view(), name="public-review"),
+    path("public/proposals/<str:token>/", proposals.PublicProposalView.as_view(), name="public-proposal"),
+    path("public/plans/", public_plans.PublicPlansView.as_view(), name="public-plans"),
     path(
         "public/webhooks/<str:kind>/<uuid:integration_id>/",
         webhooks.IntegrationWebhookView.as_view(),
@@ -37,6 +41,10 @@ urlpatterns = [
     path("pdv/authorize/", pdv.PdvAuthorizeView.as_view(), name="pdv-authorize"),
     path("pdv/offline-sales/", pdv.PdvOfflineSaleView.as_view(), name="pdv-offline-sales"),
     path("account/settings/", account.AccountSettingsView.as_view(), name="account-settings"),
+    path("platform/accounts/", platform_views.PlatformAccountsView.as_view(), name="platform-accounts"),
+    path("platform/accounts/<uuid:pk>/<str:action>/", platform_views.PlatformAccountActionView.as_view(),
+         name="platform-account-action"),
+    path("platform/plans/", platform_views.PlatformPlansView.as_view(), name="platform-plans"),
     path("account/logo/", account.AccountLogoView.as_view(), name="account-logo"),
     path("pdv/products/<uuid:pk>/", pdv.PdvProductView.as_view(), name="pdv-product"),
     path("reports/book/<slug:name>/", reports.ReportBookView.as_view(), name="report-book"),

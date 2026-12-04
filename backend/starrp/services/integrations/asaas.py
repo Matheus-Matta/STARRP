@@ -109,14 +109,17 @@ class Asaas(IntegrationType):
             message = "; ".join(str(e.get("description")) for e in errors if e.get("description"))
             if response.status_code == 401:
                 message = message or "chave da API recusada (confira o ambiente: sandbox × produção)."
-            raise BusinessError(f"Asaas: {message or f'respondeu {response.status_code}.'}", code="asaas_error")
+            error = BusinessError(f"Asaas: {message or f'respondeu {response.status_code}.'}", code="asaas_error")
+            error.asaas_codes = {str(e.get("code") or "") for e in errors}
+            raise error
         return body
 
     def _customer(self, customer, notify):
         document = digits(customer.document)
         if len(document) not in (11, 14):
             raise BusinessError("Asaas: informe o CPF/CNPJ do cliente para gerar o boleto.", code="charge_customer")
-        found = self.call("GET", "/customers", params={"cpfCnpj": document, "limit": 1}).get("data") or []
+        found = [c for c in self.call("GET", "/customers", params={"cpfCnpj": document, "limit": 10}).get("data") or []
+                 if isinstance(c, dict) and c.get("id") and not c.get("deleted")]
         if found:
             return found[0]["id"]
         data = {"name": customer.name[:200], "cpfCnpj": document, "externalReference": str(customer.pk),
@@ -140,11 +143,27 @@ class Asaas(IntegrationType):
         attempt = InstallmentCharge.all_objects.filter(installment=part).exclude(pk=charge.pk).count()
         reference = f"{part.pk}:{attempt}"
         existing = self.call("GET", "/payments", params={"externalReference": reference, "limit": 1}).get("data") or []
-        payment = existing[0] if existing else self.call("POST", "/payments", json={
-            "customer": customer_ref, "billingType": self.get("billing_type") or "BOLETO",
-            "value": float(charge.amount), "dueDate": charge.due_date.isoformat(),
-            "description": f"{title.description} — parcela {part.number}"[:500], "externalReference": reference,
-        })
+
+        def post(ref):
+            return self.call("POST", "/payments", json={
+                "customer": ref, "billingType": self.get("billing_type") or "BOLETO",
+                "value": float(charge.amount), "dueDate": charge.due_date.isoformat(),
+                "description": f"{title.description} — parcela {part.number}"[:500], "externalReference": reference,
+            })
+
+        if existing:
+            payment = existing[0]
+        else:
+            try:
+                payment = post(customer_ref)
+            except BusinessError as error:
+                # O cliente guardado de uma cobrança antiga não vale mais (criado no sandbox antes de passar para
+                # produção, ou apagado no Asaas): acha/cria de novo pelo CPF/CNPJ e tenta uma vez.
+                stale = "invalid_customer" in getattr(error, "asaas_codes", set()) or "customer" in str(error.detail).lower()
+                if not (charge.customer_ref and stale):
+                    raise
+                customer_ref = self._customer(customer, notify)
+                payment = post(customer_ref)
         if not payment.get("id"):
             raise BusinessError("Asaas: a cobrança voltou sem identificador. Tente de novo.", code="asaas_error")
         return {"external_id": payment["id"], "url": payment.get("invoiceUrl") or "",

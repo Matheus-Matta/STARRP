@@ -1513,7 +1513,7 @@ def movement_cancellations(account, store, params):
 
 
 # Cruzamentos (um assunto explicado por outro): usam as funções daqui, por isso vêm no fim.
-from starrp.services import report_cross, report_promotions  # noqa: E402
+from starrp.services import report_cross, report_promotions, report_services  # noqa: E402
 
 # slug → (função, permissão, módulo). A tela usa o mesmo slug (frontend/src/reports/catalog.ts).
 BOOK = {
@@ -1545,4 +1545,15 @@ BOOK = {
     "descontos": (report_promotions.overview, "promotions.view", "base"),
     "promocoes-de-produto": (report_promotions.products, "promotions.view", "base"),
     "cupons": (report_promotions.coupons, "promotions.view", "base"),
+    # Ordens de serviço: ver as OS E ver relatórios (o técnico vê as OS dele, não os números da equipe).
+    "ordens-de-servico": (report_services.overview, "service_orders.view&reports.view", "service_orders"),
+    "tecnicos": (report_services.technicians, "service_orders.view&reports.view", "service_orders"),
+    "retiradas": (report_services.pickups, "service_orders.view&reports.view", "service_orders"),
 }
+
+
+def allowed(user, permission):
+    """A permissão do relatório: um código ou vários com "&" (todos exigidos)."""
+    from starrp.core.permissions import has_permission_code
+
+    return all(has_permission_code(user, code) for code in permission.split("&"))

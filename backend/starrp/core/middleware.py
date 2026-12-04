@@ -14,6 +14,7 @@ from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import ValidationError
 from django.http import JsonResponse
+from django.utils import timezone
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 
@@ -94,6 +95,10 @@ def bind_user(request):
         return _deny(403, "Seu usuário não está vinculado a nenhuma conta.")
     if not account.is_active:
         return _deny(403, "A conta não está ativa.", "account_inactive")
+    if account.trial_expired() and not request.user.is_superuser:
+        until = timezone.localtime(account.trial_until())
+        return _deny(403, f"O teste grátis desta conta acabou em {until:%d/%m/%Y}. Escolha um plano para continuar "
+                          "usando: fale com o suporte.", "trial_expired")
     request.account = account
     request.profile = profile
     if _revoked(request, profile):
@@ -129,7 +134,7 @@ def _account_for(request):
     if user.is_superuser and request.headers.get("X-Account-ID"):
         return Account.objects.filter(id=request.headers["X-Account-ID"]).first(), None
     profile = (
-        UserProfile.alive_objects.select_related("account", "role", "default_store")
+        UserProfile.alive_objects.select_related("account__subscription__plan", "role", "default_store")
         .filter(user=user, is_active=True)
         .first()
     )

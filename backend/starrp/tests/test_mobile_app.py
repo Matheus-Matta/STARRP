@@ -137,3 +137,23 @@ def test_relatorios_e_painel_do_dia_no_formato_que_o_app_desenha(ctx, wh):
     assert alerts.status_code == 200
     assert sales.status_code == 200 and "results" in sales.json()
     assert cash.status_code == 200 and "results" in cash.json()
+
+
+def test_saida_por_avaria_perda_e_vencimento_vira_movimento_proprio(ctx, wh):
+    """Cada motivo de saída vira o seu tipo de movimento (kardex, relatório e DRE separam avaria, perda e validade)."""
+    milk = ctx.product(name="Leite", price="6.00")
+    stock.move(milk, wh, 10, StockMovement.Kind.INITIAL, source_key="init:milk")
+    client, _ = _bearer(ctx, ctx.admin.username)
+
+    for reason, qty in (("damage", "1"), ("loss", "2"), ("expiration", "3")):
+        doc = client.post("/api/v1/stock/documents/", {"kind": "exit", "exit_reason": reason, "warehouse": str(wh.pk),
+                                                       "effective_date": TODAY,
+                                                       "items": [{"variant": str(milk.pk), "quantity": qty}]}, format="json")
+        assert doc.status_code == 201, doc.content
+        assert client.post(f"/api/v1/stock/documents/{doc.json()['id']}/post/", {}, format="json").status_code == 200
+    kardex = client.get("/api/v1/stock/movements/", {"variant": str(milk.pk)}).json()["results"]
+
+    labels = {m["kind"]: m["kind_label"] for m in kardex}
+    assert labels["damage"] == "Avaria" and labels["loss"] == "Perda de material"
+    assert labels["expiration"] == "Validade / vencimento"
+    assert stock.available(milk, wh) == 4

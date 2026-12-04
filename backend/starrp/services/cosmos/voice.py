@@ -53,7 +53,7 @@ def transcribe(upload, account):
     from openai import APIError
 
     try:
-        result = agent._client().audio.transcriptions.create(  # noqa: SLF001 — cliente compartilhado da Cosmos
+        result = agent._client(account).audio.transcriptions.create(  # noqa: SLF001 — cliente compartilhado da Cosmos
             model=settings.OPENAI_TRANSCRIBE_MODEL,
             file=(f"fala{suffix}", upload.read(), content_type),
             language="pt",

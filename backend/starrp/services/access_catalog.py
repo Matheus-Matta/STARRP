@@ -24,6 +24,7 @@ AREAS = [
     ("inbound_nfe", "NF-e de entrada", "inbound_nfe"),
     ("assets", "Patrimônio", "assets"),
     ("sync", "Sincronização", "sync"),
+    ("service_orders", "Ordens de serviço", "service_orders"),
 ]
 
 SPECIAL = [
@@ -48,7 +49,22 @@ SPECIAL = [
     # Sem ela, custo e margem somem de produto, venda, precificação, relatórios e da Cosmos (core/costs.py).
     ("catalog.view_costs", "Ver custo e margem dos produtos e das vendas", "catalog", "base"),
     ("cosmos.supervise", "Receber da Cosmos os alertas sobre a equipe", "cosmos", "cosmos"),
+    ("cosmos.tasks", "Central de tarefas da Cosmos: ver e gerir as tarefas de toda a equipe", "cosmos", "cosmos"),
+    # Objeto que o dono não buscou: descartar exige usuário e senha de quem tem esta (services/service_orders.py).
+    ("service_orders.discard", "Autorizar o descarte de objeto não retirado (ordem de serviço)", "service_orders",
+     "service_orders"),
 ]
+
+
+# "Só os vinculados a ele" (core/ownership.py): uma por área onde os registros são "de alguém".
+OWN_ONLY_LABELS = {
+    "partners": "Clientes e fornecedores", "sales": "Vendas e orçamentos", "cash": "Caixa", "finance": "Financeiro",
+    "stock": "Estoque", "logistics": "Logística", "assets": "Patrimônio", "inbound_nfe": "NF-e de entrada",
+    "service_orders": "Ordens de serviço",
+}
+_MODULE_OF = {area: module for area, _label, module in AREAS}
+SPECIAL += [(f"{area}.own_only", f"{label}: ver e editar só os vinculados a ele (criou, é responsável, vendeu "
+             "ou acompanha)", area, _MODULE_OF[area]) for area, label in OWN_ONLY_LABELS.items()]
 
 
 def permission_rows():
@@ -74,7 +90,8 @@ def _views(*areas):
 
 
 ALL_AREAS = [area for area, _label, _module in AREAS]
-SPECIAL_CODES = [code for code, _label, _area, _module in SPECIAL]
+# Ações a MAIS que os cargos de direção ganham juntas. "own_only" é RESTRIÇÃO: nunca entra no pacote (só por escolha).
+SPECIAL_CODES = [code for code, _label, _area, _module in SPECIAL if not code.endswith(".own_only")]
 DIRECTOR_ONLY_CODES = {"partners.credit"}
 
 # Cargos FIXOS do sistema (criados e sincronizados em toda conta: `provisioning.ensure_system_roles`).
@@ -91,7 +108,7 @@ SYSTEM_ROLES = [
     {"code": "manager", "name": "Gerente de filial", "area": "Direção", "rank": 80, "max_discount_percent": Decimal("30"),
      # `users`: o gerente cadastra a equipe das lojas DELE (o serializer barra escalada).
      "permissions": _all("catalog", "partners", "promotions", "sales", "cash", "reports", "commissions", "stock",
-                         "logistics", "devices", "finance", "fiscal", "inbound_nfe", "assets", "users")
+                         "logistics", "devices", "finance", "fiscal", "inbound_nfe", "assets", "users", "service_orders")
      + [code for code in SPECIAL_CODES if code not in DIRECTOR_ONLY_CODES],
      "description": "A filial inteira: vendas, caixa, estoque, entrega, financeiro e a equipe; aprova tudo."},
     {"code": "supervisor", "name": "Supervisor de filial", "area": "Direção", "rank": 70,
@@ -122,6 +139,15 @@ SYSTEM_ROLES = [
     {"code": "stockist", "name": "Estoquista", "area": "Estoque e compras", "rank": 40, "max_discount_percent": Decimal("0"),
      "permissions": [*_all("catalog"), "partners.view", "devices.view", *_all("stock", "inbound_nfe")],
      "description": "Recebe mercadoria, confere notas, movimenta e etiqueta o estoque."},
+    # ── Serviços ──────────────────────────────────────────────────────────
+    {"code": "service_lead", "name": "Coordenador de serviços", "area": "Serviços", "rank": 60,
+     "max_discount_percent": Decimal("0"),
+     "permissions": _all("service_orders", "partners") + _views("catalog", "stock", "sales", "reports")
+     + ["service_orders.discard"],
+     "description": "Todas as ordens de serviço: entrada, bancada, orçamento, entrega e autorização de descarte."},
+    {"code": "technician", "name": "Técnico", "area": "Serviços", "rank": 35, "max_discount_percent": Decimal("0"),
+     "permissions": _all("service_orders") + _views("catalog", "stock", "partners"),
+     "description": "Bancada: diagnóstico, histórico do serviço, peças e orçamento das ordens de serviço."},
     # ── Logística ─────────────────────────────────────────────────────────
     {"code": "logistics_lead", "name": "Coordenador de logística", "area": "Logística", "rank": 60,
      "max_discount_percent": Decimal("0"),

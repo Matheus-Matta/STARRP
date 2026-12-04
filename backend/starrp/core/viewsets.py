@@ -100,7 +100,14 @@ class TenantViewSet(BulkActionsMixin, viewsets.ModelViewSet):
             qs = qs.select_related(*self.select_related)
         if self.prefetch_related:
             qs = qs.prefetch_related(*self.prefetch_related)
-        return self._scope_store(self._delta(qs))
+        return self._scope_owner(self._scope_store(self._delta(qs)))
+
+    def _scope_owner(self, qs):
+        """`<área>.own_only`: só os registros vinculados à pessoa (core/ownership.py). Vale para ver E para alterar:
+        o que não está aqui dá 404 ao abrir, editar, excluir ou rodar uma ação."""
+        from starrp.core import ownership
+
+        return ownership.scope(qs, self.request.user, self.permission_code)
 
     def _scope_store(self, qs):
         """Recorte pela loja ATIVA (seleção da tela). A SEGURANÇA — só lojas
@@ -252,7 +259,7 @@ class TenantViewSet(BulkActionsMixin, viewsets.ModelViewSet):
     @action(detail=True, methods=["get", "post"], url_path="sharing")
     def sharing(self, request, pk=None):
         """GET: quem criou/alterou, responsável, quem acompanha e as pessoas da conta.
-        POST: {"responsible"?: id|null, "followers"?: [ids], "resource"?: nome da tela (link do aviso)}."""
+        POST: {"responsible"?: id|null, "followers"?: [ids], "tags"?: [nomes], "resource"?: nome da tela (link do aviso)}."""
         from starrp.services import records
 
         instance = self._record()
@@ -264,6 +271,7 @@ class TenantViewSet(BulkActionsMixin, viewsets.ModelViewSet):
         responsible = {"id": data.get("responsible")} if "responsible" in data else None
         return Response(records.share(instance, request.user, responsible=responsible,
                                       followers=data.get("followers") if "followers" in data else None,
+                                      tags=data.get("tags") if "tags" in data else None,
                                       label=str(instance)[:120], url=url))
 
     @transaction.atomic

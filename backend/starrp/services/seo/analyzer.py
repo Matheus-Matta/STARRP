@@ -278,6 +278,10 @@ def batch_after(account, task):
                                  entity="seocheck", endpoint="seo-checks/")
 
 
+def _terms(product):
+    return dictionary.product_terms(product.name, product.category.name if product.category_id else "")
+
+
 def _check_of(product):
     check = SeoCheck.all_objects.filter(product=product, deleted_at__isnull=True).first()
     return check or SeoCheck(account_id=product.account_id, product=product)
@@ -289,9 +293,9 @@ def read_product(product, bulk=False):
     `bulk`: na rodada, os volumes já vieram de uma vez (`batch_before`), então este produto só lê o que está guardado."""
     check, metrics, ideas, error = _check_of(product), None, [], ""
     if bulk:
-        metrics = keywords.cached(dictionary.terms_of(dictionary.expand(product.name)[0])) or None
+        metrics = keywords.cached(_terms(product)) or None
     elif keywords.configured(product.account):
-        terms = dictionary.terms_of(dictionary.expand(product.name)[0])
+        terms = _terms(product)
         try:
             metrics, ideas = keywords.fetch(product.account, terms)
         except keywords.KeywordError as failure:
@@ -307,7 +311,7 @@ def read_product(product, bulk=False):
 def read_products(account_id, product_ids, bulk=False):
     """O trabalho do worker. Um produto com problema não segura os outros nem fica "analisando" para sempre."""
     rows = Product.all_objects.filter(account_id=account_id, pk__in=product_ids, deleted_at__isnull=True).select_related(
-        "brand", "account").prefetch_related("variants", "tags")
+        "brand", "category", "account").prefetch_related("variants__values__attribute", "tags")
     done = 0
     for product in rows:
         try:
@@ -398,8 +402,8 @@ def batch_before(account, started):
     if not keywords.configured(account):
         return ""
     terms = []
-    for name in _in_scope(account, started).values_list("name", flat=True):
-        terms += dictionary.terms_of(dictionary.expand(name)[0])
+    for name, category in _in_scope(account, started).values_list("name", "category__name"):
+        terms += dictionary.product_terms(name, category or "")
     try:
         keywords.fetch_many(account, terms)
     except keywords.KeywordError as failure:
@@ -432,10 +436,9 @@ def apply(check, user, fields):
     product.updated_by = user
     product.save(update_fields=[*changed, "updated_by", "updated_at"])
     check.status, check.decided_by, check.decided_at = SeoCheck.Status.APPLIED, user, timezone.now()
-    product = Product.all_objects.select_related("brand", "account").get(pk=product.pk)
+    product = Product.all_objects.select_related("brand", "category", "account").get(pk=product.pk)
     # Reavalia só com o que já está guardado: aplicar nunca gasta consulta.
-    terms = dictionary.terms_of(dictionary.expand(product.name)[0])
-    saved = keywords.cached(terms) if check.has_search_data else None
+    saved = keywords.cached(_terms(product)) if check.has_search_data else None
     result = analyze(product, saved)
     seo_ai.merge(result, check.ai_result or {}, skip=fields)  # as outras sugestões da Cosmos continuam; aplicar não gasta token
     check.updated_by = user

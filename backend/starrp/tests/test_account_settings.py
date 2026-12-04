@@ -70,7 +70,7 @@ def test_audio_da_voz_e_transcrito_no_backend_com_permissao_e_limite(ctx, settin
         input_tokens=12, output_tokens=4, total_tokens=16))
     fake = SimpleNamespace(audio=SimpleNamespace(
         transcriptions=SimpleNamespace(create=lambda **kwargs: calls.append(kwargs) or result)))
-    monkeypatch.setattr(agent, "_client", lambda: fake)
+    monkeypatch.setattr(agent, "_client", lambda account=None: fake)
     api = ctx.client()
 
     response = api.post("/api/v1/cosmos/voice/transcribe/", {

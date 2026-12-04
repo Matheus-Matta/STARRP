@@ -18,6 +18,10 @@ class Ctx:
         self.account, self.store, self.admin = create_account(
             name=name, admin_username=f"admin-{name}".replace(" ", "").lower(), admin_password="senha123"
         )
+        # Conta de teste sem o teste grátis de 7 dias (que libera todos os módulos): os testes escolhem os
+        # módulos em `extra_modules`. O teste grátis tem os testes próprios (test_signup_trial.py).
+        type(self.account).objects.filter(pk=self.account.pk).update(trial_ends_at=None)
+        self.account.trial_ends_at = None
         self.register = CashRegister.all_objects.get(store=self.store)
         # A maioria dos testes cobra sem abrir caixa (comissão, cupom, financeiro...): o "exige caixa
         # aberto" fica desligado aqui; os testes de caixa ligam (`ctx.require_cash()`).

@@ -173,6 +173,17 @@ def test_abaixo_do_mercado_sugere_subir_ate_o_p25():
     assert out["position"] == "below" and out["suggested_price"] == D("119.50") and out["worth_it"] is True
 
 
+def test_margem_minima_alta_nunca_sugere_preco_fora_do_mercado():
+    """O caso real: custo R$ 21,94, preço R$ 39,90, margem mínima 95% → o piso dava R$ 438,77, acima do maior preço."""
+    market = [(p, 100) for p in (29.99, 44.99, 50, 53.99, 55, 60, 99.99)]
+    out = pricing.decide("39.90", "21.9383", market, pricing.Rules(min_margin=D("95"), min_competitors=2))
+    assert out["position"] == "below" and out["floor_price"] == D("438.77")
+    assert out["suggested_price"] == out["market_p75"] and out["suggested_price"] <= out["market_max"]
+    assert "fora do mercado" in out["reason"] and "R$ 438,77" in out["reason"]
+    assert pricing.floor_price(D("10"), D("100")) is None  # 100% sobre o preço de venda não existe
+    assert pricing.decide("39.90", "21.9383", market, pricing.Rules(min_margin=D("100"), min_competitors=2))["suggested_price"]
+
+
 def test_no_mercado_com_margem_baixa_sobe_ate_o_piso():
     out = pricing.decide("120", "100", [(p, 100) for p in (118, 120, 122, 125)], RULES)
     assert out["position"] == "inside" and out["suggested_price"] == D("122.75")

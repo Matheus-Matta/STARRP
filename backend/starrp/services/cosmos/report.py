@@ -26,7 +26,6 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.utils import timezone
 from django.utils.text import slugify
 
-from starrp.core.permissions import has_permission_code
 from starrp.core.text import decimals_as_text
 from starrp.models import CosmosReport
 from starrp.services import report_book, report_export
@@ -47,7 +46,7 @@ def book_catalog(actor):
     for slug, (_handler, permission, module) in report_book.BOOK.items():
         if module != "base" and not actor.account.has_module(module):
             continue
-        if has_permission_code(actor.user, permission):
+        if report_book.allowed(actor.user, permission):
             out[slug] = slug.replace("-", " ")
     return out
 
@@ -56,7 +55,7 @@ def from_book(actor, slug, params, conversation=None):
     if slug not in report_book.BOOK:
         raise ReportError(f"Relatório desconhecido. Opções: {', '.join(report_book.BOOK)}.")
     handler, permission, module = report_book.BOOK[slug]
-    if not has_permission_code(actor.user, permission) or (module != "base" and not actor.account.has_module(module)):
+    if not report_book.allowed(actor.user, permission) or (module != "base" and not actor.account.has_module(module)):
         raise datasets.Denied("Você não tem permissão para ver este relatório.")
     from starrp.core.costs import cost_measure_requested, redact_report, sees_costs
 

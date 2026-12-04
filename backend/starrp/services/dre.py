@@ -116,12 +116,12 @@ def _settlements(account, store, start, end):
     return out
 
 
-LOSS_KINDS = (StockMovement.Kind.LOSS, StockMovement.Kind.EXPIRATION, StockMovement.Kind.CONSUMPTION,
+LOSS_KINDS = (StockMovement.Kind.DAMAGE, StockMovement.Kind.LOSS, StockMovement.Kind.EXPIRATION, StockMovement.Kind.CONSUMPTION,
               StockMovement.Kind.ADJUSTMENT, StockMovement.Kind.ASSET_DISPOSAL)
 
 
 def _stock_losses(account, store, start, end):
-    """Perda, vencimento, consumo, baixa e diferença de contagem, pelo custo (a sobra da contagem e o estorno abatem)."""
+    """Avaria, perda, vencimento, consumo, baixa e diferença de contagem, pelo custo (a sobra da contagem e o estorno abatem)."""
     moves = _scoped(StockMovement.all_objects.filter(account=account, created_at__range=(start, end)), store,
                     "warehouse__store")
     moves = moves.filter(Q(kind__in=LOSS_KINDS) | Q(kind=StockMovement.Kind.REVERSAL, reversal_of__kind__in=LOSS_KINDS))

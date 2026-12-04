@@ -1,10 +1,10 @@
 """Sinais do app. Regra de negócio NÃO mora aqui (fica em `services`)."""
 
 from django.db import transaction
-from django.db.models.signals import m2m_changed, post_save
+from django.db.models.signals import m2m_changed, post_save, pre_save
 from django.dispatch import receiver
 
-from starrp.models import Account, Customer, Product, ProductVariant, Sale, Supplier, UserProfile
+from starrp.models import Account, Customer, Product, ProductVariant, Sale, Subscription, Supplier, UserProfile
 
 
 @receiver(post_save, sender=Account, dispatch_uid="starrp.account_system_data")
@@ -66,3 +66,57 @@ def profile_access_changed(sender, instance, action, **kwargs):
     """Cargos/permissões extras mudaram: o perfil recalcula na próxima checagem."""
     if action.startswith("post_") and isinstance(instance, UserProfile):
         instance.clear_access_cache()
+
+
+# ── Plano: limites ao criar e troca de plano ──────────────────────────────────
+def _plan_limited():
+    from starrp.models import Store, Terminal
+
+    return {Store: "store", Terminal: "terminal", Product: "product", Customer: "customer", UserProfile: "user"}
+
+
+@receiver(pre_save, dispatch_uid="starrp.plan_limits")
+def plan_limits(sender, instance, raw=False, **kwargs):
+    """Barra o cadastro que passaria do limite do plano (filial, terminal, produto, cliente, usuário ativo)."""
+    kind = _plan_limited().get(sender)
+    if kind is None or raw or getattr(instance, "deleted_at", None) is not None:
+        return
+    if kind == "user":
+        # Conta o usuário que PASSA a ficar ativo (novo, ou reativado).
+        if not instance.is_active:
+            return
+        if not instance._state.adding:
+            before = UserProfile.all_objects.filter(pk=instance.pk).values_list("is_active", flat=True).first()
+            if before:
+                return
+    elif not instance._state.adding:
+        return
+    from starrp.services import plans
+
+    plans.check(Account.objects.filter(pk=instance.account_id).select_related("subscription__plan").first(), kind)
+
+
+@receiver(pre_save, sender=Subscription, dispatch_uid="starrp.subscription_plan_before")
+def subscription_plan_before(sender, instance, raw=False, **kwargs):
+    instance._previous_plan_id = (None if instance._state.adding or raw
+                                  else Subscription.objects.filter(pk=instance.pk).values_list("plan_id", flat=True).first())
+
+
+@receiver(post_save, sender=Subscription, dispatch_uid="starrp.subscription_plan_after")
+def subscription_plan_after(sender, instance, created, raw=False, **kwargs):
+    """Entrou num plano (assinatura nova ou troca): a conta recebe os limites de consumo dele na hora."""
+    if raw or (not created and getattr(instance, "_previous_plan_id", None) == instance.plan_id):
+        return
+    from starrp.services import plans
+
+    plans.apply_plan(instance.account, instance.plan)
+
+
+@receiver(post_save, sender=Subscription, dispatch_uid="starrp.subscription_master_actions")
+def subscription_master_actions(sender, instance, raw=False, **kwargs):
+    """Ações personalizadas da conta master (ex.: a mensalidade de quem assina um plano pago)."""
+    if raw:
+        return
+    from starrp.services import master
+
+    master.subscription_changed(instance)

@@ -66,8 +66,8 @@ def build(actor, day):
     activity = supervision.team_activity(actor, str(day), str(day))
     people = [p for p in activity["people"] if p["user_id"] != actor.user.pk]
     actor.bind()
-    findings = list(CosmosFinding.objects.filter(created_at__date=day).select_related("actor")
-                    .order_by("created_at"))
+    findings = list(CosmosFinding.objects.filter(created_at__date=day).exclude(status=CosmosFinding.Status.DISMISSED)
+                    .select_related("actor").order_by("created_at"))  # ignorado por alguém: não volta nem no resumo
     still_open = CosmosFinding.objects.filter(status=CosmosFinding.Status.OPEN).count()
     sales = _sales(actor, day)
     if not people and not findings and not (sales and (sales["count"] or sales["cancelled"])):

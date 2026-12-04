@@ -334,28 +334,30 @@ def analyze(account):
 
 
 def _alert(account):
-    """Um alerta por filial, com o total: uma linha por recomendação encheria a lista de quem supervisiona."""
+    """Um alerta por filial, com as recomendações abertas: uma linha por recomendação encheria a lista de quem supervisiona.
+    Recomendação que alguém já ignorou ou resolveu no alerta não volta; só recomendação nova avisa de novo."""
     from starrp.services.cosmos import supervision
 
-    counts = Counter(StockAdvice.all_objects.filter(account=account, status=StockAdvice.Status.OPEN, deleted_at__isnull=True)
-                     .values_list("store_id", flat=True))
-    still = {f"{ALERT}{store}:{count}" for store, count in counts.items()}
-    supervision._settle(account, ALERT, still)
-    for store, count in counts.items():
-        text = "1 recomendação" if count == 1 else f"{count} recomendações"
-        supervision.open_finding(account.pk, f"{ALERT}{store}:{count}", rule="organizacao_estoque", severity=CosmosFinding.Severity.INFO,
-                                 title=f"Estoque: {text} para agilizar a separação",
-                                 detail="Veja em Estoque › Organização do estoque. Aceitar cria uma movimentação em rascunho para a equipe conferir.",
-                                 store_id=store, entity="stockadvice", endpoint="stock/advices")
+    quiet = supervision.silenced(account, ALERT)
+    stores = defaultdict(list)
+    for pk, store in (StockAdvice.all_objects.filter(account=account, status=StockAdvice.Status.OPEN, deleted_at__isnull=True)
+                      .values_list("pk", "store_id")):
+        if str(pk) not in quiet:
+            stores[store].append(pk)
+    alive = set()
+    for store, ids in stores.items():
+        prefix = f"{ALERT}{store}:"
+        alive.add(prefix)
+        text = "1 recomendação" if len(ids) == 1 else f"{len(ids)} recomendações"
+        supervision.group_alert(account, prefix, ids, rule="organizacao_estoque", severity=CosmosFinding.Severity.INFO,
+                                title=f"Estoque: {text} para agilizar a separação",
+                                detail="Veja em Estoque › Organização do estoque. Aceitar cria uma movimentação em rascunho para a equipe conferir.",
+                                store_id=store, entity="stockadvice", endpoint="stock/advices")
+    supervision.close_groups(account, ALERT, alive)
 
 
 def _settle_store(advice):
-    from starrp.services.cosmos import supervision
-
-    left = StockAdvice.all_objects.filter(account_id=advice.account_id, store_id=advice.store_id, status=StockAdvice.Status.OPEN,
-                                          deleted_at__isnull=True).exists()
-    if not left:
-        supervision._settle(advice.account, f"{ALERT}{advice.store_id}:", set())
+    _alert(advice.account)
 
 
 def _decide(advice, status, user, document=None):

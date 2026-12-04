@@ -38,7 +38,7 @@ def model(monkeypatch, settings):
         return _reply(box.answer if isinstance(box.answer, str) else json.dumps(box.answer))
 
     client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
-    monkeypatch.setattr(agent, "_client", lambda: client)
+    monkeypatch.setattr(agent, "_client", lambda account=None: client)
     return box
 
 
@@ -330,7 +330,7 @@ def test_cosmos_tira_o_falso_positivo_e_recupera_o_que_as_palavras_perderam(on, 
     from unittest.mock import patch
 
     client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
-    with patch.object(agent, "_client", lambda: client):
+    with patch.object(agent, "_client", lambda account=None: client):
         check = tracker.check_variant(variant, RULES, _market(OFFERS))
     assert model_answer == {} and len(model.calls) == 1
     offers = {o.title: o for o in MarketOffer.all_objects.filter(price_check=check)}
@@ -384,3 +384,70 @@ def test_nao_cita_o_nome_de_api_na_tela(on, model, settings):
     check = analyzer.read_product(_product(on))
     assert "openai" not in on.client().get(f"{CHECKS}{check.pk}/").content.decode().lower()
     assert seo_ai.SWITCH == "cosmos_seo_ai"
+
+
+# ── SEO: nome descritivo com o termo mais buscado e a ficha técnica ─────────
+def _roupeiro(on, monkeypatch, settings):
+    """"Roupeiro Molejo" com ficha "6 portas" e espelho, na categoria Guarda-roupas; o Google mostra "guarda roupa" bem
+    acima de "roupeiro"."""
+    from starrp.models import Brand, Category, MetafieldDefinition
+    from starrp.services.seo import keywords
+
+    settings.GOOGLE_ADS_CLIENT_ID = settings.GOOGLE_ADS_CLIENT_SECRET = settings.GOOGLE_ADS_REFRESH_TOKEN = "x"
+    settings.GOOGLE_ADS_CUSTOMER_ID = "x"
+    MetafieldDefinition.all_objects.create(account=on.account, owner="product", key="portas", name="Portas", type="number")
+    MetafieldDefinition.all_objects.create(account=on.account, owner="product", key="espelho", name="Espelho", type="boolean")
+    category = Category.all_objects.create(account=on.account, name="Guarda-roupas", created_by=on.admin)
+    brand = Brand.all_objects.create(account=on.account, name="Molejo", created_by=on.admin)
+    volumes = {"guarda roupas": 550_000, "guarda roupa": 550_000, "roupeiro": 20_000, "roupeiro molejo": 40}
+
+    class Metric:
+        def __init__(self, term, volume):
+            self.term, self.avg_monthly_searches, self.competition = term, volume, "HIGH"
+
+    seen = {}
+
+    def fetch(account, terms):
+        seen["terms"] = list(terms)
+        return {t: Metric(t, volumes.get(t, 10)) for t in terms}, ["guarda roupa"]
+
+    monkeypatch.setattr(keywords, "fetch", fetch)
+    product = _product(on, name="Roupeiro Molejo", sku="RM1", category=category, brand=brand,
+                       seo_title="Roupeiro Molejo da Molejo", seo_description="Roupeiro Molejo para o seu quarto, da Molejo.",
+                       slug="roupeiro-molejo", metafields={"portas": 6, "espelho": True})
+    product.tags.add(*[])
+    return product, seen
+
+
+def test_seo_ia_recebe_ficha_variacoes_categoria_e_termo_da_categoria(on, model, monkeypatch, settings):
+    product, seen = _roupeiro(on, monkeypatch, settings)
+    model.answer = {"name": "Guarda-Roupa Molejo 6 Portas com Espelho",
+                    "seo_title": "Guarda-Roupa Molejo 6 Portas com Espelho"}
+    check = analyzer.read_product(product)
+    assert "guarda roupas" in seen["terms"]  # a categoria entra na busca de volume
+    sent = json.loads(model.calls[0]["messages"][1]["content"])
+    assert sent["ficha_tecnica"] == {"Portas": "6", "Espelho": "Sim"} and sent["categoria"] == "Guarda-roupas"
+    assert {"termo": "guarda roupa", "buscas_mes": 550_000} in sent["termos_de_busca"]
+    assert "MAIS buscas" in model.calls[0]["messages"][0]["content"]
+    # Sem ponto grave, a IA foi chamada porque o nome podia ficar mais descritivo; o "6" existe na ficha: passa.
+    assert check.suggested_name == "Guarda-Roupa Molejo 6 Portas com Espelho"
+
+
+def test_seo_ia_ainda_descarta_numero_fora_da_ficha(on, model, monkeypatch, settings):
+    product, _seen = _roupeiro(on, monkeypatch, settings)
+    model.answer = {"name": "Guarda-Roupa Molejo 8 Portas com Espelho"}
+    check = analyzer.read_product(product)
+    assert "8 Portas" not in (check.suggested_name or "")
+
+
+def test_seo_nome_ja_completo_sem_ponto_nao_gasta_token(on, model, monkeypatch, settings):
+    product, _seen = _roupeiro(on, monkeypatch, settings)
+    product.name = "Guarda Roupa Molejo 6 Portas com Espelho"
+    product.save()
+    product = Product.all_objects.select_related("brand", "category", "account").get(pk=product.pk)
+    result = analyzer.analyze(product, None)
+    result.issues = [i for i in result.issues if i["severity"] == "info"]
+    check = SeoCheck(account=on.account, product=product)
+    result.keywords = [{"term": "guarda roupa", "avg_monthly_searches": 550_000}]
+    seo_ai.improve(check, product, result)
+    assert not model.calls

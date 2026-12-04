@@ -93,7 +93,7 @@ def model(monkeypatch, settings):
 
     def use(*replies):
         fake = FakeOpenAI(*replies)
-        monkeypatch.setattr(agent, "_client", lambda: fake)
+        monkeypatch.setattr(agent, "_client", lambda account=None: fake)
         return fake
     return use
 
@@ -895,7 +895,7 @@ def test_conversa_longa_vira_resumo_e_so_a_janela_vai_inteira(ctx, sent, monkeyp
         CosmosMessage.all_objects.create(account=ctx.account, conversation=conversation, role="assistant",
                                          content=f"r{i}")
     fake = _Summarizer([_chunk("Certo.")])
-    monkeypatch.setattr(agent, "_client", lambda: fake)
+    monkeypatch.setattr(agent, "_client", lambda account=None: fake)
     agent.send_message(ctx.admin.pk, "e agora?", conversation_id=str(conversation.pk), store_id=str(ctx.store.pk))
     conversation.refresh_from_db()
     assert conversation.summary.startswith("- Usuário quer")

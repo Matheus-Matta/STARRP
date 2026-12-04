@@ -413,7 +413,7 @@ class Command(DemoCommand):
                 "reason": "Compra de reposição"})
             api.post(f"/stock/documents/{doc['id']}/post/")
         moves = [
-            ("exit", {"exit_reason": "loss", "reason": "Avaria no transporte"}, stocked[0], "2"),
+            ("exit", {"exit_reason": "damage", "reason": "Avaria no transporte"}, stocked[0], "2"),
             ("exit", {"exit_reason": "consumption", "reason": "Uso interno na loja"}, stocked[3], "1"),
             ("transfer", {"destination": central["id"], "reason": "Excesso para o depósito"}, stocked[1], "6"),
             ("adjustment", {"reason": "Acerto após contagem"}, stocked[2], "-1"),

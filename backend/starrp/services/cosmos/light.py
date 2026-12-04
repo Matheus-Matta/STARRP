@@ -17,7 +17,7 @@ def available(account, switch):
     """A conta tem a Cosmos, ligou esta função (`cosmos_seo_ai`, `cosmos_pricing_ai`), há chave e sobra saldo?"""
     from starrp.services.cosmos import agent
 
-    return bool(account.cosmos_active and getattr(account, switch) and agent.enabled() and usage.blocked(account) is None)
+    return bool(account.cosmos_active and getattr(account, switch) and agent.enabled(account) and usage.blocked(account) is None)
 
 
 def ask_json(account, system, user, max_tokens=800, namespace="background"):
@@ -29,7 +29,7 @@ def ask_json(account, system, user, max_tokens=800, namespace="background"):
         options = {**router.options(model, router.LIGHT), "max_completion_tokens": max_tokens}
         if not settings.OPENAI_BASE_URL:
             options["prompt_cache_key"] = f"cosmos-{namespace}-{account.pk}"
-        reply = agent._client().chat.completions.create(
+        reply = agent._client(account).chat.completions.create(
             model=model, messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
             response_format={"type": "json_object"}, **options)
         if reply.usage is not None:

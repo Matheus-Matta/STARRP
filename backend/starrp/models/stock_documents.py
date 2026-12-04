@@ -24,7 +24,7 @@ class DivergenceReason(models.TextChoices):
 class StockDocument(StoreModel):
     class Kind(models.TextChoices):
         ENTRY = "entry", "Entrada / recebimento"
-        EXIT = "exit", "Saída (consumo, perda)"
+        EXIT = "exit", "Saída (consumo, avaria, perda, vencimento)"
         TRANSFER = "transfer", "Transferência"
         ADJUSTMENT = "adjustment", "Ajuste"
         INVENTORY = "inventory", "Inventário (contagem)"
@@ -38,8 +38,9 @@ class StockDocument(StoreModel):
 
     class ExitReason(models.TextChoices):
         CONSUMPTION = "consumption", "Consumo interno"
-        LOSS = "loss", "Perda / avaria"
-        EXPIRATION = "expiration", "Vencimento"
+        DAMAGE = "damage", "Avaria"
+        LOSS = "loss", "Perda de material"
+        EXPIRATION = "expiration", "Validade / vencimento"
 
     kind = models.CharField(max_length=16, choices=Kind.choices, db_index=True)
     exit_reason = models.CharField(max_length=12, choices=ExitReason.choices, blank=True, help_text="Só em saída.")

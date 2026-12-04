@@ -10,7 +10,7 @@ from .test_sale_flow import _stock
 
 @pytest.fixture
 def sold(ctx):
-    ctx.account.extra_modules = ["stock", "finance"]
+    ctx.account.extra_modules = ["stock", "finance", "service_orders"]
     ctx.account.save()
     product = ctx.product(name="Mesa", price="50.00")
     _stock(ctx, product, 10, cost="20.00")

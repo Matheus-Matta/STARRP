@@ -79,6 +79,16 @@ class RoleSerializer(TenantSerializer):
         return getattr(self.instance, field) != value
 
 
+def _restrictions(codes):
+    """As restrições ("<área>.own_only": ver só os vinculados a ele) entre os códigos."""
+    return {code for code in codes if code.endswith(".own_only")}
+
+
+def _widening(codes):
+    """Os códigos que AMPLIAM acesso (tudo menos as restrições)."""
+    return set(codes) - _restrictions(codes)
+
+
 def target_problem(actor, profile):
     """Por que `actor` não pode mexer no usuário `profile` (S-24); `None` = pode.
 
@@ -97,8 +107,12 @@ def target_problem(actor, profile):
     if profile.is_account_admin or profile.rank >= role_rank(actor):
         return "Você não pode alterar um usuário do seu nível ou acima."
     mine = user_permission_codes(actor)
-    if "*" not in mine and not profile.permission_codes() <= mine:
+    theirs = profile.permission_codes()
+    if "*" not in mine and not _widening(theirs) <= mine:
         return "Este usuário tem acesso que você não tem: só um superior altera."
+    # "Só os vinculados" é restrição: quem a tem não mexe em quem não tem (veria mais que ele).
+    if "*" not in mine and _restrictions(mine) - _restrictions(theirs):
+        return "Este usuário vê registros que você não vê: só um superior altera."
     allowed, theirs = getattr(actor, "profile", None), profile.allowed_store_ids()
     mine_stores = allowed.allowed_store_ids() if allowed is not None else None
     if mine_stores is not None and (theirs is None or not set(theirs) <= set(mine_stores)):
@@ -155,15 +169,19 @@ class UserProfileSerializer(TenantSerializer):
             current_perms = set(self.instance.extra_permissions.values_list("code", flat=True))
             current_roles = {self.instance.role_id, *self.instance.extra_roles.values_list("pk", flat=True)}
         if "extra_permissions" in attrs:
-            added = {p.code for p in attrs["extra_permissions"]} - current_perms
-            beyond = sorted(added - mine)
+            wanted = {p.code for p in attrs["extra_permissions"]}
+            beyond = sorted(_widening(wanted - current_perms) - mine)  # pôr restrição ("só os vinculados") sempre pode
             if beyond:
                 raise serializers.ValidationError(
                     {"extra_permissions": f"Você não pode conceder permissão que não tem ({', '.join(beyond)})."})
+            lifted = sorted(_restrictions(current_perms - wanted) & mine)
+            if lifted:
+                raise serializers.ValidationError(
+                    {"extra_permissions": f"Você não pode tirar uma restrição que você mesmo tem ({', '.join(lifted)})."})
         for role in every:
             if role.pk in current_roles:
                 continue
-            beyond = sorted(set(role.permissions.values_list("code", flat=True)) - mine)
+            beyond = sorted(_widening(set(role.permissions.values_list("code", flat=True))) - mine)
             if beyond:
                 field = "role" if role == attrs.get("role") else "extra_roles"
                 raise serializers.ValidationError(
@@ -289,7 +307,10 @@ class MeSerializer(serializers.Serializer):
             "account": {"id": str(request.account.id), "name": request.account.name,
                         "modules": request.account.session_modules(),
                         # Logo da empresa (impressões); sem ele, a tela usa o do Starrp.
-                        "logo_url": request.account.logo.file.url if request.account.logo_id else None}
+                        "logo_url": request.account.logo.file.url if request.account.logo_id else None,
+                        # Conta master: mostra a gestão de assinantes. Teste grátis: o aviso de quantos dias faltam.
+                        "is_master": request.account.is_master,
+                        "trial_ends_at": request.account.trial_until()}
             if request.account else None,
             "role": {"code": profile.role.code, "name": profile.role.name, "rank": profile.rank} if profile else None,
             "roles": [{"code": r.code, "name": r.name} for r in profile.roles_all()] if profile else [],

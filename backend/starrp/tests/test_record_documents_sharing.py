@@ -125,3 +125,38 @@ def test_nao_aceita_usuario_de_outra_conta_nem_link_estranho(ctx, other):
 def test_servico_aponta_o_registro_como_a_auditoria(ctx):
     customer = _customer(ctx)
     assert records.target(customer) == {"entity": "customer", "object_id": str(customer.pk)}
+
+
+def test_tags_pela_aba_comum_salvam_na_hora_com_historico(ctx):
+    api = ctx.client()
+    customer = _customer(ctx)
+    r = api.post(f"{C}{customer.pk}/sharing/", {"tags": ["VIP", "vip ", "Atacado"], "resource": "clientes"}, format="json")
+    assert r.status_code == 200, r.json()
+    assert r.json()["tags"] == ["Atacado", "VIP"] and r.json()["tag_scope"] == "customer"
+    assert sorted(t.name for t in customer.tags.all()) == ["Atacado", "VIP"]
+    log = AuditLog.all_objects.filter(object_id=str(customer.pk), changes__fields__0__key="tags").first()
+    assert log is not None
+    assert api.post(f"{C}{customer.pk}/sharing/", {"tags": "x"}, format="json").status_code == 422
+
+
+def test_cadastro_sem_tags_recusa_e_titulo_usa_o_proprio_responsavel(ctx):
+    from starrp.models import FinancialTitle
+    from starrp.services import finance
+
+    ctx.account.extra_modules = ["finance"]
+    ctx.account.save()
+    api = ctx.client()
+    group = api.post("/api/v1/customers/groups/", {"name": "Grupo"}, format="json").json()
+    assert api.get(f"/api/v1/customers/groups/{group['id']}/sharing/").json()["tags"] is None
+    assert api.post(f"/api/v1/customers/groups/{group['id']}/sharing/", {"tags": ["a"]}, format="json").status_code == 422
+
+    with ctx.tenant():
+        title = finance.create_title(store=ctx.store, kind="receivable", description="Mensalidade", total=100,
+                                     user=ctx.admin)
+    seller = ctx.user("vendedora", "seller")
+    url = f"/api/v1/finance/titles/{title.pk}/sharing/"
+    r = api.post(url, {"responsible": str(seller.pk)}, format="json")
+    assert r.status_code == 200 and r.json()["responsible"]["id"] == str(seller.pk)
+    assert FinancialTitle.all_objects.get(pk=title.pk).assignee_id == seller.pk
+    assert Notification.all_objects.filter(recipient=seller, object_id=str(title.pk)).exists()
+    assert api.post(url, {"tags": ["aluguel"]}, format="json").json()["tags"] == ["aluguel"]

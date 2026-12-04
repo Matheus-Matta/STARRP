@@ -28,7 +28,7 @@ from django.utils.functional import LazyObject
 
 SECRET_FIELDS = frozenset({
     "csc_token", "certificate_password", "provider_token_production", "provider_token_homologation",
-    "cash_action_password", "password", "token", "token_hash", "client_secret", "refresh_token",
+    "cash_action_password", "password", "password_hash", "token", "token_hash", "client_secret", "refresh_token",
     "developer_token", "webhook_secret", "api_key", "access_token", "secret",
 })
 logger = logging.getLogger(__name__)

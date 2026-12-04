@@ -40,27 +40,32 @@ DELTA_SECONDS = 0.04
 DELTA_CHARS = 160
 TURN_TOOL_CHARS = 24_000
 REPEATED_TOOL_LIMIT = 2
-_CLIENT = None
-_CLIENT_CONFIG = None
+_CLIENTS = {}  # (chave, base_url, timeout) -> cliente: um por chave (a da plataforma e as próprias das contas)
 _CLIENT_LOCK = threading.Lock()
 
 
-def enabled():
-    return bool(settings.OPENAI_API_KEY)
+def api_key(account=None):
+    """A chave que vale: a própria da conta (admin do Django) ou a da plataforma (`OPENAI_API_KEY`)."""
+    own = (getattr(account, "cosmos_api_key", "") or "").strip() if account is not None else ""
+    return own or settings.OPENAI_API_KEY
 
 
-def _client():
+def enabled(account=None):
+    return bool(api_key(account))
+
+
+def _client(account=None):
     from openai import OpenAI
 
-    global _CLIENT, _CLIENT_CONFIG
-    config = (settings.OPENAI_API_KEY, settings.OPENAI_BASE_URL, settings.OPENAI_TIMEOUT)
-    if _CLIENT is None or config != _CLIENT_CONFIG:
+    config = (api_key(account), settings.OPENAI_BASE_URL, settings.OPENAI_TIMEOUT)
+    client = _CLIENTS.get(config)
+    if client is None:
         with _CLIENT_LOCK:
-            if _CLIENT is None or config != _CLIENT_CONFIG:
-                _CLIENT = OpenAI(api_key=settings.OPENAI_API_KEY, base_url=settings.OPENAI_BASE_URL,
-                                 timeout=settings.OPENAI_TIMEOUT, max_retries=2)
-                _CLIENT_CONFIG = config
-    return _CLIENT
+            client = _CLIENTS.get(config)
+            if client is None:
+                client = OpenAI(api_key=config[0], base_url=config[1], timeout=config[2], max_retries=2)
+                _CLIENTS[config] = client
+    return client
 
 
 # ── formato para a tela ─────────────────────────────────────────────────────
@@ -158,7 +163,7 @@ def _complete(turn, system, definitions, level=router.DEFAULT, history=None):
         # Cache de prompt da OpenAI: o começo do texto de sistema é igual entre as chamadas da mesma
         # pessoa; a chave mantém essas chamadas no mesmo servidor de cache (entrada com desconto).
         options["prompt_cache_key"] = f"cosmos-{turn.actor.account.pk}-{turn.actor.user.pk}"
-    stream = _client().chat.completions.create(
+    stream = _client(turn.actor.account).chat.completions.create(
         model=model, messages=[{"role": "system", "content": system},
                                *(history if history is not None else _history(turn.conversation))],
         tools=definitions, stream=True, stream_options={"include_usage": True}, **options)
@@ -206,7 +211,7 @@ def _complete(turn, system, definitions, level=router.DEFAULT, history=None):
 
 
 def _respond(turn, level=router.DEFAULT):
-    if not enabled():
+    if not enabled(turn.actor.account):
         turn.save(Role.ASSISTANT, "A Cosmos ainda não foi ligada neste servidor: falta a chave da OpenAI "
                                   "(`OPENAI_API_KEY` no `.env`). Peça ao suporte para configurar.")
         return
@@ -217,7 +222,7 @@ def _respond(turn, level=router.DEFAULT):
     system = prompts.system_prompt(turn.actor, turn.page)
     turn.emit("typing", on=True)
     try:
-        memory.refresh(turn.conversation, turn.actor, _client())  # o que saiu da janela vira resumo (modelo leve)
+        memory.refresh(turn.conversation, turn.actor, _client(turn.actor.account))  # o que saiu da janela vira resumo (modelo leve)
         history = _history(turn.conversation)
         tool_chars, repeated = 0, {}
         for _step in range(settings.COSMOS_MAX_STEPS):
@@ -377,7 +382,7 @@ def send_message(user_id, text, conversation_id=None, store_id=None, finding_id=
             claimed = attachments.claim(user, conversation, files)
             blocks = [{"type": "attachments", "items": [attachments.payload(a) for a in claimed]}] if claimed else []
             turn.save(Role.USER, text, blocks=blocks)
-            local = "" if claimed or not enabled() else router.local_reply(text)
+            local = "" if claimed or not enabled(actor.account) else router.local_reply(text)
             if local:
                 turn.save(Role.ASSISTANT, local)
                 conversation.last_message_at = timezone.now()

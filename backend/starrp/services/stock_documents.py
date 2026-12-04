@@ -23,6 +23,7 @@ from starrp.services import stock
 Kind = StockDocument.Kind
 EXIT_KINDS = {
     StockDocument.ExitReason.CONSUMPTION: StockMovement.Kind.CONSUMPTION,
+    StockDocument.ExitReason.DAMAGE: StockMovement.Kind.DAMAGE,
     StockDocument.ExitReason.LOSS: StockMovement.Kind.LOSS,
     StockDocument.ExitReason.EXPIRATION: StockMovement.Kind.EXPIRATION,
 }

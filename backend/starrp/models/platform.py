@@ -5,12 +5,24 @@ e `Subscription`), e cada integração externa tinha a sua tabela
 (`FocusNfeConfig`, `CosmosConfig`). Aqui: o plano e o status moram só na
 assinatura, e toda integração é uma linha de `Integration`.
 """
-from django.db import models
+from datetime import timedelta
 
-from starrp.core.secrets import EncryptedJSONField
+from django.db import models
+from django.utils import timezone
+
+from starrp.core.secrets import EncryptedJSONField, EncryptedTextField
 from starrp.models.base import MoneyField, TenantModel, TimeStampedModel, alive
 
 MODULE_BASE = "base"
+ALL_MODULES = "*"  # nos módulos do plano: todos (plano Master)
+TRIAL_DAYS = 7  # conta sem plano: tudo liberado por 7 dias a partir da criação; depois, bloqueada
+TRIAL_PLAN = "teste-7-dias"  # o plano do cadastro pelo site (a migração 0017 cria)
+
+
+class MasterAction(models.TextChoices):
+    """Ações personalizadas da conta master (a dona do sistema). Ver services/master.py."""
+    SUBSCRIPTION_RECEIVABLE = "subscription_receivable", (
+        "Assinou um plano pago: gerar a mensalidade (conta a receber recorrente) do assinante na conta master")
 
 
 class Module(models.TextChoices):
@@ -23,24 +35,81 @@ class Module(models.TextChoices):
     PRICING = "pricing", "Precificação (preço × mercado)"
     SEO = "seo", "Analítico de SEO"
     COSMOS = "cosmos", "Cosmos (assistente de IA)"
+    PROPOSALS = "proposals", "Orçamentos e planos (link com senha para o cliente)"
+    SERVICE_ORDERS = "service_orders", "Ordens de serviço (assistência técnica, oficina, manutenção)"
 
 
 class Plan(TimeStampedModel):
+    """Plano da plataforma (só o superusuário cadastra, no admin). Diz o preço, os módulos e os limites.
+
+    Os limites valem para a conta que assina (`services/plans.py` confere ao criar filial, usuário, terminal,
+    produto e cliente). 0 = sem limite. Os limites de consumo (tokens da Cosmos, consultas de preço e de SEO)
+    são COPIADOS para a conta quando ela entra no plano: o suporte ainda pode ajustar a conta depois.
+    `is_public`: aparece na rota pública de planos (landing page)."""
+
     code = models.SlugField(max_length=60, unique=True)
     name = models.CharField(max_length=120)
-    monthly_price = MoneyField()
+    description = models.TextField("Descrição", blank=True, help_text="Texto curto para a landing page.")
+    features = models.TextField("Destaques", blank=True, help_text="Um por linha (vira a lista do card na landing page).")
+    monthly_price = MoneyField("Preço mensal")
+    yearly_price = MoneyField("Preço anual", null=True, blank=True, default=None, help_text="Vazio = sem plano anual.")
+    setup_price = MoneyField("Taxa de implantação", null=True, blank=True, default=None)
+    trial_days = models.PositiveSmallIntegerField("Dias de teste", default=0)
     # 0 = ilimitado em todos os limites.
-    max_stores = models.PositiveIntegerField(default=1)
-    max_users = models.PositiveIntegerField(default=5)
-    max_terminals = models.PositiveIntegerField(default=2)
+    max_stores = models.PositiveIntegerField("Filiais", default=1, help_text="0 = sem limite.")
+    max_users = models.PositiveIntegerField("Usuários", default=5, help_text="0 = sem limite.")
+    max_terminals = models.PositiveIntegerField("Terminais (PDV)", default=2, help_text="0 = sem limite.")
+    max_products = models.PositiveIntegerField("Produtos", default=0, help_text="0 = sem limite.")
+    max_customers = models.PositiveIntegerField("Clientes", default=0, help_text="0 = sem limite.")
     modules = models.JSONField(default=list, blank=True, help_text="Módulos opcionais incluídos no plano.")
+    # Consumo: copiado para a conta ao entrar no plano (o suporte ajusta a conta depois, se precisar).
+    cosmos_daily_tokens = models.PositiveIntegerField("Cosmos: tokens por dia", default=0, help_text="0 = sem limite.")
+    cosmos_weekly_tokens = models.PositiveIntegerField("Cosmos: tokens por semana", default=0, help_text="0 = sem limite.")
+    cosmos_monthly_tokens = models.PositiveIntegerField("Cosmos: tokens por mês", default=1_000_000, help_text="0 = sem limite.")
+    price_monthly_requests = models.PositiveIntegerField("Consultas de preço por mês", default=500, help_text="0 = sem limite.")
+    seo_monthly_requests = models.PositiveIntegerField("Consultas de SEO por mês", default=500, help_text="0 = sem limite.")
+    is_active = models.BooleanField(default=True)
+    is_public = models.BooleanField("Público", default=True,
+                                    help_text="Ligado: sai na rota pública de planos (landing page). Desligado: a rota ignora.")
+    is_featured = models.BooleanField("Destaque", default=False, help_text="O card \"mais escolhido\" da landing page.")
+    sort_order = models.PositiveSmallIntegerField("Ordem", default=0)
+
+    class Meta:
+        ordering = ["sort_order", "monthly_price", "name"]
+
+    def __str__(self):
+        return self.name
+
+
+class PublicApiKey(TimeStampedModel):
+    """Chave PÚBLICA de um site (landing page) para ler os planos. Não é segredo (vai no navegador): o que protege
+    é a lista de domínios. Pedido de navegador de outro domínio é recusado; sem `Origin` (servidor do site) vale
+    só a chave."""
+
+    name = models.CharField("Site", max_length=120)
+    token = models.CharField("Chave", max_length=64, unique=True, blank=True,
+                             help_text="Vazia = gerada ao salvar (pk_...). Pode digitar a sua (8 a 64 letras, números, - ou _).")
+    allowed_origins = models.TextField(
+        "Domínios permitidos", help_text="Um por linha, com https:// (ex.: https://www.starrp.com.br).")
     is_active = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["name"]
+        verbose_name = "Chave pública (landing page)"
+        verbose_name_plural = "Chaves públicas (landing page)"
 
     def __str__(self):
         return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.token:
+            import secrets
+
+            self.token = f"pk_{secrets.token_urlsafe(24)}"
+        super().save(*args, **kwargs)
+
+    def origins(self):
+        return {line.strip().rstrip("/").lower() for line in self.allowed_origins.splitlines() if line.strip()}
 
 
 def default_price_sources():
@@ -71,6 +140,9 @@ class Account(TimeStampedModel):
     # Três limites independentes de tokens (entrada + saída); 0 = sem limite naquele período.
     # Use um, dois ou os três (ex.: 50 mil por dia E 1 milhão por mês). Consumo em `CosmosUsage`.
     cosmos_enabled = models.BooleanField("Cosmos ligada", default=True)
+    # Chave própria da OpenAI desta conta (cifrada). Vazia = a da plataforma (`OPENAI_API_KEY`). Só o superusuário vê.
+    cosmos_api_key = EncryptedTextField("Chave própria da OpenAI", blank=True,
+                                        help_text="Vazia = a chave da plataforma. O consumo vai para a conta dessa chave.")
     cosmos_daily_tokens = models.PositiveIntegerField(
         "Limite de tokens por dia", default=0, help_text="0 = sem limite diário.")
     cosmos_weekly_tokens = models.PositiveIntegerField(
@@ -125,6 +197,23 @@ class Account(TimeStampedModel):
         "Limite de consultas de busca (SEO) por mês", default=500,
         help_text="Consultas de palavras-chave, com a credencial global ou a da conta. Termo já guardado não conta. Mês civil. 0 = sem limite.")
     # Controle da PLATAFORMA, só pelo admin do Django (como os limites da Cosmos). O módulo é `Module.PRICING`.
+    # Teste grátis da conta SEM plano: tudo liberado até aqui; depois, o acesso é bloqueado. Nasce com a conta
+    # (criação + 7 dias). Com assinatura, quem manda é a assinatura (status "Teste" + `trial_ends_at` dela).
+    trial_ends_at = models.DateTimeField(
+        "Teste grátis até", null=True, blank=True,
+        help_text="Só vale para a conta sem plano: tudo liberado até esta data; depois, o acesso é bloqueado.")
+    # Conta master: a dona do sistema (só o superusuário marca, no admin do Django). É nela que as ações
+    # personalizadas lançam (ex.: a mensalidade de quem assina um plano), na filial escolhida.
+    is_master = models.BooleanField(
+        "Conta master", default=False,
+        help_text="A conta principal do sistema (só uma). Gerencia os assinantes pela tela do Starrp e recebe as ações abaixo.")
+    master_store = models.ForeignKey(
+        "starrp.Store", null=True, blank=True, related_name="+", on_delete=models.SET_NULL,
+        verbose_name="Filial padrão da conta master",
+        help_text="Onde as ações personalizadas lançam (contas a receber, clientes). Precisa ser uma filial desta conta.")
+    master_actions = models.JSONField(
+        "Ações personalizadas", default=list, blank=True,
+        help_text="O que a conta master faz sozinha quando algo acontece com os assinantes.")
     price_monthly_requests = models.PositiveIntegerField(
         "Limite de consultas de preço por mês", default=500,
         help_text="Consultas às fontes com chave (Google Shopping, SerpApi, Bright Data, Bluesoft), com a chave global ou a da conta. "
@@ -132,19 +221,53 @@ class Account(TimeStampedModel):
 
     class Meta:
         ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=["is_master"], condition=models.Q(is_master=True), name="uniq_master_account"),
+        ]
 
     def __str__(self):
         return self.name
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and self.trial_ends_at is None and not self.is_master:
+            self.trial_ends_at = timezone.now() + timedelta(days=TRIAL_DAYS)
+        super().save(*args, **kwargs)
 
     @property
     def is_active(self):
         return self.status == self.Status.ACTIVE
 
+    def _subscription(self):
+        try:
+            return self.subscription
+        except Subscription.DoesNotExist:
+            return None
+
+    def trial_until(self):
+        """Fim do teste grátis em curso (a data, vencida ou não), ou None quando a conta não está em teste."""
+        if self.is_master:
+            return None
+        subscription = self._subscription()
+        if subscription is None:
+            return self.trial_ends_at
+        if subscription.status == Subscription.Status.TRIAL:
+            return subscription.trial_ends_at
+        return None
+
+    def trial_expired(self, now=None):
+        """O teste grátis acabou e a conta não assinou: o acesso fica bloqueado (a conta master nunca)."""
+        until = self.trial_until()
+        return until is not None and (now or timezone.now()) >= until
+
     def active_modules(self):
         plan_modules = []
-        subscription = getattr(self, "subscription", None)
+        subscription = self._subscription()
         if subscription is not None and subscription.plan_id:
             plan_modules = subscription.plan.modules or []
+        elif self.trial_ends_at is not None and not self.trial_expired():
+            plan_modules = [ALL_MODULES]  # sem plano, no teste grátis: tudo liberado
+        if ALL_MODULES in plan_modules:  # plano Master: tudo, inclusive módulo que vier depois
+            return {value for value, _label in Module.choices}
         return {MODULE_BASE, *plan_modules, *(self.extra_modules or [])}
 
     def has_module(self, module):
@@ -162,6 +285,8 @@ class Account(TimeStampedModel):
             modules = modules - {Module.COSMOS.value}
         elif self.cosmos_stock_advice and Module.STOCK.value in modules:
             modules = {*modules, "cosmos_stock"}
+        if self.is_master:
+            modules = {*modules, "master"}  # a tela de assinantes (só a conta master)
         return sorted(modules)
 
 

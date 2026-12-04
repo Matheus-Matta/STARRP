@@ -122,6 +122,11 @@ class Product(TenantModel):
     track_stock = models.BooleanField(default=True)
     track_lots = models.BooleanField(default=False, help_text="Exige lote e validade na entrada.")
     track_serial = models.BooleanField(default=False, help_text="Exige número de série por unidade.")
+    # Com o módulo de ordens de serviço: vender este item abre a OS sozinha (ligada à venda; cancelar ou devolver a
+    # venda cancela a OS). Ver services/service_orders.py (`from_sale`).
+    creates_service_order = models.BooleanField(
+        "Abre ordem de serviço na venda", default=False,
+        help_text="Ao concluir a venda, cada item deste produto abre uma OS já paga, ligada à venda.")
 
     is_active = models.BooleanField(default=True, db_index=True)
     # Metacampos {chave: valor}: ficha técnica personalizável (tempo de montagem, garantia...)

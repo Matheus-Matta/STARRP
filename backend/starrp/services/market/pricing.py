@@ -49,7 +49,7 @@ def margin(price, cost):
 
 def floor_price(cost, min_margin):
     """Menor preço que ainda dá a margem mínima (sobre o preço de venda)."""
-    if not cost:
+    if not cost or min_margin >= HUNDRED:  # 100% ou mais não existe sobre o preço de venda
         return None
     return (cost / (1 - min_margin / HUNDRED)).quantize(CENT, ROUND_CEILING)
 
@@ -112,19 +112,24 @@ def decide(price, cost, offers, rules):
 
     target, why = None, ""
     if position == "above":
-        target = max(median, floor) if has_cost else median
+        target = max(median, floor or 0) if has_cost else median
         if target >= price:
             return {**out, "worth_it": False, "reason": (
                 f"{distance} acima da mediana do mercado ({money(median)}), mas o menor preço que mantém a margem "
                 f"é {money(floor)}{floor_note}: baixar não vale a pena.")}
         why = f"{distance} acima da mediana do mercado ({money(median)})."
     elif position == "below":
-        target = max(stats["p25"], floor) if has_cost else stats["p25"]
+        target = max(stats["p25"], floor or 0) if has_cost else stats["p25"]
+        capped = target > stats["p75"]
+        target = min(target, stats["p75"])  # subir, sim; sair do mercado, nunca (margem mínima alta demais puxaria para cima)
         if target <= price:
             return {**out, "reason": f"Ótimo preço: {distance} abaixo da mediana ({money(median)}), já é dos mais baratos."}
         why = f"Ótimo preço: {distance} abaixo da mediana ({money(median)}). Dá para subir e continuar entre os mais baratos."
+        if capped:
+            why += (f" A margem mínima de {pct(rules.min_margin)} pediria {money(floor)}, fora do mercado (maior "
+                    f"{money(stats['max'])}): a sugestão vai só até {money(stats['p75'])} (3 em cada 4 concorrentes cobram até isso). Confira a margem mínima.")
     else:
-        if has_cost and floor > price:
+        if has_cost and floor and floor > price:
             target = min(floor, stats["p75"])
             why = f"No preço do mercado, mas a margem está em {pct(out['current_margin'])}{floor_note}."
         if not target or target <= price:

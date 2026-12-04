@@ -371,3 +371,27 @@ def test_asaas_criou_mas_a_resposta_se_perdeu_nao_duplica_na_nova_tentativa(fin)
     assert again.status_code == 200, again.content
     assert len(fake.payments) == 1  # o boleto criado na 1ª tentativa foi reaproveitado
     assert again.json()["charges"][0]["status"] == "pending"
+
+
+def test_cliente_guardado_que_nao_vale_mais_e_refeito_pelo_cpf(fin):
+    """Produção: a cobrança antiga guardou o cliente do sandbox (ou ele foi apagado no Asaas). O Asaas responde
+    "Customer inválido" e o boleto sai mesmo assim, com o cliente achado/criado de novo pelo CPF/CNPJ."""
+    api = fin.client()
+    parts = _title(api, fin.customer)
+    fake = FakeAsaas()
+    _charge(api, parts[0], fake)
+    InstallmentCharge.all_objects.update(customer_ref="cus_do_sandbox")
+    original = fake.__call__
+
+    def strict(method, url, **kwargs):
+        body = kwargs.get("json") or {}
+        if url.endswith("/payments") and method == "POST" and body.get("customer") != "cus_000001":
+            return _Response(400, {"errors": [{"code": "invalid_customer",
+                                               "description": "Customer inválido ou não informado."}]})
+        return original(method, url, **kwargs)
+
+    r = _charge(api, parts[1], strict)
+
+    assert r.status_code == 200, r.json()
+    charge = InstallmentCharge.all_objects.get(installment_id=parts[1]["id"])
+    assert charge.customer_ref == "cus_000001" and charge.external_id

@@ -346,6 +346,71 @@ def test_avisa_de_entrega_parada_e_fecha_quando_anda(ctx, wh):
     assert rows.all().count() == 0
 
 
+@pytest.mark.parametrize("how", ["dismissed", "resolved"])
+def test_entrega_ignorada_ou_resolvida_nunca_mais_volta_e_nao_gasta_token(ctx, wh, how, monkeypatch):
+    from starrp.services.cosmos import agent, light
+
+    def no_model(*args, **kwargs):
+        raise AssertionError("alerta não pode chamar o modelo")
+
+    monkeypatch.setattr(agent, "_client", no_model)
+    monkeypatch.setattr(light, "ask_json", no_model)
+    first, second = _delivery(ctx, "pending", "completed_at", 3), _delivery(ctx, "pending", "completed_at", 4)
+    supervision.sweep(ctx.account)
+    alert = CosmosFinding.all_objects.get(rule="entrega_parada", status="open")
+    assert sorted(alert.items) == sorted([str(first.pk), str(second.pk)])
+    r = ctx.client().post(f"/api/v1/cosmos/findings/{alert.pk}/resolve/", {"status": how}, format="json")
+    assert r.status_code == 200, r.json()
+
+    # Outro dia, a mesma venda parada em outra etapa: nada volta.
+    tomorrow = timezone.localdate() + timedelta(days=1)
+    monkeypatch.setattr(supervision.timezone, "localdate", lambda: tomorrow)
+    supervision.sweep(ctx.account)
+    Sale.all_objects.filter(pk=first.pk).update(fulfillment_status="ready", ready_at=timezone.now() - timedelta(days=3))
+    supervision.sweep(ctx.account)
+    assert not CosmosFinding.all_objects.filter(rule="entrega_parada", status="open").exists()
+
+    # Só uma venda NOVA parada gera alerta, e com ela sozinha.
+    third = _delivery(ctx, "pending", "completed_at", 3)
+    supervision.sweep(ctx.account)
+    fresh = CosmosFinding.all_objects.get(rule="entrega_parada", status="open")
+    assert fresh.items == [str(third.pk)] and fresh.title.startswith("1 entrega") and str(third.number) in fresh.detail
+    supervision.sweep(ctx.account)
+    assert CosmosFinding.all_objects.filter(rule="entrega_parada").count() == 2  # não repete
+
+
+def test_alerta_aberto_cresce_sem_duplicar(ctx, wh):
+    _delivery(ctx, "pending", "completed_at", 3)
+    supervision.sweep(ctx.account)
+    _delivery(ctx, "pending", "completed_at", 3)
+    supervision.sweep(ctx.account)
+    alert = CosmosFinding.all_objects.get(rule="entrega_parada")
+    assert alert.status == "open" and len(alert.items) == 2 and alert.title.startswith("2 entrega")
+
+
+def test_recebimento_ignorado_nao_volta(ctx, wh):
+    doc = StockDocument.all_objects.create(account=ctx.account, store=ctx.store, kind="entry", number=98, warehouse=wh, effective_date=timezone.localdate())
+    StockDocument.all_objects.filter(pk=doc.pk).update(created_at=timezone.now() - timedelta(days=4))
+    supervision.sweep(ctx.account)
+    alert = CosmosFinding.all_objects.get(rule="recebimento_parado")
+    ctx.client().post(f"/api/v1/cosmos/findings/{alert.pk}/resolve/", {"status": "dismissed"}, format="json")
+    tomorrow = timezone.localdate() + timedelta(days=1)
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(supervision.timezone, "localdate", lambda: tomorrow)
+        supervision.sweep(ctx.account)
+    assert CosmosFinding.all_objects.filter(rule="recebimento_parado").count() == 1
+
+
+def test_organizacao_ignorada_nao_volta_com_a_mesma_recomendacao(ctx, wh):
+    _pair(ctx, wh)
+    slotting.analyze(ctx.account)
+    alert = CosmosFinding.all_objects.get(rule="organizacao_estoque")
+    ctx.client().post(f"/api/v1/cosmos/findings/{alert.pk}/resolve/", {"status": "dismissed"}, format="json")
+    slotting.analyze(ctx.account)
+    slotting._alert(ctx.account)
+    assert not CosmosFinding.all_objects.filter(rule="organizacao_estoque", status="open").exists()
+
+
 def test_avisa_de_recebimento_sem_confirmar(ctx, wh):
     doc = StockDocument.all_objects.create(account=ctx.account, store=ctx.store, kind="entry", number=99, warehouse=wh, effective_date=timezone.localdate())
     StockDocument.all_objects.filter(pk=doc.pk).update(created_at=timezone.now() - timedelta(days=4))

@@ -73,7 +73,7 @@ class ReportBookView(APIView):
         if name not in report_book.BOOK:
             return Response({"detail": f"Relatório desconhecido. Opções: {', '.join(report_book.BOOK)}."}, status=404)
         handler, permission, module = report_book.BOOK[name]
-        if not has_permission_code(request.user, permission) or not request.account.has_module(module):
+        if not report_book.allowed(request.user, permission) or not request.account.has_module(module):
             raise PermissionDenied("Sem acesso a este relatório (permissão ou módulo).")
         _blind(request, name)
         return Response(decimals_as_text(_run(request, handler)))
@@ -90,7 +90,7 @@ class ReportBookExportView(APIView):
         if name not in report_book.BOOK:
             return Response({"detail": "Relatório desconhecido."}, status=404)
         handler, permission, module = report_book.BOOK[name]
-        if not has_permission_code(request.user, permission) or not request.account.has_module(module):
+        if not report_book.allowed(request.user, permission) or not request.account.has_module(module):
             raise PermissionDenied("Sem acesso a este relatório (permissão ou módulo).")
         _blind(request, name)
         params = request.query_params

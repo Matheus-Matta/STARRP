@@ -2,7 +2,9 @@
 from starrp.tasks.accounts import send_password_reset  # noqa: F401
 from starrp.tasks.batches import batch_step  # noqa: F401
 from starrp.tasks.dfe import sync_dfe  # noqa: F401
-from starrp.tasks.cosmos import cosmos_daily_digest, cosmos_supervision  # noqa: F401
+from starrp.tasks.cosmos import (  # noqa: F401
+    cosmos_daily_digest, cosmos_supervision, cosmos_task_advance, cosmos_tasks_tick,
+)
 from starrp.tasks.market import price_read, price_tracking  # noqa: F401
 from starrp.tasks.seo import seo_read  # noqa: F401
 from starrp.tasks.finance import recurring_titles  # noqa: F401

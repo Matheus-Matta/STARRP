@@ -6,11 +6,12 @@ from rest_framework.views import APIView
 
 from starrp.core.permissions import HasViewPermission
 
-# Fora do HasViewPermission de propósito: sem login (login, refresh, logout, reset, avaliação pública, schema)
+# Fora do HasViewPermission de propósito: sem login (login, refresh, logout, reset, cadastro pelo site, avaliação pública, orçamento
+# público — protegido por senha com tentativas limitadas —, schema)
 # ou com a própria regra (MeView: só autenticado; configurações e logo da conta: IsAccountAdmin).
 
 PUBLIC = {"LoginView", "RefreshView", "LogoutView", "PasswordResetRequestView", "PasswordResetConfirmView",
-          "PublicReviewView", "SpectacularAPIView", "SpectacularSwaggerView", "MeView", "AccountSettingsView",
+          "PublicReviewView", "PublicProposalView", "PublicPlansView", "RegisterView", "SpectacularAPIView", "SpectacularSwaggerView", "MeView", "AccountSettingsView",
           "AccountLogoView"}
 
 

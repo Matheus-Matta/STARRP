@@ -18,8 +18,10 @@ from simple_history.admin import SimpleHistoryAdmin
 from starrp.admin.form_layout import semantic_fieldsets
 from starrp.admin.labels import apply_admin_labels
 from starrp.models import (
-    Account, CosmosUsage, Module, Permission, PriceSourceToken, PriceUsage, Role, SeoCredential, SeoUsage,
+    Account, CosmosUsage, MasterAction, Module, Permission, Plan, PriceSourceToken, PriceUsage, PublicApiKey, Role, SeoCredential,
+    SeoUsage, Store, Subscription,
 )
+from starrp.services import plans as plan_service
 from starrp.services.access_catalog import AREAS, permission_rows
 from starrp.services.cosmos import usage
 from starrp.services.market import sources as price_sources
@@ -243,14 +245,45 @@ class AccountAdminForm(forms.ModelForm):
         help_text="Uma por linha: a ordem é a fila de execução. A pesquisa da equipe (manual) é sempre ativa e não precisa estar aqui. "
                   "Opções: " + ", ".join(price_sources.SOURCES))
 
+    cosmos_api_key = forms.CharField(
+        label="Chave própria da OpenAI", required=False, max_length=255,
+        help_text="Em branco mantém a atual. Vazia = a chave da plataforma. Para tirar a chave própria, marque abaixo.",
+        widget=forms.PasswordInput(render_value=False, attrs={"autocomplete": "new-password"}))
+    cosmos_api_key_clear = forms.BooleanField(label="Tirar a chave própria (voltar à da plataforma)", required=False)
+    master_actions = forms.MultipleChoiceField(
+        label="Ações personalizadas (conta master)", required=False, widget=forms.CheckboxSelectMultiple,
+        choices=MasterAction.choices, help_text="Só valem na conta master, com a filial padrão escolhida.")
+
     class Meta:
         model = Account
         fields = "__all__"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if "master_store" in self.fields:  # só as filiais DESTA conta
+            self.fields["master_store"].queryset = Store.all_objects.filter(
+                account_id=self.instance.pk, deleted_at__isnull=True) if self.instance.pk else Store.all_objects.none()
         chosen = self.initial.get("price_sources") or []
         self.initial["price_sources"] = "\n".join(chosen) if isinstance(chosen, list) else chosen
+        self.initial["cosmos_api_key"] = ""
+
+    def clean_cosmos_api_key(self):
+        value = (self.cleaned_data.get("cosmos_api_key") or "").strip()
+        if self.data.get("cosmos_api_key_clear"):
+            return ""
+        return value or (self.instance.cosmos_api_key if self.instance.pk else "")
+
+    def clean(self):
+        data = super().clean()
+        if data.get("is_master"):
+            other = Account.objects.filter(is_master=True).exclude(pk=self.instance.pk).first()
+            if other:
+                self.add_error("is_master", f"A conta master já é \"{other.name}\". Desmarque lá primeiro.")
+            if data.get("master_actions") and not data.get("master_store"):
+                self.add_error("master_store", "Escolha a filial onde as ações lançam.")
+        elif data.get("master_actions"):
+            self.add_error("master_actions", "Ações personalizadas só na conta master.")
+        return data
 
     def clean_price_sources(self):
         keys = [line.strip() for line in self.cleaned_data["price_sources"].splitlines() if line.strip()]
@@ -264,16 +297,132 @@ def _tokens(value):
     return f"{value:,}".replace(",", ".")
 
 
+class PlanAdminForm(forms.ModelForm):
+    modules = forms.MultipleChoiceField(
+        label="Módulos incluídos", required=False, widget=forms.CheckboxSelectMultiple,
+        choices=[("*", "TODOS (plano Master: inclusive os módulos que vierem depois)"),
+                 *[choice for choice in Module.choices if choice[0] != Module.BASE]],
+        help_text="O básico (PDV, vendas, produtos, clientes e fiscal) vem em todo plano.")
+
+    class Meta:
+        model = Plan
+        fields = "__all__"
+
+
+@admin.register(Plan)
+class PlanAdmin(StarrpHistoryAdmin):
+    """Planos da plataforma: preço, módulos, limites de cadastro e de consumo. Trocar o plano de uma conta (na
+    assinatura dela) aplica na hora os módulos e os limites de consumo."""
+
+    form = PlanAdminForm
+    list_display = ("name", "code", "monthly_price", "max_stores", "max_users", "max_products", "is_public", "is_active",
+                    "accounts")
+    list_filter = ("is_active", "is_public")
+    search_fields = ("name", "code")
+    fieldsets = (
+        ("Plano", {"fields": ("name", "code", "description", "features", "is_active", "is_public", "is_featured",
+                              "sort_order")}),
+        ("Preço", {"fields": ("monthly_price", "yearly_price", "setup_price", "trial_days")}),
+        ("Módulos", {"fields": ("modules",)}),
+        ("Limites de cadastro (0 = sem limite)", {"fields": ("max_stores", "max_users", "max_terminals", "max_products",
+                                                             "max_customers")}),
+        ("Limites de consumo — copiados para a conta ao entrar no plano (0 = sem limite)", {
+            "fields": ("cosmos_daily_tokens", "cosmos_weekly_tokens", "cosmos_monthly_tokens", "price_monthly_requests",
+                       "seo_monthly_requests")}),
+    )
+
+    def get_fieldsets(self, request, obj=None):
+        return self.fieldsets
+
+    @admin.display(description="Contas")
+    def accounts(self, obj):
+        return obj.subscriptions.count()
+
+
+class SubscriptionInline(admin.StackedInline):
+    """O plano da conta. Trocar aqui aplica na hora: módulos e limites de consumo do plano novo."""
+
+    model = Subscription
+    extra = 0
+    max_num = 1
+    can_delete = False
+    fields = ("plan", "status", "trial_ends_at", "current_period_start", "current_period_end")
+    verbose_name = "Assinatura (plano)"
+    verbose_name_plural = "Assinatura (plano): trocar aqui aplica os módulos e os limites do plano"
+
+
+class PublicApiKeyForm(forms.ModelForm):
+    class Meta:
+        model = PublicApiKey
+        fields = "__all__"
+
+    def clean_token(self):
+        import re
+
+        value = (self.cleaned_data.get("token") or "").strip()
+        if value and not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", value):
+            raise forms.ValidationError("De 8 a 64 caracteres: letras, números, - ou _.")
+        return value
+
+    def clean_allowed_origins(self):
+        lines = [line.strip().rstrip("/") for line in self.cleaned_data["allowed_origins"].splitlines() if line.strip()]
+        wrong = [line for line in lines if not line.startswith(("https://", "http://localhost", "http://127.0.0.1"))]
+        if wrong:
+            raise forms.ValidationError(f"Use o endereço completo com https:// ({', '.join(wrong)}).")
+        if not lines:
+            raise forms.ValidationError("Informe ao menos um domínio.")
+        return "\n".join(lines)
+
+
+@admin.register(PublicApiKey)
+class PublicApiKeyAdmin(StarrpAdmin):
+    """Chave pública da landing page: lê os planos (GET /api/v1/public/plans/) só dos domínios cadastrados."""
+
+    list_display = ("name", "token", "is_active", "created_at")
+    readonly_fields = ("how_to_use",)
+    fields = ("name", "token", "allowed_origins", "is_active", "how_to_use")
+    form = PublicApiKeyForm
+
+    def get_fieldsets(self, request, obj=None):
+        return [(None, {"fields": self.fields})]
+
+    @admin.display(description="Como usar no site")
+    def how_to_use(self, obj):
+        if not obj.pk:
+            return "Salve para gerar a chave."
+        return (f'fetch("<API>/api/v1/public/plans/", {{ headers: {{ "X-Public-Key": "{obj.token}" }} }})'
+                " — devolve {plans: [...]} com os planos ativos marcados \"Na landing page\".")
+
+
 @admin.register(Account)
 class AccountAdmin(StarrpHistoryAdmin):
     """Conta com o controle da plataforma: módulos, Cosmos (IA) e precificação (limite, consumo e chaves próprias)."""
 
     form = AccountAdminForm
-    readonly_fields = ("cosmos_usage_now", "price_usage_now", "price_sources_ready", "seo_usage_now")
+    readonly_fields = ("plan_usage_now", "cosmos_key_now", "cosmos_usage_now", "price_usage_now", "price_sources_ready",
+                       "seo_usage_now")
 
     def get_inlines(self, request, obj):
         secret = [PriceTokenInline, SeoCredentialInline] if request.user.is_superuser else []
-        return [CosmosUsageInline, PriceUsageInline, SeoUsageInline, *secret]
+        return [SubscriptionInline, CosmosUsageInline, PriceUsageInline, SeoUsageInline, *secret]
+
+    @admin.display(description="Plano e limites")
+    def plan_usage_now(self, obj):
+        if obj.pk is None:
+            return "—"
+        plan = plan_service.plan_of(obj)
+        if plan is None:
+            return "Sem plano (sem limites). Escolha o plano em \"Assinatura\", no fim da página."
+        rows = " · ".join(f"{r['label']}: {r['used']} de {r['limit'] or '∞'}" for r in plan_service.usage(obj))
+        modules = ", ".join(sorted(obj.active_modules() - {"base"})) or "só o básico"
+        return f"{plan.name} — {rows} — módulos: {modules}"
+
+    @admin.display(description="Chave da OpenAI em uso")
+    def cosmos_key_now(self, obj):
+        if obj.pk is None:
+            return "—"
+        key = obj.cosmos_api_key or ""
+        return f"Própria da conta (…{key[-4:]})" if key else "A da plataforma (OPENAI_API_KEY)"
 
     def __init__(self, model, admin_site):
         super().__init__(model, admin_site)

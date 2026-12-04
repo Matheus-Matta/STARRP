@@ -149,3 +149,58 @@ class PasswordResetConfirmView(APIView):
         password_reset.invalidate(reset.user)
         sessions.revoke_all(reset.user)  # quem estava logado com a senha antiga sai
         return Response({"detail": "Senha alterada."})
+
+
+class RegisterInput(serializers.Serializer):
+    company = serializers.CharField(max_length=150, min_length=2)
+    document = serializers.CharField(max_length=18, required=False, allow_blank=True)
+    phone = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    name = serializers.CharField(max_length=150, min_length=2)
+    email = serializers.EmailField(max_length=254)
+    username = serializers.RegexField(r"^[\w.@+-]{3,150}$", error_messages={
+        "invalid": "De 3 a 150 caracteres: letras, números e . @ + - _ (sem espaço)."})
+    password = serializers.CharField(max_length=128, trim_whitespace=False)
+    website = serializers.CharField(required=False, allow_blank=True)  # isca para robôs: pessoa não vê o campo
+
+    def validate_document(self, value):
+        digits = "".join(ch for ch in value if ch.isdigit())
+        if digits and len(digits) not in (11, 14):
+            raise serializers.ValidationError("CPF (11 dígitos) ou CNPJ (14 dígitos).")
+        return digits
+
+    def validate_username(self, value):
+        if User.objects.filter(username__iexact=value).exists():
+            raise serializers.ValidationError("Este usuário já existe: escolha outro.")
+        return value
+
+    def validate(self, data):
+        if data.get("website"):
+            raise serializers.ValidationError("Cadastro recusado.")
+        user = User(username=data["username"], email=data["email"], first_name=data["name"][:150])
+        try:
+            validate_password(data["password"], user=user)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError({"password": list(error.messages)}) from error
+        return data
+
+
+class RegisterView(APIView):
+    """Cadastro pelo site (tela de login → "Criar conta"): conta, filial, usuário administrador e o plano de
+    teste grátis (7 dias, tudo liberado). Depois do prazo sem assinar, o acesso é bloqueado (middleware)."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [AnonScopedRateThrottle]
+    throttle_scope = "register"
+
+    def post(self, request):
+        if not settings.PUBLIC_SIGNUP_ENABLED:
+            return Response(envelope(403, "O cadastro pelo site está fechado. Fale com o suporte.", "signup_closed"),
+                            status=403)
+        data = RegisterInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        from starrp.services import signup
+
+        account, _user = signup.register(**{k: v for k, v in data.validated_data.items() if k != "website"})
+        return Response({"username": data.validated_data["username"], "account": account.name,
+                         "trial_ends_at": account.trial_until()}, status=201)

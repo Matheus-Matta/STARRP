@@ -14,6 +14,10 @@
 | propor_alteracao      | PROPÕE criar/alterar/excluir; o usuário confirma     | cosmos.manage    |
 | atividade_da_equipe   | quem fez o quê no período                            | cosmos.supervise |
 | alertas_da_supervisao | o que está errado e quem fez                         | cosmos.supervise |
+| criar_tarefa          | trabalho em segundo plano (etapas, agenda, autonomia)| cosmos.view*     |
+| ver_tarefas           | andamento das tarefas do usuário                     | cosmos.view      |
+
+* gravar (autonomia acima de "analisar") exige cosmos.manage — conferido em services/cosmos/work.py.
 
 Toda ferramenta devolve TEXTO ao modelo (JSON enxuto) e pode deixar um BLOCO para a tela
 (`ctx.blocks`): o relatório, o cartão de confirmação, os botões.
@@ -44,6 +48,7 @@ class ToolContext:
     actor: object
     conversation: object
     blocks: list = field(default_factory=list)
+    task: object = None  # rodando dentro de uma tarefa em segundo plano (services/cosmos/work.py)
 
 
 def _fn(name, description, properties, required=()):
@@ -172,6 +177,38 @@ SPECS = {
     "alertas_da_supervisao": ("cosmos.supervise", _fn(
         "alertas_da_supervisao", "Alertas abertos da supervisão: cadastros com erro, descontos e cancelamentos fora do "
         "padrão, estoque negativo, diferença de caixa — com quem fez.", {})),
+    "criar_tarefa": (None, _fn(
+        "criar_tarefa", "Cria uma TAREFA que você executa SOZINHA em segundo plano, mesmo com o navegador fechado: "
+        "trabalho longo (revisar muitos produtos, cadastrar uma planilha inteira), com várias etapas, ou rotina "
+        "agendada (todo dia/semana/mês). NÃO use para pergunta que se responde agora. Antes, confirme com o usuário o "
+        "plano, a autonomia e a agenda em uma frase; crie quando ele concordar ou já tiver pedido explicitamente. "
+        "O usuário acompanha pelo cartão da tarefa nesta conversa e recebe o relatório no fim.",
+        {"titulo": {**STR, "description": "Curto, ex.: 'Revisar produtos com margem baixa'."},
+         "objetivo": {**STR, "description": "O que o usuário quer, completo."},
+         "resultado_esperado": {**STR, "description": "O que entregar no fim (lista, relatório, cadastros feitos)."},
+         "etapas": {"type": "array", "description": "Plano de 1 a 12 etapas, na ordem. Cada etapa autossuficiente.",
+                    "items": {"type": "object", "properties": {
+                        "titulo": STR, "instrucao": {**STR, "description": "Como fazer: ferramentas, filtros, critérios."}},
+                        "required": ["titulo", "instrucao"]}},
+         "autonomia": {"type": "string", "enum": ["analyze", "prepare", "safe", "supervised"],
+                       "description": "analyze = só analisa e relata (padrão); prepare = monta propostas para o "
+                                      "usuário aprovar; safe = grava sozinha só alterações seguras de cadastro "
+                                      "(descrição, categoria, tags, SEO) e pede aprovação do resto; supervised = "
+                                      "também cria cadastros (planilha), dentro do limite. Financeiro, fiscal, caixa, "
+                                      "estoque e exclusão SEMPRE pedem aprovação."},
+         "prioridade": {"type": "string", "enum": ["low", "normal", "high"]},
+         "prazo": {**STR, "description": "AAAA-MM-DD HH:MM (opcional)."},
+         "agenda": {"type": "string", "enum": ["once", "daily", "weekly", "monthly"],
+                    "description": "once = agora, uma vez; as outras repetem."},
+         "horario": {**STR, "description": "HH:MM da agenda (padrão 08:00)."},
+         "dia_da_semana": {"type": "integer", "description": "Semanal: 0 = segunda ... 6 = domingo."},
+         "dia_do_mes": {"type": "integer", "description": "Mensal: 1 a 31 (31 = último dia)."},
+         "comecar_agora": {"type": "boolean", "description": "Recorrente: roda a primeira vez já."},
+         "limite_alteracoes": {"type": "integer", "description": "Gravações automáticas por execução (padrão 20)."}},
+        ["titulo", "objetivo", "etapas"])),
+    "ver_tarefas": (None, _fn(
+        "ver_tarefas", "Andamento das tarefas em segundo plano DESTE usuário: situação, etapa atual, progresso, "
+        "aprovações pendentes e o relatório da última execução.", {})),
 }
 
 STATUS = {
@@ -181,6 +218,7 @@ STATUS = {
     "relatorio_livre": "Montando o relatório…",
     "mostrar_botoes": "", "ler_anexo": "Lendo o anexo…", "propor_alteracao": "Preparando a confirmação…",
     "atividade_da_equipe": "Levantando a atividade da equipe…", "alertas_da_supervisao": "Lendo os alertas…",
+    "criar_tarefa": "Criando a tarefa…", "ver_tarefas": "Conferindo as tarefas…",
 }
 
 
@@ -488,7 +526,9 @@ def _propor(ctx, metodo, caminho, titulo, corpo=None, resumo="", campos=None):
     action = CosmosAction.all_objects.create(
         account=ctx.actor.account, conversation=ctx.conversation, method=method, path=path, body=body,
         title=titulo[:200], summary=resumo or "", preview=_preview(ctx, method, path, body, campos),
-        store=ctx.actor.store, created_by=ctx.actor.user, updated_by=ctx.actor.user)
+        store=ctx.actor.store, created_by=ctx.actor.user, updated_by=ctx.actor.user, task=ctx.task)
+    if ctx.task is not None:  # a tarefa decide (grava sozinha ou pede aprovação no cartão dela)
+        return f"Proposta {action.pk} registrada."
     ctx.blocks.append({"type": "action", "action": action_payload(action)})
     return (f"Proposta {action.pk} exibida ao usuário com os botões Confirmar e Cancelar. Ainda NÃO foi gravada. "
             "Diga em uma frase o que vai acontecer e aguarde a decisão (você será avisado).")
@@ -526,9 +566,33 @@ def _alertas(ctx):
                                                     "entity", "object_id")} for r in rows]})
 
 
+def _criar_tarefa(ctx, titulo, objetivo, etapas, **spec):
+    from starrp.core.errors import BusinessError
+    from starrp.services.cosmos import work
+
+    try:
+        task = work.create(ctx.actor, ctx.conversation, {"titulo": titulo, "objetivo": objetivo, "etapas": etapas, **spec})
+    except BusinessError as error:
+        return _error(str(error.detail))
+    ctx.blocks.append({"type": "task", "task": {"id": str(task.pk), "title": task.title}})
+    when = "já começou" if task.status != task.Status.PLANNED else f"vai rodar {work.schedule_text(task)}"
+    return (f"Tarefa '{task.title}' criada ({task.get_autonomy_display().lower()}) e {when}. O cartão dela está na "
+            "conversa e se atualiza sozinho. Diga isso em uma frase; não repita o plano.")
+
+
+def _ver_tarefas(ctx):
+    from starrp.models import CosmosTask
+    from starrp.services.cosmos import work
+
+    rows = CosmosTask.all_objects.filter(user=ctx.actor.user, deleted_at__isnull=True).order_by("-updated_at")[:10]
+    return compact({"tarefas": [{k: v for k, v in work.payload(t).items()
+                                 if k in ("title", "status_label", "schedule", "next_step", "progress", "last_error", "run")}
+                                | {"aprovacoes_pendentes": len(work.payload(t)["pending"])} for t in rows]})
+
+
 HANDLERS = {
     "buscar_endpoints": _buscar, "detalhar_endpoint": _detalhar, "consultar_api": _consultar,
     "consultar_dados": _dados, "relatorio_pronto": _pronto, "montar_relatorio": _montar,
     "relatorio_livre": _livre, "mostrar_botoes": _botoes, "ler_anexo": _anexo, "propor_alteracao": _propor, "atividade_da_equipe": _equipe,
-    "alertas_da_supervisao": _alertas,
+    "alertas_da_supervisao": _alertas, "criar_tarefa": _criar_tarefa, "ver_tarefas": _ver_tarefas,
 }

@@ -17,7 +17,7 @@ from starrp.core.errors import BusinessError, StateConflict
 from starrp.models import (
     CashMovement, CashSession, Commission, CustomerCredit, Sale, SaleItem, SaleReturn, SaleReturnItem, StockMovement,
 )
-from starrp.services import cash, ledger, numbering, stock
+from starrp.services import cash, ledger, numbering, service_orders, stock
 from starrp.services.approvals import authorize
 from starrp.services.sales import cents, header_discount, net_total, net_unit_price
 
@@ -111,6 +111,7 @@ def complete(sale_return, user):
     sale_return.status, sale_return.completed_at = SaleReturn.Status.COMPLETED, timezone.now()
     sale_return.save(update_fields=["status", "completed_at", "cash_session", "updated_at"])
     _mark_sale(sale_return.sale, sale_return, user)
+    service_orders.sale_returned(sale_return, user)  # serviço devolvido por inteiro: a OS dele é cancelada
     return sale_return
 
 

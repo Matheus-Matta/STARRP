@@ -15,6 +15,7 @@ e vai na hora para o widget de quem supervisiona aquela filial (`cosmos.supervis
 `team_activity` responde "quem está fazendo o quê": as gravações de cada pessoa no período,
 lidas do histórico (django-simple-history) de todas as models.
 """
+import hashlib
 import logging
 from collections import Counter, defaultdict
 from datetime import timedelta
@@ -328,48 +329,104 @@ def _stock_on(account):
     return slotting.enabled(account)
 
 
+def _sample(numbers):
+    return ", ".join(str(n) for n in numbers[:5]) + (" e outras" if len(numbers) > 5 else "")
+
+
+def silenced(account, family):
+    """Ids que uma PESSOA já ignorou ou marcou como resolvidos nos alertas desta família ("delivery:"): não voltam nunca."""
+    rows = (CosmosFinding.all_objects.filter(account=account, fingerprint__startswith=family, deleted_at__isnull=True)
+            .filter(Q(status=CosmosFinding.Status.DISMISSED) | Q(status=CosmosFinding.Status.RESOLVED, resolved_by__isnull=False))
+            .values_list("items", flat=True))
+    return {str(i) for items in rows for i in (items or [])}
+
+
+def group_alert(account, prefix, ids, **fields):
+    """Um alerta por grupo (`prefix`, ex.: "delivery:ready:<filial>:") com os itens `ids` (já sem os calados).
+
+    Sem item → fecha sozinho o aberto. Já há um aberto → atualiza a lista e o texto (avisa de novo só se entrou item
+    novo). Senão abre um. A impressão digital leva os itens, nunca a data nem a contagem: virar o dia não "renova" o
+    alerta. Devolve 1 se abriu um alerta novo."""
+    ids = sorted({str(i) for i in ids})
+    current = (CosmosFinding.all_objects.filter(account=account, fingerprint__startswith=prefix, deleted_at__isnull=True,
+                                                status=CosmosFinding.Status.OPEN).first())
+    if not ids:
+        if current is not None:
+            current.status, current.resolved_at = CosmosFinding.Status.RESOLVED, timezone.now()
+            current.save(update_fields=["status", "resolved_at", "updated_at"])
+        return 0
+    fingerprint = f"{prefix}{hashlib.sha1(','.join(ids).encode()).hexdigest()[:16]}"
+    if current is not None:
+        fresh = set(ids) - {str(i) for i in current.items or []}
+        if not fresh and current.fingerprint == fingerprint:
+            return 0
+        current.items, current.fingerprint = ids, fingerprint
+        for name in ("title", "detail", "severity"):
+            if name in fields:
+                setattr(current, name, fields[name])
+        current.save(update_fields=["items", "fingerprint", "title", "detail", "severity", "updated_at"])
+        if fresh:
+            transaction.on_commit(lambda: notify(current), robust=True)
+        return 0
+    return int(open_finding(account.pk, fingerprint, items=ids, **fields) is not None)
+
+
+def close_groups(account, family, alive):
+    """Fecha sozinho o alerta aberto de grupo que não apareceu nesta varredura (a etapa/filial ficou sem nada)."""
+    rows = CosmosFinding.all_objects.filter(account=account, fingerprint__startswith=family, deleted_at__isnull=True,
+                                            status=CosmosFinding.Status.OPEN)
+    for finding in rows:
+        if not any(finding.fingerprint.startswith(prefix) for prefix in alive):
+            finding.status, finding.resolved_at = CosmosFinding.Status.RESOLVED, timezone.now()
+            finding.save(update_fields=["status", "resolved_at", "updated_at"])
+
+
 def _deliveries(account):
-    """Um alerta por dia, filial e etapa, com o total. Fecha sozinho no dia seguinte ou quando não há mais nada parado."""
-    still, opened, now = set(), 0, timezone.now()
+    """Um alerta por filial e etapa, com as vendas paradas. Venda que alguém já ignorou ou resolveu num alerta de
+    entrega não entra mais (em nenhuma etapa); fecha sozinho quando não sobra nada parado."""
+    alive, opened, now = set(), 0, timezone.now()
     if _stock_on(account):
+        quiet = silenced(account, "delivery:")
         for stage, moment, days, text in DELIVERY_STAGES:
             rows = (Sale.all_objects.filter(account=account, status=Sale.Status.COMPLETED, fulfillment_status=stage, deleted_at__isnull=True,
                                             shipping_address__isnull=False, **{f"{moment}__lt": now - timedelta(days=days)})
-                    .order_by(moment).values("store", "number"))
+                    .order_by(moment).values("pk", "store", "number"))
             stores = defaultdict(list)
             for row in rows:
-                stores[row["store"]].append(row["number"])
-            for store, numbers in stores.items():
-                key = f"delivery:{stage}:{store}:{timezone.localdate()}"
-                still.add(key)
-                sample = ", ".join(str(n) for n in numbers[:5]) + (" e outras" if len(numbers) > 5 else "")
-                opened += bool(open_finding(account.pk, key, rule="entrega_parada", severity=Severity.WARNING,
-                                            title=f"{len(numbers)} entrega(s) {text} há mais de {days} dia(s)",
-                                            detail=f"Vendas {sample}. Confira com a logística e avise o cliente, se for atrasar.",
-                                            store_id=store, entity="sale", endpoint="sales"))
-    _settle(account, "delivery:", still)
+                if str(row["pk"]) not in quiet:
+                    stores[row["store"]].append(row)
+            for store, sales in stores.items():
+                prefix = f"delivery:{stage}:{store}:"
+                alive.add(prefix)
+                opened += group_alert(account, prefix, [s["pk"] for s in sales], rule="entrega_parada",
+                                      severity=Severity.WARNING, title=f"{len(sales)} entrega(s) {text} há mais de {days} dia(s)",
+                                      detail=f"Vendas {_sample([s['number'] for s in sales])}. Confira com a logística e avise o "
+                                             "cliente, se for atrasar.", store_id=store, entity="sale", endpoint="sales")
+    close_groups(account, "delivery:", alive)
     return opened
 
 
 def _receiving(account):
-    """Entrada lançada e não confirmada: a mercadoria chegou, ou deveria, e o saldo não subiu."""
-    still, opened = set(), 0
+    """Entrada lançada e não confirmada: a mercadoria chegou, ou deveria, e o saldo não subiu. Entrada que alguém já
+    ignorou ou resolveu no alerta não volta."""
+    alive, opened = set(), 0
     if _stock_on(account):
+        quiet = silenced(account, "receiving:")
         rows = (StockDocument.all_objects.filter(account=account, kind=StockDocument.Kind.ENTRY, status=StockDocument.Status.DRAFT, deleted_at__isnull=True,
                                                  created_at__lt=timezone.now() - timedelta(days=RECEIVING_DAYS))
-                .order_by("created_at").values("store", "number"))
+                .order_by("created_at").values("pk", "store", "number"))
         stores = defaultdict(list)
         for row in rows:
-            stores[row["store"]].append(row["number"])
-        for store, numbers in stores.items():
-            key = f"receiving:{store}:{timezone.localdate()}"
-            still.add(key)
-            sample = ", ".join(str(n) for n in numbers[:5]) + (" e outras" if len(numbers) > 5 else "")
-            opened += bool(open_finding(account.pk, key, rule="recebimento_parado", severity=Severity.WARNING,
-                                        title=f"{len(numbers)} recebimento(s) sem confirmar há mais de {RECEIVING_DAYS} dias",
-                                        detail=f"Entradas {sample}. O saldo só sobe quando a entrada é confirmada.",
-                                        store_id=store, entity="stockdocument", endpoint="stock/documents"))
-    _settle(account, "receiving:", still)
+            if str(row["pk"]) not in quiet:
+                stores[row["store"]].append(row)
+        for store, docs in stores.items():
+            prefix = f"receiving:{store}:"
+            alive.add(prefix)
+            opened += group_alert(account, prefix, [d["pk"] for d in docs], rule="recebimento_parado", severity=Severity.WARNING,
+                                  title=f"{len(docs)} recebimento(s) sem confirmar há mais de {RECEIVING_DAYS} dias",
+                                  detail=f"Entradas {_sample([d['number'] for d in docs])}. O saldo só sobe quando a entrada é "
+                                         "confirmada.", store_id=store, entity="stockdocument", endpoint="stock/documents")
+    close_groups(account, "receiving:", alive)
     return opened
 
 

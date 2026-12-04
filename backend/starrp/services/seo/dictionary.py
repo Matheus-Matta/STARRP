@@ -104,3 +104,12 @@ def terms_of(name):
             terms += [re.sub(rf"\b{ours_term}\b", other_term, clean), ours_term, other_term]
     # O Google recusa o pedido inteiro com termo de mais de 80 letras ou 10 palavras: o nome muito longo fica de fora.
     return [term for term in dict.fromkeys(terms) if 3 <= len(term) <= 80 and len(term.split()) <= 10][:8]
+
+
+def product_terms(name, category=""):
+    """Termos de um produto: os do nome (já por extenso) e os da categoria ("Guarda-roupas" → "guarda roupas"). A categoria
+    traz o termo do TIPO do produto, mesmo quando o nome usa outro ("Roupeiro Molejo"): é dele que sai o mais buscado."""
+    terms = terms_of(expand(name)[0])
+    if category:
+        terms += terms_of(category)[:2]
+    return list(dict.fromkeys(terms))[:12]

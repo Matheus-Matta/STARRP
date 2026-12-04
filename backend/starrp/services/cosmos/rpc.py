@@ -65,7 +65,7 @@ def status_payload(user, account):
                               lambda: supervision.habits(user, account.pk), HABITS_SECONDS)
     alerts = CosmosFinding.objects.filter(status=CosmosFinding.Status.OPEN).count() if supervise else 0
     return {
-        "enabled": agent.enabled(), "model": settings.OPENAI_MODEL if agent.enabled() else None,
+        "enabled": agent.enabled(account), "model": settings.OPENAI_MODEL if agent.enabled(account) else None,
         # O limite de tokens não é mostrado.
         "can_use": has_permission_code(user, "cosmos.view"),
         "can_write": has_permission_code(user, "cosmos.manage"),

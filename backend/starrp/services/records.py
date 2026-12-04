@@ -4,7 +4,9 @@
   Mesmas regras dos anexos de título (`services/attachments.py`): só documento/imagem/planilha (nada de HTML/SVG/
   script), conteúdo conferido com a extensão e até 10 MB. Excluir é lógico (o arquivo fica para a auditoria).
 - Compartilhamento: quem criou e quem alterou por último, um responsável e quem acompanha. Quem entra é avisado
-  nas notificações. NÃO muda quem pode ver o registro (isso é do cargo).
+  nas notificações. NÃO muda quem pode ver o registro (isso é do cargo). Registro com responsável próprio
+  (`assignee`, ex.: título a pagar/receber) usa o dele: um só responsável por registro.
+- Tags (chips ao lado do título): nos cadastros que têm tags (produto, cliente, título), salvas na hora.
 Tudo que muda vai para o histórico (auditoria) do próprio registro.
 """
 from pathlib import Path
@@ -18,9 +20,13 @@ from starrp.core.errors import BusinessError
 from starrp.models import AuditLog, RecordAttachment, RecordFollower, UserProfile
 from starrp.services import notifications
 from starrp.services.attachments import ALLOWED, INLINE, _check_file, extension
+from starrp.services.tags import set_tags
 
 MAX_PER_RECORD = 60
 MAX_FOLLOWERS = 20
+MAX_TAGS = 30
+# Quem tem tags e de que "família" (as sugestões de um não aparecem no outro).
+TAG_SCOPES = {"product": "product", "customer": "customer", "financialtitle": "finance"}
 
 
 def target(instance):
@@ -93,7 +99,10 @@ def _followers(instance):
 
 def sharing(instance):
     rows = list(_followers(instance))
-    responsible = next((r.user for r in rows if r.role == RecordFollower.Role.RESPONSIBLE and r.user), None)
+    if _has_assignee(instance):
+        responsible = instance.assignee
+    else:
+        responsible = next((r.user for r in rows if r.role == RecordFollower.Role.RESPONSIBLE and r.user), None)
     created_by, updated_by = getattr(instance, "created_by", None), getattr(instance, "updated_by", None)
     created_at, updated_at = getattr(instance, "created_at", None), getattr(instance, "updated_at", None)
     return {
@@ -103,7 +112,20 @@ def sharing(instance):
         "followers": [{"id": str(r.user.pk), "name": _user(r.user)} for r in rows
                       if r.role == RecordFollower.Role.FOLLOWER and r.user],
         "people": [{"id": str(u.pk), "name": _user(u)} for u in _people(instance.account_id).order_by("first_name", "username")],
+        "tags": _tags(instance),
+        "tag_scope": TAG_SCOPES.get(instance._meta.model_name),
     }
+
+
+def _has_assignee(instance):
+    return any(f.name == "assignee" for f in instance._meta.fields)
+
+
+def _tags(instance):
+    """Os nomes das tags; `None` = este cadastro não tem tags."""
+    if instance._meta.model_name not in TAG_SCOPES:
+        return None
+    return sorted(t.name for t in instance.tags.all() if t.deleted_at is None)
 
 
 def _pick(account_id, ids):
@@ -116,8 +138,8 @@ def _pick(account_id, ids):
 
 
 @transaction.atomic
-def share(instance, user, *, responsible=None, followers=None, label="", url=""):
-    """Troca o responsável e/ou quem acompanha (o que não vier fica como está). Avisa quem entrou."""
+def share(instance, user, *, responsible=None, followers=None, tags=None, label="", url=""):
+    """Troca o responsável, quem acompanha e/ou as tags (o que não vier fica como está). Avisa quem entrou."""
     rows = list(_followers(instance).select_for_update(of=("self",)))
     current = {r.role: [] for r in rows}
     for r in rows:
@@ -127,11 +149,20 @@ def share(instance, user, *, responsible=None, followers=None, label="", url="")
     if responsible is not None:
         new = _pick(instance.account_id, [responsible["id"]])[0] if responsible.get("id") else None
         old_rows = current.get(RecordFollower.Role.RESPONSIBLE, [])
-        old = old_rows[0].user if old_rows else None
+        own = _has_assignee(instance)
+        if own:
+            type(instance).all_objects.filter(pk=instance.pk).select_for_update().first()
+            instance.refresh_from_db(fields=["assignee"])
+        old = instance.assignee if own else (old_rows[0].user if old_rows else None)
         if (old.pk if old else None) != (new.pk if new else None):
+            if own:
+                type(instance).all_objects.filter(pk=instance.pk).update(assignee=new, updated_by=user)
+                instance.assignee = new
+                if new is not None:
+                    added.append((new, "responsável"))
             for r in old_rows:
                 r.delete()
-            if new is not None:
+            if new is not None and not own:
                 RecordFollower.all_objects.create(account_id=instance.account_id, user=new, created_by=user,
                                                   role=RecordFollower.Role.RESPONSIBLE, **target(instance))
                 added.append((new, "responsável"))
@@ -156,6 +187,18 @@ def share(instance, user, *, responsible=None, followers=None, label="", url="")
             changes.append({"key": "followers", "field": "Acompanham",
                             "from": ", ".join(sorted(_user(r.user) or "—" for r in old_rows)) or "—",
                             "to": ", ".join(sorted(_user(u) for u in wanted)) or "—"})
+
+    if tags is not None:
+        scope = TAG_SCOPES.get(instance._meta.model_name)
+        if scope is None:
+            raise BusinessError("Este cadastro não tem tags.", code="tags_invalid")
+        if not isinstance(tags, list) or len(tags) > MAX_TAGS or not all(isinstance(t, str) for t in tags):
+            raise BusinessError(f"Até {MAX_TAGS} tags.", code="tags_invalid")
+        before = _tags(instance)
+        set_tags(instance, tags, scope, user)
+        after = _tags(instance)
+        if before != after:
+            changes.append({"key": "tags", "field": "Tags", "from": ", ".join(before) or "—", "to": ", ".join(after) or "—"})
 
     if changes:
         record_audit(action=AuditLog.Action.UPDATED, instance=instance, actor=user, changes={"fields": changes})

@@ -15,7 +15,7 @@ from starrp.models import (
     Commission, CouponRedemption, CustomerCredit, Payment, PaymentMethod, Sale, SaleChannel, SaleItem,
     StockMovement,
 )
-from starrp.services import cash, coupons, finance, ledger, stock
+from starrp.services import cash, coupons, finance, ledger, service_orders, stock
 from starrp.services.approvals import authorize
 from starrp.services.sales import cents, check_discounts, lock_open, net_total
 
@@ -226,6 +226,7 @@ def complete(sale, user, imported=False):
                             "pagamento.", code="payment_exceeds_total")
     if not imported:  # venda já feita no PDV é fato, com a própria conferência (`offline_sales._Checks`)
         check_discounts(sale, user, items)
+    service_orders.check_sale(sale, imported)  # serviço que abre OS precisa do dono (antes de mexer no estoque)
     if imported is not True:  # já cobrada: entra e a gerência é avisada
         _check_credit_limit(sale)
     # Sem vendedor: com a regra da filial "exige vendedor" ligada, não conclui; com ela desligada
@@ -250,6 +251,7 @@ def complete(sale, user, imported=False):
     sale.status, sale.completed_at, sale.updated_by = Sale.Status.COMPLETED, timezone.now(), user
     sale.save(update_fields=["status", "seller", "completed_at", "updated_by", "updated_at"])
     ledger.sale_completed(sale, user)
+    service_orders.from_sale(sale, user, imported=imported)
     return sale
 
 
@@ -299,6 +301,7 @@ def cancel(sale, user, reason, approval=None):
         CouponRedemption.all_objects.filter(sale=sale).update(deleted_at=timezone.now())
         finance.cancel_titles_of_sale(sale)
         ledger.sale_cancelled(sale, user)
+        service_orders.sale_cancelled(sale, user, reason)
     for payment in sale.payments.filter(status=Payment.Status.APPROVED).select_related("method", "sale__store"):
         _undo_payment(payment, Payment.Status.REFUNDED if completed else Payment.Status.CANCELLED, user)
     sale.status, sale.cancelled_at, sale.cancelled_by = Sale.Status.CANCELLED, timezone.now(), user

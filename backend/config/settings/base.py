@@ -82,11 +82,13 @@ TEMPLATES = [
     }
 ]
 
-if config("POSTGRES_DB", default=""):
+# O ambiente decide o banco. Credenciais de Postgres podem continuar no .env
+# local sem fazer o desenvolvimento sair silenciosamente do SQLite.
+if ENVIRONMENT == "production":
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
-            "NAME": config("POSTGRES_DB"),
+            "NAME": config("POSTGRES_DB", default=""),
             "USER": config("POSTGRES_USER", default="starrp"),
             "PASSWORD": config("POSTGRES_PASSWORD", default="starrp"),
             "HOST": config("POSTGRES_HOST", default="localhost"),
@@ -131,6 +133,8 @@ CELERY_BEAT_SCHEDULE = {
     "cosmos-supervision": {"task": "starrp.cosmos_supervision", "schedule": 60 * 30},
     # Cosmos: resumo do dia anterior para quem supervisiona (não gasta tokens).
     "cosmos-daily-digest": {"task": "starrp.cosmos_daily_digest", "schedule": crontab(hour=7, minute=0)},
+    # Cosmos: tarefas em segundo plano — dispara as agendadas e retoma as que o worker largou (services/cosmos/work.py).
+    "cosmos-tasks-tick": {"task": "starrp.cosmos_tasks_tick", "schedule": 60},
     # Precificação: de hora em hora lê a próxima leva de cada conta (a frequência por produto é da conta).
     "price-tracking": {"task": "starrp.price_tracking", "schedule": crontab(minute=20)},
     # Financeiro: contas recorrentes geram o título do mês (lead_days antes do vencimento).
@@ -172,8 +176,12 @@ REST_FRAMEWORK = {
         "anon": config("THROTTLE_RATE_ANON", default="60/min"),
         "login": config("THROTTLE_RATE_LOGIN", default="10/min"),
         "password_reset": config("THROTTLE_RATE_PASSWORD_RESET", default="5/min"),
+        "register": config("THROTTLE_RATE_REGISTER", default="5/hour"),
     },
 }
+
+# Cadastro pelo site (tela de login → "Criar conta", 7 dias grátis). Desligue para só o suporte criar contas.
+PUBLIC_SIGNUP_ENABLED = config("PUBLIC_SIGNUP_ENABLED", default=True, cast=bool)
 
 SIMPLE_JWT = {
     # Curto (S-12): token roubado vale pouco. Web, desktop e app renovam sozinhos pelo refresh (7 dias, girado).
@@ -197,6 +205,8 @@ SPECTACULAR_SETTINGS = {
 
 CORS_ALLOWED_ORIGINS = config("DJANGO_CORS_ALLOWED_ORIGINS", default="http://localhost:5173", cast=Csv())
 CORS_ALLOW_CREDENTIALS = True
+# A rota pública de planos tem o CORS dela (os domínios de cada chave pública, cadastrados no admin).
+CORS_URLS_REGEX = r"^(?!/api/v1/public/plans/).*$"
 CORS_ALLOW_HEADERS = (*default_headers, "idempotency-key", "x-terminal-id", "x-store-id", "x-account-id",
                       "x-auth-transport")
 # O Admin pode ser aberto por uma origem diferente da SPA (por exemplo, a

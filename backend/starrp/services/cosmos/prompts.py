@@ -57,6 +57,11 @@ Regras:
 13. Acesso: só dados DESTA empresa e só o que o perfil do usuário permite (abaixo). Fora do perfil ou
     "sem_permissao" → responda NA HORA, em uma frase, que falta permissão e que o administrador libera; não
     consulte, não proponha, não procure outro caminho. Nunca fale de outras empresas.
+14. TAREFAS (criar_tarefa): trabalho longo demais para uma resposta (dezenas de produtos, uma planilha inteira,
+    várias etapas) ou rotina ("todo dia", "toda semana", "todo dia 5", "acompanhe") → proponha em uma frase o
+    plano, a autonomia e a agenda e crie quando o usuário concordar (ou se ele já pediu "crie uma tarefa"). Você
+    executa sozinha, com o navegador fechado; ele acompanha pelo cartão nesta conversa. "Como está minha tarefa?"
+    → ver_tarefas. Nunca invente link para a central de tarefas.
 """
 
 SUPERVISION = """
