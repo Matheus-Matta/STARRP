@@ -177,6 +177,18 @@ export function recipientOf(sale: SaleLike) {
   return { document, name: String(sale.customer_name || "CONSUMIDOR").slice(0, 60) };
 }
 
+/** A partir de quando o MEI pode usar a DASN-Simei como documento fiscal (Resolução CGSN 195/2026). */
+export const MEI_DASN_FROM = new Date(2027, 0, 1);
+
+/** Por que a nota NÃO sai sozinha nesta venda (ou null: sai). Só o MEI (CRT 4) que ligou a opção, a partir de
+ *  1º/01/2027, vendendo a consumidor pessoa física (CPF ou sem documento): a DASN-Simei faz as vezes do documento
+ *  (facultativo). Para CNPJ a nota é obrigatória e sai; se o cliente pedir, o operador emite pelo pedido. */
+export function autoEmitSkip(k: Pick<Kit, "issuer" | "mei_consumer_without_invoice">, sale: SaleLike, now = new Date()) {
+  if (String(k.issuer?.crt ?? "") !== "4" || !k.mei_consumer_without_invoice || now < MEI_DASN_FROM) return null;
+  if (recipientOf(sale)?.document.length === 14) return null;
+  return "MEI: venda a pessoa física dispensada de nota (DASN-Simei). Se o cliente pedir, emita pelo pedido.";
+}
+
 export function statusOf(result: Record<string, unknown>): LocalInvoice["status"] {
   const s = String(result.situacao ?? "");
   if (s === "autorizada") return "authorized";

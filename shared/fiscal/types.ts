@@ -10,6 +10,8 @@ export type Kit = {
   environment: string;
   issuer: Record<string, string>;
   simple: boolean;
+  /** MEI que optou pela DASN-Simei: venda a consumidor sem CNPJ não emite sozinha (a partir de 2027; ver autoEmitSkip). */
+  mei_consumer_without_invoice?: boolean;
   offline_contingency: boolean;
   certificate: { valid_until: string | null };
   portal_url: string;
@@ -57,8 +59,11 @@ export type EmitRequest = {
   saleRef: string;
   /** A venda local já virou venda do servidor (nota emitida depois do envio): id de lá. */
   saleId?: string;
+  /** Emissão automática ao concluir a venda (não um pedido do operador): pode ser dispensada (autoEmitSkip). */
+  auto?: boolean;
 };
-export type EmitResult = { ok: boolean; invoice?: LocalInvoice; error?: string };
+/** `skipped`: a emissão automática foi dispensada de propósito (não é erro), com o motivo para o operador. */
+export type EmitResult = { ok: boolean; invoice?: LocalInvoice; error?: string; skipped?: string };
 
 /** O que a tela vê do kit (sem segredo). */
 export type FiscalKitInfo = {

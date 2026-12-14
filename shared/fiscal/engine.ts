@@ -21,7 +21,7 @@
  * - a nota vai ao servidor em `/sales/{id}/invoices/register/` (venda que já existe lá) ou junto
  *   com a venda pronta (`/pdv/offline-sales/`), e fica guardada aqui até ele saber.
  */
-import { accessKey, buildIni, cents, digits, fmt, lines, messageOf, num, payments, pickResult, recipientOf, statusOf, totals, tzOffset } from "./document";
+import { accessKey, autoEmitSkip, buildIni, cents, digits, fmt, lines, messageOf, num, payments, pickResult, recipientOf, statusOf, totals, tzOffset } from "./document";
 import type { SaleLike } from "./document";
 import { CommunicatorUnavailable } from "./transport";
 import type { AcbrAnswer, AcbrTransport } from "./transport";
@@ -230,6 +230,8 @@ export function createFiscal(deps: FiscalDeps) {
     const known = [...invoicesFor(req.saleRef), ...(req.saleId ? invoicesFor(req.saleId) : [])];
     const done = known.find((i) => i.document_model === req.model && (i.status === "authorized" || i.status === "contingency"));
     if (done) return { ok: true, invoice: done };
+    const skip = req.auto ? autoEmitSkip(k, sale) : null;
+    if (skip) return { ok: false, skipped: skip };
     try {
       const rows = lines(sale, k);
       const t = totals(rows);
