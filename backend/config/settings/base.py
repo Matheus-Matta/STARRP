@@ -141,6 +141,8 @@ CELERY_BEAT_SCHEDULE = {
     "recurring-titles": {"task": "starrp.recurring_titles", "schedule": crontab(hour=6, minute=10)},
     # Limpeza: idempotência antiga, tokens JWT vencidos e pedidos de senha vencidos (services/housekeeping.py).
     "housekeeping": {"task": "starrp.housekeeping", "schedule": crontab(hour=3, minute=40)},
+    # Integrações: renova os tokens dos marketplaces que morrem parados (Shopee: 30 dias sem uso).
+    "integration-tokens": {"task": "starrp.integration_tokens", "schedule": crontab(hour=4, minute=10)},
     # RH: "Em férias" / "Afastado" / "Ativo" pelas datas das férias e afastamentos (services/leave.py).
     "hr-daily": {"task": "starrp.hr_daily", "schedule": crontab(hour=0, minute=15)},
     # Agenda: lembrete dos eventos e o aviso de prazo das tarefas (services/agenda.py, services/boards.py).

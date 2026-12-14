@@ -13,12 +13,14 @@ várias do mesmo tipo (duas contas do Asaas, duas lojas Shopify), cada uma com o
 
 Para criar um tipo novo: uma subclasse com `@register` num módulo deste pacote, importado em `__init__.py`.
 """
+import time
 from dataclasses import dataclass, field as dc_field
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urljoin, urlsplit
 
 import requests
-
+from django.db import transaction
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from starrp.core.errors import BusinessError
@@ -110,6 +112,11 @@ class IntegrationType:
     webhook_secret_field = ""
     #: Gera cobrança das parcelas a receber (implementa `create_charge`/`cancel_charge`/`charge_event`).
     charges = False
+    #: Valores que o SISTEMA grava em `fields` (token de acesso renovado, validade, id da loja conectada): não
+    #: aparecem no formulário nem voltam para a tela, e o salvar da tela os mantém.
+    state_fields: tuple[str, ...] = ()
+    #: Mudou um destes campos na tela (outro app, outra loja, código novo): o estado guardado é descartado.
+    state_resets: tuple[str, ...] = ()
 
     def __init__(self, integration=None, values=None):
         self.integration = integration
@@ -166,6 +173,7 @@ class IntegrationType:
         return {"key": cls.key, "label": cls.label, "description": cls.description, "category": cls.category,
                 "icon": cls.icon, "logo": cls.logo or None, "docs_url": cls.docs_url, "multiple": cls.multiple, "available": cls.available,
                 "testable": cls.test is not IntegrationType.test, "charges": cls.charges,
+                "webhooks": cls.supports_webhooks,
                 "fields": [f.as_dict() for f in cls.fields], "purposes": [p.as_dict() for p in cls.purposes]}
 
     # --- gravação ----------------------------------------------------------------------------------
@@ -189,6 +197,8 @@ class IntegrationType:
                 errors[spec.name] = f"Informe {spec.label}."
         if errors:
             raise ValidationError(errors)
+        if not any(out.get(name) != current.get(name) for name in cls.state_resets):
+            out.update({name: current[name] for name in cls.state_fields if current.get(name) not in (None, "")})
         return cls.normalize(out)
 
     @staticmethod
@@ -255,6 +265,78 @@ class IntegrationType:
         """O que a entrega do webhook diz da cobrança: {"external_id", "status": "paid"|"cancelled", "amount",
         "date"} ou None quando o evento não é de cobrança."""
         return None
+
+
+class RenewableToken:
+    """Mistura para tipos com token de acesso que vence (Mercado Livre, Shopee, Amazon).
+
+    O tipo implementa `renew_token(values) -> dict` (troca o código de autorização ou o token de renovação e devolve
+    os valores a gravar: `access_token`, `token_expires_at` em segundos epoch e, quando o serviço gira, o novo
+    `refresh_token`). A troca acontece só com a integração SALVA e com a linha travada: no Mercado Livre e na Shopee o
+    código e o token de renovação valem uma vez — trocar sem poder gravar (teste antes de salvar) ou em dois workers
+    ao mesmo tempo perderia a conexão."""
+
+    #: Renova antes de vencer (segundos).
+    token_margin = 300
+    #: Renova mesmo com o acesso válido quando a última renovação passou disto (o token de renovação da Shopee
+    #: morre com 30 dias sem uso). None = só quando o acesso vence.
+    keep_alive_days = None
+
+    def token_valid(self, values):
+        try:
+            expires = float(values.get("token_expires_at") or 0)
+        except (TypeError, ValueError):
+            expires = 0
+        return bool(values.get("access_token")) and expires - self.token_margin > time.time()
+
+    def renew_token(self, values) -> dict:
+        raise NotImplementedError
+
+    def access_token(self, force=False):
+        if not force and self.token_valid(self.values):
+            return self.values["access_token"]
+        if self.integration is None or not self.integration.pk:
+            raise BusinessError(f"{self.label}: salve a integração para conectar — o código/token de renovação vale "
+                                "uma vez e o novo precisa ficar guardado.", code="integration_token")
+        from starrp.models import Integration
+
+        with transaction.atomic():
+            row = Integration.all_objects.select_for_update().only("pk", "fields").get(pk=self.integration.pk)
+            values = dict(row.fields or {})
+            if force or not self.token_valid(values):  # outro worker pode ter acabado de renovar
+                values.update(self.renew_token(values), token_renewed_at=int(time.time()))
+                Integration.all_objects.filter(pk=row.pk).update(fields=values, updated_at=timezone.now())
+        self.values = values
+        self.integration.fields = values
+        return values["access_token"]
+
+    def remember(self, **state):
+        """Grava valores de estado (ex.: o vendedor conectado) relendo a linha travada: nunca regrava um token de
+        renovação antigo por cima do que outro worker acabou de girar."""
+        if self.integration is None or not self.integration.pk:
+            self.values.update(state)
+            return
+        from starrp.models import Integration
+
+        with transaction.atomic():
+            row = Integration.all_objects.select_for_update().only("pk", "fields").get(pk=self.integration.pk)
+            values = {**(row.fields or {}), **state}
+            Integration.all_objects.filter(pk=row.pk).update(fields=values)
+        self.values = values
+        self.integration.fields = values
+
+    def keep_alive(self):
+        """Tarefa diária: renova quem está perto de perder o token de renovação. True se renovou."""
+        if not self.keep_alive_days:
+            return False
+        try:
+            last = float(self.values.get("token_renewed_at") or 0)
+        except (TypeError, ValueError):
+            last = 0
+        if time.time() - last < self.keep_alive_days * 86400:
+            return False
+        self.access_token(force=True)
+        return True
 
 
 def fetch_document(url, domains, label, max_redirects=3):

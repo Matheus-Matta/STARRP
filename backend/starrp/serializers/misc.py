@@ -439,7 +439,8 @@ class IntegrationSerializer(TenantSerializer):
         cls = self._type(kind)
         current = self.instance.fields if self.instance else {}
         if "fields" in attrs or not self.instance:
-            attrs["fields"] = cls.clean(attrs.get("fields") or {}, current)
+            self._incoming_fields = attrs.get("fields") or {}
+            attrs["fields"] = cls.clean(self._incoming_fields, current)
         if "purposes" in attrs:
             attrs["purposes"] = cls.clean_purposes(attrs["purposes"])
         elif not self.instance:
@@ -467,7 +468,14 @@ class IntegrationSerializer(TenantSerializer):
         return integration
 
     def update(self, instance, validated_data):
-        integration = super().update(instance, validated_data)
+        with transaction.atomic():
+            if "fields" in validated_data:
+                # Refaz sobre a linha travada: o token de renovação (Mercado Livre, Shopee) gira e pode ter sido
+                # trocado por um worker enquanto a tela salvava — mantém o novo, não o lido no começo do pedido.
+                fresh = Integration.all_objects.select_for_update().only("pk", "fields").get(pk=instance.pk)
+                instance.fields = fresh.fields
+                validated_data["fields"] = integrations.get_type(instance.kind).clean(self._incoming_fields, fresh.fields)
+            integration = super().update(instance, validated_data)
         self._single_default(integration)
         return integration
 
