@@ -1,6 +1,6 @@
 /**
  * Relatórios = `ReportsHomePage.vue`: o MESMO livro da retaguarda (`frontend/src/reports/catalog.ts`), em grupos
- * (ícone na cor da série do grupo) e cartões com a faixa lateral, só com o que o cargo e os módulos liberam.
+ * (ícone na cor da série do grupo) e cartões com a faixa lateral, só com o que o perfil de acesso e os módulos liberam.
  */
 import Feather from "@expo/vector-icons/Feather";
 import { useRouter } from "expo-router";
@@ -31,7 +31,7 @@ export default function ReportsTab() {
                   subtitle="O livro do negócio: escolha um relatório. Todos comparam com o período anterior e exportam a tabela." />
       <SearchBar value={search} onChangeText={setSearch} placeholder="Buscar relatório" />
       {groups.length === 0 && (
-        <EmptyState icon="lock" title={term ? "Nenhum relatório encontrado" : "Nenhum relatório liberado para o seu cargo"} />
+        <EmptyState icon="lock" title={term ? "Nenhum relatório encontrado" : "Nenhum relatório liberado para o seu perfil de acesso"} />
       )}
       {groups.map((group) => (
         <View key={group.label} className="gap-2.5">

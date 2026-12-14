@@ -45,7 +45,7 @@ export function canUse(me: Me | null, feature: Feature) {
   return allowed(me, f.permission, f.module);
 }
 
-/** Relatórios: o MESMO livro da retaguarda (`frontend/src/reports/catalog.ts`), filtrado pelo cargo e módulos. */
+/** Relatórios: o MESMO livro da retaguarda (`frontend/src/reports/catalog.ts`), filtrado pelo perfil de acesso e módulos. */
 export function reportGroups(me: Me | null) {
   return visibleGroups((code) => !code || can(me, code), (module) => !module || hasModule(me, module));
 }

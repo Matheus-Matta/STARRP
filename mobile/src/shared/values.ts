@@ -94,6 +94,17 @@ export function stripHtml(html: string) {
 
 /** Campos compostos: as mesmas tabelas da leitura da retaguarda. */
 const TABLES: Record<string, { columns: ColumnDef[]; rows: (v: Row[]) => Row[] }> = {
+  // RH: benefícios e encargos só do funcionário; perguntas do formulário de recrutamento (montadas na retaguarda).
+  "pay-items": {
+    columns: [{ key: "name", label: "Nome", title: true }, { key: "kind", label: "Tipo" }, { key: "how", label: "Valor" }],
+    rows: (v) => v.map((i) => ({ ...i, kind: i.kind === "charge" ? "Encargo" : "Benefício",
+      how: i.calc === "percent" ? `${Number(i.value).toLocaleString("pt-BR")}% do salário`
+        : `R$ ${Number(i.value).toFixed(2).replace(".", ",")} por mês` })),
+  },
+  "form-builder": {
+    columns: [{ key: "label", label: "Pergunta", title: true }, { key: "req", label: "Obrigatória" }],
+    rows: (v) => v.map((q) => ({ ...q, req: q.required ? "Sim" : "Não" })),
+  },
   // Ordem de serviço: peças e mão de obra do orçamento.
   "service-order-items": {
     columns: [

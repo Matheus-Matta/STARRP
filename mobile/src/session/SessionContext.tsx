@@ -1,6 +1,6 @@
 /**
  * Sessão do app: carrega servidor/tokens salvos, faz login, lê `/me/`
- * (permissões, cargos, módulos e filiais) e guarda a filial ativa.
+ * (permissões, perfis de acesso, módulos e filiais) e guarda a filial ativa.
  */
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { AppState } from "react-native";

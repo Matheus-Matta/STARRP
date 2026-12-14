@@ -2,7 +2,7 @@
  * Barra de atalhos no TOPO do app, da esquerda para a direita:
  *   Menu · [atalho 1] · Início · [atalho 2] · Relatórios
  * Menu abre o menu lateral da retaguarda (`MenuDrawer`). Os atalhos 1 e 2 se adaptam ao PERFIL: cada um é o
- * primeiro da sua lista que o cargo e os módulos liberam (o vendedor, sem estoque, vê Clientes no lugar de
+ * primeiro da sua lista que o perfil de acesso e os módulos liberam (o vendedor, sem estoque, vê Clientes no lugar de
  * Estoque; o estoquista, sem vendas, vê Produtos no lugar de Vendas). Sem repetir; sem nada liberado, some.
  * Cores do menu da retaguarda (`--nav-*`): item ativo com fundo azul-claro.
  */

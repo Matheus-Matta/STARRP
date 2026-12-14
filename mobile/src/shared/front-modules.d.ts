@@ -93,7 +93,7 @@ declare module "@front/api/operations" {
 
 declare module "@front/api/notifications" {
   export type AppNotification = {
-    id: string; category: "system" | "sales" | "cash" | "stock" | "fiscal" | "finance";
+    id: string; category: "system" | "sales" | "cash" | "stock" | "fiscal" | "finance" | "tasks" | "agenda";
     level: "info" | "success" | "warning" | "error"; title: string; body: string; url: string; entity: string;
     object_id: string; read_at: string | null; created_at: string;
   };

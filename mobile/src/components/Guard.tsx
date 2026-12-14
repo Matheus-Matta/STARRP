@@ -26,7 +26,7 @@ export function Guard({ permission, module, children, needsStore }: {
     return (
       <View className="flex-1 bg-ground">
         <EmptyState icon="lock" title="Sem permissão"
-                    message="O seu cargo não dá acesso a esta função. Fale com o administrador da conta." />
+                    message="O seu perfil de acesso não dá acesso a esta função. Fale com o administrador da conta." />
       </View>
     );
   }

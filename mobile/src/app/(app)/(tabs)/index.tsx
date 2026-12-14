@@ -1,5 +1,5 @@
 /**
- * Início: só os ATALHOS (as telas do menu que o cargo, os módulos e as permissões liberam), no formato do
+ * Início: só os ATALHOS (as telas do menu que o perfil de acesso, os módulos e as permissões liberam), no formato do
  * `.shortcut` da retaguarda, ordenados pelo uso neste aparelho (`lib/usage.ts`):
  *   1º–3º os mais acessados · 4º o último acessado (se não estiver entre eles) · depois a ordem do menu.
  * Os mais usados levam a marca "Mais usado"; o último, "Último acesso".

@@ -29,7 +29,7 @@ const DECIMALS: Record<string, number> = { money: 2, percent: 2, quantity: 3, me
 const NUMERIC = Object.keys(DECIMALS);
 /** Compostos: aparecem para leitura. */
 const READ_ONLY = ["variants", "volumes", "grid", "stock-items", "installments", "addresses", "zip-ranges", "metafields",
-                   "promotion-rules", "service-order-items"];
+                   "promotion-rules", "service-order-items", "pay-items", "form-builder"];
 
 function maskOf(field: FieldDef, values: Values): string | undefined {
   if (field.mask) return field.mask;
@@ -79,7 +79,7 @@ export function FormField({ field, values, value, onChange, error, onFill, disab
   const placeholder = field.placeholder ?? placeholderOf(field);
   const hint = field.hint;
 
-  if (field.type === "seo-preview") return null;
+  if (field.type === "seo-preview" || field.type === "leave-balance") return null;  // prévias da retaguarda
 
   if (READ_ONLY.includes(field.type)) {
     const table = compositeTable(field, values);

@@ -25,21 +25,28 @@ export type FieldType =
   | "boolean" | "select" | "relation" | "multirelation"
   // Escolha visível de poucas opções (botões lado a lado), várias de uma lista fixa, e tags livres (Tagify).
   | "segmented" | "multiselect" | "tags"
-  | "date" | "datetime" | "document" | "barcodes"
+  | "date" | "datetime" | "time" | "document" | "barcodes"
   // CEP com máscara que preenche o endereço; texto rico (editor); prévia do Google (SEO).
   | "cep" | "richtext" | "seo-preview"
   // Produto: variantes (SKU/preço/códigos), caixas da variante e eixos da grade.
   | "variants" | "volumes" | "grid"
-  // Estoque: itens do documento. Financeiro: parcelas do título (com baixa).
-  | "stock-items" | "installments"
+  // Estoque: itens do documento. Financeiro: parcelas do título (com baixa) e o plano editável na criação.
+  | "stock-items" | "installments" | "installment-plan"
   // Fotos (galeria ordenada; a 1ª é a capa).
   | "images"
   // Endereços de entrega do cliente; faixas de CEP da tabela de frete; metacampos (padrão do StarHub).
   | "addresses" | "zip-ranges" | "metafields"
   // Regras da tabela de desconto (dentro da própria tabela).
   | "promotion-rules"
-  // Ordem de serviço: peças e mão de obra (só leitura no celular).
-  | "service-order-items";
+  // Orçamento: as opções (planos) com os itens do catálogo.
+  | "proposal-options"
+  // Ordem de serviço: peças e mão de obra do orçamento.
+  | "service-order-items"
+  // RH: benefícios/encargos do funcionário; perguntas do formulário de recrutamento (montador estilo Google Forms);
+  // saldo de férias do funcionário escolhido (só mostra, não é dado).
+  | "pay-items" | "form-builder" | "leave-balance"
+  // Perfis de acesso: matriz Ver / Criar / Editar / Excluir e ações especiais.
+  | "permission-matrix";
 
 export type FieldDef = {
   name: string;
@@ -68,7 +75,9 @@ export type FieldDef = {
   max?: number;
   signed?: boolean;
   placeholder?: string;
-  /** Colunas que o campo ocupa na grade de 6 (padrão 2; `full` = 6). */
+  /** Texto longo: altura inicial em linhas (padrão 3; cresce sozinho ao digitar). */
+  rows?: number;
+  /** Colunas que o campo ocupa na grade de 6 (padrão 2; `full` = 6). Texto longo com `span` deixa de ocupar a linha toda. */
   span?: 1 | 2 | 3 | 4 | 6;
   /** Relação: permite criar o registro digitado sem sair do formulário. */
   creatable?: boolean;
@@ -81,7 +90,7 @@ export type FieldDef = {
   /** O formulário só mostra o campo a quem tem esta permissão e este módulo (o backend confere de novo). */
   permission?: string;
   module?: string;
-  /** Só o suporte (superusuário) edita: para a conta aparece travado (ex.: permissões do cargo fixo). */
+  /** Só o suporte (superusuário) edita: para a conta aparece travado (ex.: permissões do perfil de acesso fixo). */
   readOnly?: boolean;
   /** Metacampos: de quem são as definições (Configurações → Campos personalizados). */
   owner?: "product" | "customer" | "sale";
@@ -314,8 +323,10 @@ export type ResourceDef = {
   title: string;
   singular: string;
   endpoint: string;
-  /** Área de permissão do backend: lista exige `<area>.view`, gravar `<area>.manage`. */
+  /** Área de permissão do backend: `<area>.view/create/update/delete`. */
   permission: string;
+  /** Permissão A MAIS para ver o cadastro (menu, rota e busca). Ex.: encargos do RH só com "hr.view_salaries". */
+  requires?: string;
   module?: string;
   icon: string;
   group: string;
@@ -334,6 +345,8 @@ export type ResourceDef = {
   creatable?: boolean;
   /** `false`: registro salvo não se edita (lançamento financeiro se corrige com estorno). */
   editable?: boolean;
+  /** Mesmo com permissão da área, somente administrador da conta/suporte pode gravar. */
+  accountAdminOnlyWrite?: boolean;
   /** Trava o formulário conforme o estado (ex.: documento confirmado não se edita mais). */
   lockedWhen?: (values: Record<string, unknown>) => boolean;
   /** Parâmetros fixos da lista e valores fixos do cadastro (ex.: { kind: "payable" }). */
@@ -352,6 +365,16 @@ export type ResourceDef = {
   /** Painel do registro, acima dos campos e fora do formulário (props `{ ctx }`):
    *  para telas com interação própria, como o vínculo dos itens da NF-e. */
   summary?: Component;
+  /** Aba "Documentos" própria (props `{ ctx }`), no lugar da lista genérica de anexos. */
+  beforeHistory?: Component;
+  /** `false`: sem as abas comuns (Histórico, Documentos, Compartilhamento) — o registro tem o próprio histórico. */
+  recordTabs?: boolean;
+  /** Registro de UMA filial: ao criar, o topo mostra "Filial" (já com a filial ativa; obrigatória em "Todas"). */
+  storePicker?: boolean;
+  /** Tags do registro em chips ao lado do título (salvas na hora). O valor é a família das sugestões. */
+  tagScope?: "product" | "customer" | "finance";
+  /** Texto do "Enviar" da aba Compartilhamento (WhatsApp, e-mail, copiar). Sem ele: o nome e o link do registro. */
+  shareText?: (values: Record<string, unknown>) => string;
   /** Rodada em lotes: a lista mostra quanto falta e se atualiza até terminar. `label` recebe o que já foi e o total. */
   progress?: { load: () => Promise<{ running: boolean; done: number; total: number; task?: string | null }>; label: (done: number, total: number) => string };
   /** Trabalho em segundo plano: enquanto `while` vale, a tela avisa e relê o registro (e a lista) sozinha. */

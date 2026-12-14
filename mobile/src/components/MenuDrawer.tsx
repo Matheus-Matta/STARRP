@@ -1,7 +1,7 @@
 /**
  * Menu do app no TOPO, como a retaguarda no celular: a barra de cima (`AppTopbar.vue`) tem o botão ☰ que abre
  * o menu lateral (`AppSidebar.vue` ≤960px: gaveta que entra da esquerda com sombra e fundo escurecido).
- * O conteúdo é o mesmo menu da retaguarda (`navigation.ts`): filial, busca, grupos filtrados por cargo e
+ * O conteúdo é o mesmo menu da retaguarda (`navigation.ts`): filial, busca, grupos filtrados por perfil de acesso e
  * módulos, e o usuário no fim (sair). Tocar num item fecha a gaveta e abre a tela.
  */
 import Feather from "@expo/vector-icons/Feather";
@@ -189,7 +189,7 @@ function NavMenu({ onClose }: { onClose: () => void }) {
 
       <AppearancePicker />
 
-      {/* `.nav__user`: avatar 28px, nome e cargo; tocar sai. */}
+      {/* `.nav__user`: avatar 28px, nome e perfil de acesso; tocar sai. */}
       <Pressable onPress={() => confirmAction("Sair do app?", "Você vai precisar entrar de novo.", "Sair", () => {
         onClose();
         void signOut();

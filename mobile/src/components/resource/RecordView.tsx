@@ -72,7 +72,7 @@ export function RecordView({ resource, values }: { resource: ResourceDef; values
     for (const field of resource.fields) {
       if (hidden.has(field.name) || (field.type === "password" && !(`has_${field.name}` in values))) continue;
       if (field.visible && !field.visible(values)) continue;
-      if (field.createOnly || field.type === "seo-preview") continue;
+      if (field.createOnly || field.type === "seo-preview" || field.type === "leave-balance") continue;
       const name = field.section ?? "Dados";
       groups.set(name, [...(groups.get(name) ?? []), field]);
     }
