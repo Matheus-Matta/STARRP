@@ -134,6 +134,7 @@ const FILTER_NAMES: Record<string, string> = {
   variant: "produto", product: "produto", variant__product: "produto", financial_account: "conta", warehouse: "depósito", customer: "cliente",
   supplier: "fornecedor", title__kind: "tipo", status: "situação", due_date__gte: "vence a partir de",
   due_date__lte: "vence até", expires_at__lte: "vence até", category: "categoria", sale: "venda",
+  in_revenue: "só o que entra na DRE", kind: "tipo",
 };
 
 /** Filtro vindo da URL (ex.: o saldo abre o kardex com `?variant=<id>`). */

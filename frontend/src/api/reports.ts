@@ -21,9 +21,11 @@ export type Dashboard = {
 };
 
 /** Livro de relatórios: indicadores + blocos (gráficos e tabela) no formato padrão do backend. */
+/** `link`: a tela com os itens do bloco (já filtrada só com o que entra no relatório): o título vira um atalho. */
 export type BookBlock = {
   type: "line" | "bars" | "ranking" | "share" | "heatmap" | "waterfall" | "table" | "compare" | "insights";
   title: string; description?: string; span?: "full" | "half"; format?: string; stacked?: boolean;
+  link?: { path: string; query?: Record<string, string> };
   [key: string]: unknown;
 };
 /** `link`: a tela de onde o número vem (já filtrada): o card vira um atalho. */

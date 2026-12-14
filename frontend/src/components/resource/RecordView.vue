@@ -29,7 +29,7 @@ const values = computed(() => props.ctx.values);
 const display = computed(() => props.resource.display ?? {});
 const WIDE = ["textarea", "stock-items", "installments", "variants", "volumes", "grid", "tags", "multirelation", "barcodes"];
 const TABLE = ["stock-items", "installments", "variants", "volumes", "addresses", "zip-ranges", "metafields",
-               "promotion-rules", "proposal-options", "service-order-items"];
+               "promotion-rules", "proposal-options", "service-order-items", "pay-items", "form-builder"];
 
 const stats = computed(() => (display.value.stats ?? []).filter((s) => !s.visible || s.visible(values.value)));
 
@@ -72,7 +72,7 @@ const formBlocks = computed<Block[]>(() => {
     if (hidden.has(field.name) || (field.type === "password" && !(`has_${field.name}` in values.value))) continue;
     if (field.visible && !field.visible(values.value)) continue;
     if (field.createOnly) continue;  // só existe ao criar: a API não devolve
-    if (field.type === "seo-preview") continue;  // prévia do Google é só para quem está editando
+    if (field.type === "seo-preview" || field.type === "leave-balance") continue;  // prévias: só para quem está editando
     const name = field.section ?? "Dados";
     groups.set(name, [...(groups.get(name) ?? []), field]);
   }

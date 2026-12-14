@@ -101,8 +101,10 @@ export const fiscal = createFiscal({
 });
 
 /** Emite a nota da venda concluída e já registra no servidor (devolve a nota com o id de lá). */
-export async function emitForSale(sale: Record<string, unknown> & { id: string }, model = fiscalSettings.model) {
-  const emit = () => fiscal.emit({ sale, model, saleRef: sale.id }, { contingency: fiscalSettings.contingency });
+export async function emitForSale(sale: Record<string, unknown> & { id: string }, model = fiscalSettings.model,
+                                  options: { auto?: boolean } = {}) {
+  // `auto`: ao concluir a venda (o MEI pode dispensar a nota de pessoa física: autoEmitSkip).
+  const emit = () => fiscal.emit({ sale, model, saleRef: sale.id, auto: options.auto }, { contingency: fiscalSettings.contingency });
   // Duas abas com o mesmo pedido: uma de cada vez (a segunda encontra a nota da primeira).
   const result = navigator.locks ? await navigator.locks.request(`starrp.fiscal:${sale.id}`, emit) : await emit();
   if (result.invoice && !result.invoice.server_invoice_id) {

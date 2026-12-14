@@ -94,13 +94,19 @@ export const users = defineResource({
   columns: [
     { key: "username", label: "Usuário" },
     { key: "first_name", label: "Nome" },
-    { key: "roles_label", label: "Cargos", sortable: false },
+    { key: "roles_label", label: "Perfis de acesso", sortable: false },
     { key: "all_stores", label: "Todas as filiais", type: "boolean" },
     { key: "is_seller", label: "Vendedor", type: "boolean" },
     { key: "is_active", label: "Ativo", type: "boolean" },
   ],
+  // Tudo numa aba só: marcar "Acessa todas as filiais" ou "É vendedor" não troca a tela de lugar.
+  sections: {
+    Acesso: { icon: "pi pi-user", tab: "Dados do usuário" },
+    Filiais: { icon: "pi pi-building", tab: "Dados do usuário" },
+    Vendedor: { icon: "pi pi-shopping-cart", tab: "Dados do usuário" },
+  },
   filters: [
-    { name: "role", label: "Cargo", type: "relation", relation: { endpoint: "/roles/" } },
+    { name: "role", label: "Perfil de acesso", type: "relation", relation: { endpoint: "/roles/" } },
     { name: "is_seller", label: "Vendedor", type: "boolean", options: yesNo },
     { name: "is_active", label: "Ativo", type: "boolean", options: yesNo },
   ],
@@ -110,13 +116,14 @@ export const users = defineResource({
     { name: "first_name", label: "Nome", type: "text", section: "Acesso" },
     { name: "last_name", label: "Sobrenome", type: "text", section: "Acesso" },
     { name: "email", label: "E-mail", type: "email", section: "Acesso" },
-    { name: "role", label: "Cargo principal", type: "relation", required: true, relation: { endpoint: "/roles/" },
+    { name: "role", label: "Perfil de acesso principal", type: "relation", required: true, relation: { endpoint: "/roles/" },
       section: "Acesso" },
-    { name: "extra_roles", label: "Outros cargos (somam permissões)", type: "multirelation", default: [],
+    { name: "extra_roles", label: "Outros perfis de acesso (somam permissões)", type: "multirelation", default: [],
       relation: { endpoint: "/roles/", params: { is_active: "true" } }, section: "Acesso", full: true,
-      hint: "Ex.: Coordenador de logística + Assistente financeiro. Vale o maior nível e o maior desconto." },
+      hint: "Ex.: Coordenador de logística + Assistente financeiro. Vale o maior nível e o maior desconto. "
+        + "Não é o cargo da empresa (esse fica no RH, no cadastro do funcionário)." },
     { name: "cosmos_enabled", label: "Exibir assistente Cosmos", type: "boolean", default: false, section: "Acesso",
-      hint: "Administradores sempre veem. Para os demais, habilite aqui e dê ao cargo acesso normal ou total à Conversa com IA." },
+      hint: "Administradores sempre veem. Para os demais, habilite aqui e dê ao perfil de acesso dele acesso normal ou total à Conversa com IA." },
     { name: "all_stores", label: "Acessa todas as filiais", type: "boolean", section: "Filiais" },
     { name: "stores", label: "Filiais que acessa", type: "multirelation", relation: { endpoint: "/stores/" },
       section: "Filiais", visible: (v) => !v.all_stores },
@@ -128,53 +135,59 @@ export const users = defineResource({
   ],
 });
 
+const ROLE_AREAS = ["Direção", "Vendas", "Estoque e compras", "Serviços", "Recursos humanos", "Logística", "Financeiro",
+  "Fiscal", "Marketing", "Patrimônio", "TI", "Auditoria"].map((a) => ({ label: a, value: a }));
+
 /**
- * Cargos FIXOS do sistema (o catálogo vem do backend e é sincronizado em toda conta): cobrem
- * o sistema todo por área e nível. A conta não cria cargo — combina cargos no usuário
- * (principal + outros) e só ajusta o desconto máximo e o "ativo".
+ * Perfis de acesso (no backend, `Role`): dizem o que cada login pode fazer, por área e nível. Os do SISTEMA vêm do
+ * catálogo (a conta ajusta desconto, "ativo" e a matriz); o administrador da conta também cria os PRÓPRIOS, com
+ * tudo editável. Não confundir com o CARGO da empresa (RH → Cargos).
  */
 export const roles = defineResource({
-  name: "cargos",
-  title: "Cargos",
-  singular: "cargo",
+  name: "perfis-de-acesso",
+  title: "Perfis de acesso",
+  singular: "perfil de acesso",
   endpoint: "/roles/",
   permission: "users",
   icon: "pi pi-shield",
   group: "Configurações",
-  systemData: true,
   accountAdminOnlyWrite: true,
-  systemNote: "Cargos fixos do sistema. O administrador pode ajustar desconto, ativação e a matriz de permissões.",
   ordering: "-rank",
   searchable: true,
   columns: [
-    { key: "name", label: "Cargo", title: true },
+    { key: "name", label: "Perfil de acesso", title: true },
     { key: "area", label: "Área" },
     { key: "rank", label: "Nível" },
     { key: "description", label: "O que faz", sortable: false, width: "360px" },
     { key: "max_discount_percent", label: "Desconto máx.", type: "percent" },
     { key: "user_count", label: "Usuários", sortable: false },
+    { key: "is_system", label: "Do sistema", type: "boolean" },
     { key: "is_active", label: "Ativo", type: "boolean" },
   ],
   filters: [
-    { name: "area", label: "Área", type: "select", options: ["Direção", "Vendas", "Estoque e compras", "Logística",
-      "Financeiro", "Fiscal", "Marketing", "Patrimônio", "TI", "Auditoria"].map((a) => ({ label: a, value: a })) },
+    { name: "area", label: "Área", type: "select", options: ROLE_AREAS },
+    { name: "is_system", label: "Do sistema", type: "boolean", options: yesNo },
     { name: "is_active", label: "Ativo", type: "boolean", options: yesNo },
   ],
   sections: {
-    Cargo: { icon: "pi pi-shield", description: "Cargo fixo do sistema. Para juntar áreas (ex.: logística + financeiro), "
-      + "some cargos no usuário em vez de criar um novo." },
-    "Ajustes da conta": { icon: "pi pi-sliders-h", description: "O que a sua empresa decide neste cargo." },
+    "Perfil de acesso": { icon: "pi pi-shield", description: "O que o login pode fazer no sistema (não é o cargo da "
+      + "empresa). Os do sistema só mudam desconto, ativo e permissões; para juntar áreas (ex.: logística + "
+      + "financeiro), some perfis no usuário. Precisa de algo diferente? Crie um perfil novo." },
+    "Ajustes da conta": { icon: "pi pi-sliders-h", description: "O que a sua empresa decide neste perfil de acesso." },
     Permissões: { icon: "pi pi-key", description: "Marque Ver, Criar, Editar e Excluir; Gerenciar liga as três permissões de escrita juntas." },
   },
   fields: [
-    { name: "name", label: "Nome", type: "text", readOnly: true, section: "Cargo", span: 3 },
-    { name: "area", label: "Área", type: "text", readOnly: true, section: "Cargo", span: 2 },
-    { name: "rank", label: "Nível (o maior aprova o menor)", type: "number", readOnly: true, section: "Cargo", span: 1 },
-    { name: "description", label: "O que faz", type: "textarea", readOnly: true, section: "Cargo", full: true },
+    { name: "name", label: "Nome", type: "text", required: true, systemLocked: true, section: "Perfil de acesso", span: 3 },
+    { name: "area", label: "Área", type: "select", options: ROLE_AREAS, systemLocked: true, section: "Perfil de acesso",
+      span: 2 },
+    { name: "rank", label: "Nível (o maior aprova o menor)", type: "number", default: 30, required: true, min: 1, max: 95,
+      systemLocked: true, section: "Perfil de acesso", span: 1,
+      hint: "De 1 a 95. Referência: Vendedor 30, Operador de caixa 50, Gerente 80, Diretor 95." },
+    { name: "description", label: "O que faz", type: "textarea", systemLocked: true, section: "Perfil de acesso", full: true },
     { name: "max_discount_percent", label: "Desconto máximo sem autorização (%)", type: "percent", section: "Ajustes da conta",
       span: 3 },
     { name: "is_active", label: "Ativo (pode ser atribuído)", type: "boolean", default: true, section: "Ajustes da conta", span: 3 },
-    { name: "permissions", label: "Permissões", type: "permission-matrix", full: true, section: "Permissões" },
+    { name: "permissions", label: "Permissões", type: "permission-matrix", default: [], full: true, section: "Permissões" },
   ],
 });
 

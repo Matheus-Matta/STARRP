@@ -233,7 +233,7 @@ async function pay(payments: PaymentInput[]) {
     notify.success(`Venda ${done.number} concluída · ${money(done.total)}`, change ? `Troco ${money(change)}.` : undefined);
     // Nota pelo comunicador ACBr do caixa (o mesmo do PDV desktop): o DANFE substitui o recibo.
     if (fiscalSettings.enabled && fiscalSettings.autoEmit) {
-      const result = await emitForSale(done as unknown as Record<string, unknown> & { id: string });
+      const result = await emitForSale(done as unknown as Record<string, unknown> & { id: string }, undefined, { auto: true });
       const label = fiscalSettings.model === "65" ? "NFC-e" : "NF-e";
       if (result.ok && result.invoice?.server_invoice_id) {
         if (result.invoice.status === "contingency") notify.warn(`${label} ${result.invoice.number} em contingência`, "SEFAZ fora: será transmitida quando voltar.");
@@ -241,7 +241,8 @@ async function pay(payments: PaymentInput[]) {
         void catalog.refresh();
         return;
       }
-      notify.warn(`${label} não emitida`, result.error ?? result.invoice?.message ?? "Emita pelo pedido (F2).");
+      if (result.skipped) notify.warn("Venda sem nota fiscal", result.skipped);
+      else notify.warn(`${label} não emitida`, result.error ?? result.invoice?.message ?? "Emita pelo pedido (F2).");
     }
     if (autoPrint) openPrint("venda", done.id, { auto: "1" }); // papel: o último escolhido nesta máquina
     void catalog.refresh(); // saldo dos cartões

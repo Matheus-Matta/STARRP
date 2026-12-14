@@ -29,7 +29,7 @@ const state = ref<StoreFiscal | null>(null);
 const failed = ref("");
 const saving = ref(false);
 const form = ref({ environment: "2", crt: "1", local_fiscal_enabled: false, local_fiscal_contingency: false,
-                   csc_id: "", csc_token: "" });
+                   csc_id: "", csc_token: "", mei_consumer_without_invoice: false });
 const file = ref<File | null>(null);
 const password = ref("");
 const sending = ref(false);
@@ -39,7 +39,8 @@ function fill(data: StoreFiscal) {
   const c = data.config;
   if (c) {
     form.value = { environment: c.environment, crt: c.crt, local_fiscal_enabled: c.local_fiscal_enabled,
-                   local_fiscal_contingency: c.local_fiscal_contingency, csc_id: c.csc_id, csc_token: "" };
+                   local_fiscal_contingency: c.local_fiscal_contingency, csc_id: c.csc_id, csc_token: "",
+                   mei_consumer_without_invoice: c.mei_consumer_without_invoice };
   }
 }
 
@@ -132,6 +133,12 @@ async function sendCertificate() {
             <span><strong>Emitir nota no PDV</strong><small>NFC-e/NF-e pelo Comunicador Fiscal (ACBr)</small></span></label>
           <label class="sf__toggle"><ToggleSwitch v-model="form.local_fiscal_contingency" :disabled="!form.local_fiscal_enabled" />
             <span><strong>Contingência offline</strong><small>Sem SEFAZ, o PDV desktop emite em contingência e transmite depois</small></span></label>
+          <!-- MEI, a partir de 1º/01/2027 (Resolução CGSN 195/2026, facultativo): a DASN-Simei vale como documento fiscal
+               na venda a pessoa física sem CNPJ. -->
+          <label v-if="form.crt === '4'" class="sf__toggle"><ToggleSwitch v-model="form.mei_consumer_without_invoice" />
+            <span><strong>Pessoa física sem nota automática (DASN-Simei)</strong>
+              <small>A partir de 2027: venda a consumidor sem CNPJ não emite sozinha. Para CNPJ, ou se o cliente pedir
+                (pelo pedido), a nota sai.</small></span></label>
           <label class="sf__field"><span>ID do CSC</span>
             <InputText v-model="form.csc_id" maxlength="6" inputmode="numeric" placeholder="000001" /></label>
           <label class="sf__field"><span>CSC (código)</span>

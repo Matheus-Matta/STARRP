@@ -5,6 +5,10 @@
  */
 import { visibleGroups } from "@/reports/catalog";
 import { resources } from "@/resources";
+import type { ResourceDef } from "@/resources/types";
+
+/** Ver o cadastro: `<área>.view` e, se ele pede, a permissão a mais (`requires`). */
+export const viewPermission = (r: ResourceDef) => `${r.permission}.view${r.requires ? `&${r.requires}` : ""}`;
 
 /** `children`: o item abre um submenu em grupos (o livro de relatórios). `section`: o item é de um bloco dentro
  *  da categoria (Promoções dentro de Catálogo), que o menu separa com um título. */
@@ -14,7 +18,7 @@ export type NavItem = { label: string; icon: string; to: string; permission?: st
 export type NavGroup = { label: string; icon: string; items: NavItem[]; reports?: NavItem[] };
 
 /** Pelo processo: vender → o que se vende → comprar → guardar → entregar → receber/pagar → fiscal → ajustes. */
-const GROUP_ORDER = ["Vendas", "Catálogo", "Estoque", "Logística", "Financeiro", "Fiscal",
+const GROUP_ORDER = ["Vendas", "Catálogo", "Estoque", "Logística", "Financeiro", "Fiscal", "RH",
                      "Configurações"];
 
 /** Cadastros que entram em OUTRA categoria, como um bloco separado no fim dela (o grupo deles some do menu). */
@@ -24,13 +28,13 @@ const MERGED: Record<string, string> = { Promoções: "Catálogo", Compras: "Fin
 export const GROUP_ICONS: Record<string, string> = {
   Operação: "pi pi-th-large", Vendas: "pi pi-shopping-bag", Serviços: "pi pi-wrench", Catálogo: "pi pi-box", Promoções: "pi pi-percentage",
   Compras: "pi pi-cart-plus", Estoque: "pi pi-warehouse", Logística: "pi pi-truck", Financeiro: "pi pi-wallet",
-  Fiscal: "pi pi-file", Configurações: "pi pi-cog",
+  Fiscal: "pi pi-file", RH: "pi pi-users", Configurações: "pi pi-cog",
 };
 
 /** Em que categoria do menu cada relatório aparece (o assunto dele). Sem entrada aqui, vale a do grupo do livro. */
 const REPORT_HOME_BY_GROUP: Record<string, string> = {
   Movimento: "Vendas", Mercadorias: "Catálogo", Promoções: "Catálogo", Contábil: "Financeiro", Logística: "Logística",
-  Relacionamento: "Vendas", Cruzamentos: "Vendas", Serviços: "Vendas",
+  Relacionamento: "Vendas", Cruzamentos: "Vendas", Serviços: "Vendas", RH: "RH",
 };
 const REPORT_HOME: Record<string, string> = {
   "posicao-de-estoque": "Estoque", "entradas-e-saidas": "Estoque", "erros-de-entrada": "Estoque",
@@ -69,11 +73,11 @@ export function buildNavigation(can: (code?: string) => boolean, hasModule: (m?:
   for (const name of GROUP_ORDER) {
     const items = resources
       .filter((r) => r.group === name)
-      .map((r) => ({ label: r.title, icon: r.icon, to: `/cadastros/${r.name}`, permission: `${r.permission}.view`,
+      .map((r) => ({ label: r.title, icon: r.icon, to: `/cadastros/${r.name}`, permission: viewPermission(r),
                      module: r.module }));
     const merged = Object.entries(MERGED).filter(([, into]) => into === name).flatMap(([from]) => resources
       .filter((r) => r.group === from)
-      .map((r) => ({ label: r.title, icon: r.icon, to: `/cadastros/${r.name}`, permission: `${r.permission}.view`,
+      .map((r) => ({ label: r.title, icon: r.icon, to: `/cadastros/${r.name}`, permission: viewPermission(r),
                      module: r.module, section: from })));
     groups.push({ label: name, icon: GROUP_ICONS[name] ?? "pi pi-folder", items: [...(PANELS[name] ? [PANELS[name]] : []), ...items,
                                        ...(FOOTERS[name] ?? []), ...merged] });

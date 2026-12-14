@@ -16,7 +16,7 @@ const router = useRouter();
         <Button label="Ir para o início" icon="pi pi-home" @click="router.push('/')" />
       </EmptyState>
       <EmptyState v-else icon="pi pi-lock" title="Sem acesso"
-                  description="Seu cargo não permite abrir esta tela, ou o módulo não está no plano da conta.">
+                  description="Seu perfil de acesso não permite abrir esta tela, ou o módulo não está no plano da conta.">
         <Button label="Ir para o início" icon="pi pi-home" @click="router.push('/')" />
       </EmptyState>
     </div>

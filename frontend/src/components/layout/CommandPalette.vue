@@ -18,7 +18,7 @@ import { newLabel } from "@/resources/types";
 import { useSession } from "@/stores/session";
 import { money } from "@/utils/format";
 
-import { buildNavigation } from "./navigation";
+import { buildNavigation, viewPermission } from "./navigation";
 
 type Hit = { key: string; group: string; label: string; hint?: string; icon: string; to: string };
 
@@ -50,7 +50,8 @@ const screens = computed<Hit[]>(() => buildNavigation(session.can, session.hasMo
 const topScreens = computed(() => screens.value.filter((hit) => !hit.to.startsWith("/relatorios/")));
 
 const actions = computed<Hit[]>(() => resources
-  .filter((r) => !r.readOnly && r.creatable !== false && session.can(`${r.permission}.manage`) && session.hasModule(r.module))
+  .filter((r) => !r.readOnly && r.creatable !== false && session.can(`${r.permission}.manage`) && session.can(r.requires)
+    && session.hasModule(r.module))
   .map((r) => ({ key: `new-${r.name}`, group: "Criar", label: newLabel(r), icon: "pi pi-plus", to: `/cadastros/${r.name}/novo` })));
 
 const hits = computed<Hit[]>(() => {
@@ -102,7 +103,7 @@ const PER_SOURCE = 4;
 async function searchRecords(query: string) {
   const mine = ++ticket;
   const usable = SOURCES.map((s) => ({ ...s, def: findResource(s.resource) }))
-    .filter((s) => s.def && session.can(`${s.def.permission}.view`) && session.hasModule(s.def.module));
+    .filter((s) => s.def && session.can(viewPermission(s.def)) && session.hasModule(s.def.module));
   if (query.length < 2 || !usable.length) {
     records.value = [];
     return;

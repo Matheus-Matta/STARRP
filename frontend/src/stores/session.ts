@@ -35,7 +35,7 @@ export const useSession = defineStore("session", () => {
 
   const isAuthenticated = computed(() => me.value !== null);
   /** Vendedor e operador de caixa trabalham no PDV: entram direto nele. */
-  /** Vendedor/caixa entram direto no PDV — só se TODOS os cargos dele são de frente de loja
+  /** Vendedor/caixa entram direto no PDV — só se TODOS os perfis de acesso dele são de frente de loja
    *  (caixa que também é da logística precisa da retaguarda). */
   const pdvFirst = computed(() => {
     const codes = (me.value?.roles?.length ? me.value.roles : me.value?.role ? [me.value.role] : []).map((r) => r.code);

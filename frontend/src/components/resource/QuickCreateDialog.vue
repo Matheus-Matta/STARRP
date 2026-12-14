@@ -14,6 +14,7 @@ import { useNotify } from "@/composables/useNotify";
 import { useResourceForm } from "@/composables/useResourceForm";
 import { type FieldDef, newLabel, type ResourceDef } from "@/resources/types";
 import { useSession } from "@/stores/session";
+import { unshownErrors } from "@/utils/validation";
 
 import FormField from "./FormField.vue";
 
@@ -40,6 +41,10 @@ const sections = computed(() => {
   }
   return [...groups.entries()];
 });
+
+/** Erro de campo que não está no diálogo: o aviso do topo diz qual é. */
+const unshown = computed(() => unshownErrors(resource.value.fields,
+  new Set(sections.value.flatMap(([, fields]) => fields.map((f) => f.name))), errors.value));
 
 watch(visible, async (open) => {
   if (!open) return;
@@ -77,6 +82,7 @@ async function submit() {
       <Message v-if="errorCount" severity="error" :closable="false">
         {{ errorCount === 1 ? "1 campo precisa de atenção." : `${errorCount} campos precisam de atenção.` }}
         <span v-if="errors.non_field_errors || errors.detail"> {{ errors.non_field_errors || errors.detail }}</span>
+        <span v-for="line in unshown" :key="line" class="unshown">{{ line }}</span>
       </Message>
       <section v-for="[name, fields] in sections" :key="name" class="qc__section">
         <h3 v-if="sections.length > 1"><i v-if="resource.sections?.[name]?.icon" :class="resource.sections?.[name]?.icon" />
@@ -97,6 +103,8 @@ async function submit() {
 </template>
 
 <style scoped>
+/* Campo com erro que não aparece na tela: uma linha por campo, com o nome dele. */
+.unshown { display: block; margin-top: 2px; font-weight: 400; }
 .qc { display: flex; flex-direction: column; gap: 14px; }
 .qc__section { display: flex; flex-direction: column; gap: 8px; }
 .qc__section + .qc__section { padding-top: 12px; border-top: 1px solid var(--border-subtle); }

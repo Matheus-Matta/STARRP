@@ -174,7 +174,12 @@ async function exportReport(format: "xlsx" | "csv", extra: { bloco?: number; aba
         <section v-for="(block, i) in report.blocks" :key="`${block.title}-${i}`" class="block"
                  :class="block.span === 'half' ? 'block--half' : 'block--full'">
           <header class="block__head">
-            <h2>{{ block.title }}</h2>
+            <h2>
+              <RouterLink v-if="block.link" :to="block.link" class="block__link" title="Abrir a lista só com estes itens">
+                {{ block.title }} <i class="pi pi-arrow-up-right" aria-hidden="true" />
+              </RouterLink>
+              <template v-else>{{ block.title }}</template>
+            </h2>
             <p v-if="block.description">{{ block.description }}</p>
           </header>
           <ReportBlock :block="block" :table-title="`${report.title} ${block.title}`"
@@ -220,6 +225,9 @@ h1 { margin: 2px 0 0; font: 800 22px/1.2 var(--font-sans); letter-spacing: -0.02
 .block--full { grid-column: 1 / -1; }
 .block__head { margin-bottom: 14px; }
 .block__head h2 { margin: 0; font: 700 14.5px/1.3 var(--font-sans); color: var(--text-strong); }
+.block__link { color: inherit; text-decoration: none; display: inline-flex; gap: 6px; align-items: center; }
+.block__link i { font-size: 10px; color: var(--text-brand); }
+.block__link:hover, .block__link:focus-visible { color: var(--text-brand); text-decoration: underline; }
 .block__head p { margin: 2px 0 0; font-size: 12.5px; color: var(--text-muted); }
 .refreshing { opacity: 0.6; transition: opacity var(--dur-base) ease; }
 @media (max-width: 900px) { .blocks { grid-template-columns: 1fr; } .filters__scope { margin-left: 0; } .about__more { grid-template-columns: 1fr; } }

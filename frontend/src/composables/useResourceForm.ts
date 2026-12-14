@@ -13,7 +13,7 @@ import { computed, ref, type Ref, watch } from "vue";
 import { toApiError } from "@/api/errors";
 import { resourceApi, type Row } from "@/api/resource";
 import type { ResourceDef } from "@/resources/types";
-import { validate, validateField, withError } from "@/utils/validation";
+import { byField, validate, validateField, withError } from "@/utils/validation";
 
 import { detailKey } from "./usePrefetch";
 
@@ -69,6 +69,10 @@ export function useResourceForm(resource: Ref<ResourceDef>, id: Ref<string | nul
       if (!(field.name in values.value)) continue;
       const value = values.value[field.name];
       if (field.type === "password" && !value) continue;
+      if (field.type === "seo-preview" || field.type === "leave-balance") continue;  // prévias: não são dado
+      // Campo escondido e vazio (ex.: comissão depois de desmarcar "É vendedor") não vai: o servidor recusaria um
+      // campo que a pessoa nem vê. Escondido COM valor segue indo (o cadastro pode precisar dele).
+      if ((value === null || value === undefined) && field.visible && !field.visible(values.value)) continue;
       body[field.name] = value === undefined ? null : value;
     }
     // Filial escolhida no topo (`storePicker`): só na criação.
@@ -127,12 +131,12 @@ export function useResourceForm(resource: Ref<ResourceDef>, id: Ref<string | nul
       return saved;
     } catch (error) {
       const apiError = toApiError(error);
-      setErrors(apiError.fields);
+      setErrors(byField(resource.value.fields, apiError.fields));
       throw apiError;
     } finally {
       saving.value = false;
     }
   }
 
-  return { values, errors, loading, saving, isNew, load, save, check };
+  return { values, errors, loading, saving, isNew, load, save, check, setErrors };
 }

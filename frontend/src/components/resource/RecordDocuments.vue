@@ -13,7 +13,8 @@ import type { ResourceDef } from "@/resources/types";
 import { useSession } from "@/stores/session";
 import { dateTime } from "@/utils/format";
 
-const props = defineProps<{ resource: ResourceDef; id: string }>();
+/** `editable`: quem decide se pode anexar é a tela (tarefas: todo membro do quadro), não a permissão do cadastro. */
+const props = defineProps<{ resource: ResourceDef; id: string; editable?: boolean }>();
 const notify = useNotify();
 const session = useSession();
 const rows = ref<RecordDocument[]>([]);
@@ -21,7 +22,7 @@ const loading = ref(true);
 const sending = ref(false);
 const over = ref(false);
 const input = ref<HTMLInputElement>();
-const canEdit = computed(() => !props.resource.readOnly && session.can(`${props.resource.permission}.update`));
+const canEdit = computed(() => props.editable ?? (!props.resource.readOnly && session.can(`${props.resource.permission}.update`)));
 const ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp,.gif,.heic,.xml,.txt,.csv,.ofx,.xls,.xlsx,.doc,.docx,.odt,.ods,.zip";
 
 async function load() {

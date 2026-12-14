@@ -2,7 +2,7 @@ import { http, type Page } from "./http";
 
 export type AppNotification = {
   id: string;
-  category: "system" | "sales" | "cash" | "stock" | "fiscal" | "finance";
+  category: "system" | "sales" | "cash" | "stock" | "fiscal" | "finance" | "tasks" | "agenda";
   level: "info" | "success" | "warning" | "error";
   title: string;
   body: string;

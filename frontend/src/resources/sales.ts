@@ -276,7 +276,8 @@ export const sales = defineResource({
     { name: "status", label: "Documento no caixa", type: "select", options: saleStatus.options },
     { name: "channel", label: "Canal", type: "select", options: channel.options },
     { name: "customer", label: "Cliente", type: "relation", relation: { endpoint: "/customers/" } },
-    { name: "completed_at", label: "Período", type: "daterange" },
+    // Pelo DIA (`__date`): o "até" do período entra inteiro (com a data e hora, parava à meia-noite do último dia).
+    { name: "completed_at__date", label: "Período", type: "daterange" },
   ],
   sections: {
     Venda: { icon: "pi pi-shopping-cart", description: "Venda concluída não se edita: devolução e cancelamento ficam registrados." },
@@ -311,7 +312,7 @@ export const sales = defineResource({
       confirm: "Confirmar que o pedido chegou no cliente? O status geral vira Concluído.",
       visible: (v) => isDelivery(v) && step(v) >= 0 && step(v) < 3 },
     { label: "Endereços", icon: "pi pi-map-marker", visible: (v) => v.status !== "cancelled", dialog: OrderAddressesDialog },
-    // Correções da venda concluída: cada uma com a permissão própria do cargo (o motivo vai no histórico).
+    // Correções da venda concluída: cada uma com a permissão própria do perfil de acesso (o motivo vai no histórico).
     { label: "Alterar entrega", icon: "pi pi-truck", permission: "sales.edit_delivery", visible: deliveryEditable,
       dialog: OrderDeliveryDialog },
     { label: "Trocar pagamento", icon: "pi pi-credit-card", permission: "sales.edit_payment",

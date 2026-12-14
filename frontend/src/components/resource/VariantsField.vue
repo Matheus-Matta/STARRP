@@ -31,9 +31,14 @@ const open = ref<Set<number>>(new Set());
 const variable = computed(() => props.context?.type === "variable");
 
 /**
- * Prévia da grade ainda não salva (`context.grid`): o que o salvar vai fazer.
- * Ex.: grade Tamanho [P, M] × Cor [Azul] → "M / Azul" aparece como NOVA com o SKU
- * CAM-M-AZU; se o eixo Cor sair, "P / Preto" aparece riscada (vai sair).
+ * Grade dinâmica: cada mudança na grade (`context.grid`) remonta as linhas NA HORA — uma por combinação, já com SKU, EAN
+ * e preço editáveis antes de salvar. Cada linha leva a combinação em texto (`combo`) e o servidor liga aos valores.
+ *
+ * Mesmas regras do servidor (services/variant_grid.py):
+ * - variante que fica e não tem um eixo novo ganha o 1º valor dele (a linha sem grade vira a 1ª combinação);
+ * - variante com um valor que saiu da grade sai; tirar um eixo junta as que ficam iguais (fica a padrão);
+ * - o que sai vai para a gaveta (`stash`): se a combinação voltar antes de salvar, volta com o que tinha (id, SKU,
+ *   EAN e preço), e o estoque dela não se perde.
  */
 type Grid = Record<string, string[]>;
 const grid = computed(() => props.context?.grid as Grid | null | undefined);
@@ -41,37 +46,62 @@ const norm = (text: string) => text.trim().toLowerCase();
 const code = (text: string) => text.normalize("NFD").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 3) || "X";
 const base = computed(() => String(props.context?.reference || model.value.find((r) => r.is_default)?.sku
   || String(props.context?.name ?? "").replace(/\W/g, "").toUpperCase().slice(0, 8)));
-/** A chave da variante só com os eixos da grade nova (como o servidor junta ao tirar um eixo). */
-function keyOf(row: VariantRow, axes: string[]) {
-  const byAxis = new Map((row.options ?? []).map((o) => [norm(o.attribute), norm(o.value)]));
-  return axes.map((axis) => byAxis.get(norm(axis)) ?? "").join("|");
-}
-const leaving = computed(() => {
-  if (!grid.value) return new Set<number>();
-  const axes = Object.keys(grid.value);
-  const out = new Set<number>();
-  const seen = new Set<string>();
-  model.value.forEach((row, index) => {
-    const byAxis = new Map((row.options ?? []).map((o) => [norm(o.attribute), norm(o.value)]));
-    const lostValue = axes.some((axis) => byAxis.has(norm(axis))
-      && !grid.value![axis]!.some((v) => norm(v) === byAxis.get(norm(axis))));
-    const key = keyOf(row, axes);
-    if (lostValue || seen.has(key)) out.add(index);
-    else seen.add(key);
-  });
-  return out;
-});
-const fresh = computed(() => {
-  if (!grid.value) return [];
-  const axes = Object.entries(grid.value).filter(([, values]) => values.length);
-  if (!axes.length) return [];
-  // Variante que fica e não tem um eixo novo ganha o 1º valor dele (como o servidor faz).
-  const kept = new Set(model.value.filter((_, i) => !leaving.value.has(i)).map((row) => keyOf(row, axes.map(([a]) => a))
-    .split("|").map((part, i) => part || norm(axes[i]![1][0]!)).join("|")));
+/** O SKU que a linha ganha se ficar vazio (o servidor gera igual): CAM-P-AZU. */
+const suggestedSku = (row: VariantRow) => (row.options?.length
+  ? `${base.value}-${row.options.map((o) => code(o.value)).join("-")}` : "Gerado ao salvar");
+
+const stash = new Map<string, VariantRow>();
+const stashKey = (options: { attribute: string; value: string }[]) =>
+  options.map((o) => `${norm(o.attribute)}=${norm(o.value)}`).sort().join(";");
+
+function rebuild(rows: VariantRow[], g: Grid): VariantRow[] {
+  const axes = Object.entries(g).map(([name, values]) => [name.trim(), values] as const).filter(([, values]) => values.length);
+  const keep = (row: VariantRow) => row.options?.length && stash.set(stashKey(row.options), row);
+  if (!axes.length) {  // tirou todos os eixos: as variantes viram uma só (fica a padrão)
+    const main = rows.find((r) => r.is_default) ?? rows[0];
+    rows.filter((r) => r !== main).forEach(keep);
+    return [main ? { ...main, options: [], combo: {}, is_default: true } : blank(true)];
+  }
+  const byKey = new Map<string, VariantRow>();
+  const ordered = [...rows].sort((x, y) => Number(Boolean(y.is_default)) - Number(Boolean(x.is_default)));
+  for (const row of ordered) {
+    const mine = new Map((row.options ?? []).map((o) => [norm(o.attribute), o]));
+    const lost = axes.some(([axis, values]) => mine.has(norm(axis))
+      && !values.some((v) => norm(v) === norm(mine.get(norm(axis))!.value)));
+    const values = axes.map(([axis, options]) => {
+      const own = mine.get(norm(axis));
+      return own ? options.find((v) => norm(v) === norm(own.value)) ?? own.value : options[0]!;
+    });
+    const key = values.map(norm).join("|");
+    if (lost || byKey.has(key)) {
+      keep(row);
+      continue;
+    }
+    byKey.set(key, withCombo(row, axes.map(([axis]) => axis), values));
+  }
+  const defaultPrice = (rows.find((r) => r.is_default) ?? rows[0])?.price ?? null;
   const combos = axes.reduce<string[][]>((acc, [, values]) => acc.flatMap((c) => values.map((v) => [...c, v])), [[]]);
-  return combos.filter((combo) => !kept.has(combo.map(norm).join("|")))
-    .map((combo) => ({ label: combo, sku: `${base.value}-${combo.map(code).join("-")}` }));
-});
+  const out = combos.map((combo) => {
+    const found = byKey.get(combo.map(norm).join("|"));
+    if (found) return found;
+    const options = axes.map(([axis], i) => ({ attribute: axis, value: combo[i]! }));
+    const back = stash.get(stashKey(options));
+    if (back) stash.delete(stashKey(options));
+    return withCombo(back ?? { ...blank(false), price: defaultPrice }, axes.map(([axis]) => axis), combo);
+  });
+  const main = Math.max(0, out.findIndex((r) => r.is_default));  // uma padrão só (sem nenhuma, a 1ª)
+  return out.map((r, i) => (Boolean(r.is_default) === (i === main) ? r : { ...r, is_default: i === main }));
+}
+/** A linha com a combinação da grade: `options` (o que a tela mostra) e `combo` (o que vai para o servidor). */
+function withCombo(row: VariantRow, axes: string[], values: string[]): VariantRow {
+  const previous = row.options ?? [];
+  const options = axes.map((attribute, i) => ({
+    attribute, value: values[i]!,
+    value_id: previous.find((o) => norm(o.attribute) === norm(attribute) && norm(o.value) === norm(values[i]!))?.value_id ?? "",
+  }));
+  return { ...row, options, combo: Object.fromEntries(axes.map((a, i) => [a, values[i]!])) };
+}
+
 const byWeight = computed(() => props.context?.sale_method === "weight");
 const keepsStock = computed(() => !["kit", "service"].includes(String(props.context?.type ?? "")));
 
@@ -82,6 +112,10 @@ function blank(isDefault: boolean): VariantRow {
 watch(variable, (isVariable) => {
   if (!isVariable && model.value.length === 0) model.value = [blank(true)];
 }, { immediate: true });
+// Grade mexida (ou virou "Com variação" com a grade já montada): as linhas acompanham na hora.
+watch([grid, variable], ([g, isVariable]) => {
+  if (isVariable && g) model.value = rebuild(model.value, g);
+}, { deep: true });
 
 const DETAIL: FieldDef[] = [
   { name: "images", label: "Fotos desta variação", type: "images", full: true,
@@ -173,28 +207,29 @@ const money = (v: number | null) => (v === null ? null : v.toFixed(2));
 
     <!-- Com grade: uma linha por combinação. -->
     <template v-else>
-      <p v-if="!model.length && !fresh.length" class="muted empty">
-        Nenhuma variante ainda. Monte a grade acima (ex.: Tamanho P, M, G): as combinações aparecem aqui e são criadas ao salvar.
+      <p v-if="!model.length" class="muted empty">
+        Nenhuma variante ainda. Monte a grade acima (ex.: Tamanho P, M, G): cada combinação aparece aqui na hora, já para
+        editar SKU, EAN e preço.
       </p>
-      <div v-if="model.length || fresh.length" class="table" role="table">
+      <div v-if="model.length" class="table" role="table">
         <div class="row head" role="row">
           <span>Variação</span><span>SKU</span><span>EAN</span><span>Preço</span><span>Promocional</span><span>Ativa</span><span />
         </div>
         <template v-for="(row, index) in model" :key="row.id ?? index">
-          <div class="row" :class="{ 'row--open': open.has(index), 'row--off': row.is_active === false, 'row--leaving': leaving.has(index) }"
-               role="row" :title="leaving.has(index) ? 'Sai ao salvar (a grade não tem mais esta combinação)' : undefined">
+          <div class="row" :class="{ 'row--open': open.has(index), 'row--off': row.is_active === false }" role="row">
             <span class="name">
               <button type="button" class="star" :class="{ on: row.is_default }" :title="row.is_default ? 'Variante padrão' : 'Tornar padrão'"
                       @click="setDefault(index)"><i :class="row.is_default ? 'pi pi-star-fill' : 'pi pi-star'" /></button>
               <span class="chips">
-                <Tag v-for="o in row.options ?? []" :key="o.value_id" :value="o.value" severity="secondary" />
+                <Tag v-for="o in row.options ?? []" :key="`${o.attribute}=${o.value}`" :value="o.value" severity="secondary" />
                 <img v-if="photoOf(row)" :src="photoOf(row)" alt="" class="variant-thumb" />
-                <span v-if="!row.options?.length">{{ row.name || "Nova" }}</span>
-                <span v-if="leaving.has(index)" class="pill pill--danger">sai ao salvar</span>
+                <span v-if="!row.options?.length">{{ row.name || "Sem grade" }}</span>
+                <span v-if="!row.id" class="new-pill" title="Criada ao salvar, com o que você digitar aqui">nova</span>
               </span>
             </span>
-            <InputText :model-value="row.sku" size="small" fluid aria-label="SKU" :invalid="!String(row.sku ?? '').trim()"
-                       placeholder="Gerado ao salvar" @update:model-value="update(index, { sku: String($event ?? '') })" />
+            <InputText :model-value="row.sku" size="small" fluid aria-label="SKU" :placeholder="suggestedSku(row)"
+                       :title="row.sku ? undefined : `Vazio = ${suggestedSku(row)}`"
+                       @update:model-value="update(index, { sku: String($event ?? '') })" />
             <InputText :model-value="mainCode(row)" size="small" fluid aria-label="EAN" placeholder="Código de barras"
                        @update:model-value="setMainCode(index, String($event ?? ''))" />
             <InputNumber :model-value="num(row.price)" mode="currency" currency="BRL" locale="pt-BR" size="small" fluid
@@ -216,18 +251,10 @@ const money = (v: number | null) => (v === null ? null : v.toFixed(2));
                        @update:model-value="update(index, { [field.name]: $event })" />
           </div>
         </template>
-        <div v-for="item in fresh" :key="item.sku" class="row row--fresh" role="row">
-          <span class="name">
-            <i class="pi pi-plus-circle fresh-icon" />
-            <span class="chips"><Tag v-for="value in item.label" :key="value" :value="value" severity="info" /></span>
-          </span>
-          <span class="fresh-sku" title="SKU que a variante vai ganhar (pode mudar depois de salvar)">{{ item.sku }}</span>
-          <span class="muted fresh-note">Nova: criada ao salvar com o preço da padrão. O EAN e os detalhes ficam disponíveis depois de salvar.</span>
-        </div>
       </div>
-      <p v-if="fresh.length || leaving.size" class="muted preview-note">
-        <i class="pi pi-info-circle" /> Ao salvar: {{ fresh.length }} {{ fresh.length === 1 ? "variante nova" : "variantes novas" }}<template
-          v-if="leaving.size">, {{ leaving.size }} {{ leaving.size === 1 ? "sai" : "saem" }} (variante com estoque não sai: zere antes)</template>.
+      <p v-if="variable && model.length" class="muted preview-note">
+        <i class="pi pi-info-circle" /> As linhas seguem a grade na hora. Combinação que sai da grade sai ao salvar
+        (variante com estoque não sai: zere antes).
       </p>
     </template>
   </div>
@@ -257,12 +284,8 @@ const money = (v: number | null) => (v === null ? null : v.toFixed(2));
 .actions { display: flex; justify-content: flex-end; }
 .detail { padding: 1rem 0.75rem 1.1rem; border-top: 1px dashed var(--border); background: var(--surface-sunken); }
 .variant-thumb { width: 26px; height: 26px; border-radius: 6px; object-fit: cover; border: 1px solid var(--border-subtle); }
-.row--leaving { background: color-mix(in srgb, var(--danger-subtle) 60%, transparent); }
-.row--leaving .chips :deep(.p-tag) { text-decoration: line-through; }
-.row--fresh { background: color-mix(in srgb, var(--info-subtle) 55%, transparent); }
-.row--fresh .fresh-note { grid-column: span 5; font-size: 12.5px; }
-.fresh-icon { color: var(--info-text); }
-.fresh-sku { font: 600 13px/1.2 var(--font-mono, monospace); color: var(--text-strong); padding-left: 0.6rem; }
+.new-pill { padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--info-subtle);
+            color: var(--info-text); }
 .preview-note { margin: 0; font-size: 12.5px; display: flex; gap: 0.4rem; align-items: center; }
 @media (max-width: 900px) {
   .head { display: none; }

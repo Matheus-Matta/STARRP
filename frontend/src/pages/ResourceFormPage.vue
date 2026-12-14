@@ -35,6 +35,7 @@ import { type DetailView, type FieldDef, newLabel, type ResourceDef } from "@/re
 import { ALL_STORES, useSession } from "@/stores/session";
 import { type Draft, loadDraft, removeDraft, saveDraft } from "@/utils/drafts";
 import { dateTime } from "@/utils/format";
+import { unshownErrors, validate } from "@/utils/validation";
 
 const route = useRoute();
 const router = useRouter();
@@ -44,7 +45,7 @@ const confirm = useConfirm();
 
 const resource = computed(() => findResource(String(route.params.resource)) as ResourceDef);
 const id = computed(() => (route.params.id === "novo" ? null : String(route.params.id)));
-const { values, errors, loading, saving, isNew, load, save, check } = useResourceForm(resource, id);
+const { values, errors, loading, saving, isNew, load, save, check, setErrors } = useResourceForm(resource, id);
 const writeAudience = computed(() => !resource.value.accountAdminOnlyWrite || Boolean(
   session.me?.is_account_admin || session.me?.is_superuser));
 const canCreate = computed(() => writeAudience.value && session.can(`${resource.value.permission}.create`));
@@ -54,6 +55,8 @@ const canWrite = computed(() => !resource.value.readOnly && (isNew.value ? canCr
   && (isNew.value || resource.value.editable !== false) && !resource.value.lockedWhen?.(values.value));
 /** Sem edição (confirmado, só leitura, sem permissão): página de leitura em vez de campos desabilitados. */
 const viewing = computed(() => !isNew.value && !canWrite.value);
+/** Criação em etapas (`resource.wizard`): só no registro novo; na edição são as abas de sempre. */
+const wizardMode = computed(() => Boolean(resource.value.wizard) && isNew.value && canWrite.value);
 const badges = computed(() => (loading.value || isNew.value ? []
   : (resource.value.display?.badges?.(values.value) ?? []).filter((b) => !!b)));
 const snapshot = ref("");
@@ -71,12 +74,14 @@ const draftRecord = computed(() => id.value ?? "novo");
 const draft = ref<Draft | null>(null);
 const leaveTo = ref<string | null>(null);
 let leaving = false;
+let draftTimer: ReturnType<typeof setTimeout> | undefined;
 function keepDraft() {
   // Senha e segredo nunca ficam no navegador (R2-18): o rascunho sobrevive ao logout.
   const secret = new Set(resource.value.fields.filter((f) => f.type === "password").map((f) => f.name));
   const kept = Object.fromEntries(Object.entries(values.value).filter(([name]) => !secret.has(name)
     && !/(password|senha|token|secret)/i.test(name)));
-  saveDraft(draftScope.value, resource.value.name, draftRecord.value, kept, title.value);
+  // `__tab`: a aba (ou etapa) onde a pessoa estava — "Continuar de onde parei" volta para ela.
+  saveDraft(draftScope.value, resource.value.name, draftRecord.value, { ...kept, __tab: activeTab.value }, title.value);
 }
 function dropDraft() {
   removeDraft(draftScope.value, resource.value.name, draftRecord.value);
@@ -100,7 +105,12 @@ function leaveDiscarding() {
 }
 function restoreDraft() {
   if (!draft.value) return;
-  values.value = { ...values.value, ...draft.value.values };
+  const { __tab: savedTab, ...restored } = draft.value.values;
+  values.value = { ...values.value, ...restored };
+  if (typeof savedTab === "string") {
+    tab.value = savedTab;
+    reached.value = Math.max(reached.value, sectionTabs.value.findIndex((t) => t.key === savedTab));
+  }
   draft.value = null;
   notify.success("Rascunho recuperado: revise e salve");
 }
@@ -122,24 +132,35 @@ const listPath = computed(() => `/cadastros/${resource.value.name}`);
 const title = computed(() => {
   if (isNew.value) return newLabel(resource.value);
   const v = values.value;
-  const named = v.name ?? v.display_name ?? v.description ?? v.code ?? v.username ?? v.register_name ?? v.variant_name;
+  const named = v.name ?? v.display_name ?? v.title ?? v.description ?? v.code ?? v.username ?? v.register_name ?? v.variant_name;
   if (named) return String(named);
   const singular = resource.value.singular;
   return v.number ? `${singular[0]!.toUpperCase()}${singular.slice(1)} ${v.number}` : resource.value.title;
 });
 
+/** Campos que este usuário pode ter neste registro (sem olhar o `visible`, que muda enquanto ele digita). */
+const usable = computed(() => resource.value.fields.filter((field) => !(field.createOnly && !isNew.value)
+  && !(field.permission && !session.can(field.permission)) && !(field.module && !session.hasModule(field.module))));
 const sections = computed(() => {
   const groups = new Map<string, FieldDef[]>();
-  for (const field of resource.value.fields) {
+  for (const field of usable.value) {
     if (field.visible && !field.visible(values.value)) continue;
-    if (field.createOnly && !isNew.value) continue;
-    if (field.permission && !session.can(field.permission)) continue;
-    if (field.module && !session.hasModule(field.module)) continue;
     const name = field.section ?? "Dados";
     groups.set(name, [...(groups.get(name) ?? []), field]);
   }
   return [...groups.entries()];
 });
+/** Tamanho de cada seção contando também os campos escondidos agora: a aba não muda ao marcar/desmarcar uma opção. */
+const sectionSize = computed(() => {
+  const sizes = new Map<string, number>();
+  for (const field of usable.value) sizes.set(field.section ?? "Dados", (sizes.get(field.section ?? "Dados") ?? 0) + 1);
+  return sizes;
+});
+/** Campo que só o suporte edita: sempre (`readOnly`) ou só no registro do sistema (`systemLocked`). */
+const locks = (field: FieldDef) => Boolean(field.readOnly || (field.systemLocked && values.value.is_system));
+/** Erro de campo que não está na tela: o aviso do topo diz qual é. */
+const unshown = computed(() => unshownErrors(resource.value.fields,
+  new Set(sections.value.flatMap(([, fields]) => fields.map((f) => f.name))), errors.value));
 /** Quantas seções e campos o skeleton desenha: o mesmo formato da tela pronta. */
 const skeletonSections = computed(() => {
   const counts = new Map<string, number>();
@@ -154,17 +175,25 @@ const tab = ref(typeof route.query.aba === "string" ? route.query.aba : "");
  * Seções em abas. Seção pequena (até SMALL campos: Imagens, Descrição, Ficha técnica...) entra na aba da anterior:
  * aba só com um ou dois campos obrigaria a pessoa a ficar trocando. O nome da aba cita as seções dela (até 3:
  * "Crédito, Endereços e Metacampos"); com mais, fica o da primeira (Identificação, no produto).
+ * Seção com `tab` no cadastro vai para a aba com esse nome (ex.: tudo do usuário numa aba só).
  */
 const SMALL = 2;
 const sectionTab = computed(() => {
   const owner = new Map<string, string>();
   let current = "";
-  for (const [name, fields] of sections.value) {
-    if (!current || fields.length > SMALL) current = name;
+  for (const [name] of sections.value) {
+    const fixed = resource.value.sections?.[name]?.tab;
+    if (fixed) {
+      owner.set(name, fixed);
+      continue;
+    }
+    // Em etapas, cada seção é um passo (sem juntar as pequenas).
+    if (!current || wizardMode.value || (sectionSize.value.get(name) ?? 0) > SMALL) current = name;
     owner.set(name, current);
   }
   return owner;
 });
+const fixedTabs = computed(() => new Set(Object.values(resource.value.sections ?? {}).map((s) => s.tab).filter(Boolean)));
 const sectionTabs = computed<Tab[]>(() => {
   if (viewing.value) return [{ key: "dados", label: "Dados" }];
   const tabs = new Map<string, Tab & { names: string[] }>();
@@ -176,7 +205,7 @@ const sectionTabs = computed<Tab[]>(() => {
     tabs.set(head, tab);
   }
   return [...tabs.values()].map(({ names, ...tab }) => ({
-    ...tab, label: names.length > 3 ? names[0]! : names.length === 1 ? names[0]!
+    ...tab, label: fixedTabs.value.has(tab.label) ? tab.label : names.length > 3 ? names[0]! : names.length === 1 ? names[0]!
       : `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`,
   }));
 });
@@ -210,13 +239,51 @@ const activeViews = computed(() => tabs.value.find((t) => t.key === activeTab.va
 const onSections = computed(() => sectionTabs.value.some((t) => t.key === activeTab.value));
 watch([resource, id], () => (tab.value = ""));
 
-/** Seção que é só um editor de texto: o editor vira o próprio cartão (sem caixa dentro de caixa). */
-const isBare = (fields: FieldDef[]) => fields.length === 1 && fields[0]!.type === "richtext";
+/*
+ * Etapas (`resource.wizard`): as abas viram passos numerados. "Próximo" confere só os campos do passo; o passo já
+ * visitado (`reached`) abre com um clique. O rascunho é guardado ao trocar de passo e a cada pausa na digitação.
+ */
+const stepIndex = computed(() => Math.max(0, sectionTabs.value.findIndex((t) => t.key === activeTab.value)));
+const lastStep = computed(() => stepIndex.value >= sectionTabs.value.length - 1);
+const reached = ref(0);
+watch([resource, id], () => (reached.value = 0));
+function goStep(index: number) {
+  const target = sectionTabs.value[index];
+  if (!target) return;
+  reached.value = Math.max(reached.value, index);
+  tab.value = target.key;
+  if (dirty.value) keepDraft();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+async function nextStep() {
+  (document.activeElement as HTMLElement | null)?.blur();  // número só entrega o valor ao perder o foco
+  await nextTick();
+  const fields = sections.value.filter(([name]) => `s:${sectionTab.value.get(name)}` === activeTab.value).flatMap(([, f]) => f);
+  const found = validate(fields, values.value);
+  setErrors(found);
+  if (Object.keys(found).length) return notify.warn("Confira os campos destacados.");
+  goStep(stepIndex.value + 1);
+}
+watch(values, () => {
+  if (!wizardMode.value) return;
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => wizardMode.value && dirty.value && !saving.value && keepDraft(), 1500);
+}, { deep: true });
+onBeforeUnmount(() => clearTimeout(draftTimer));
+
+/** Seção que é só um editor (texto, montador de formulário): o editor vira o próprio cartão (sem caixa dentro de caixa). */
+const isBare = (fields: FieldDef[]) => fields.length === 1 && ["richtext", "form-builder"].includes(fields[0]!.type);
 
 /** Valores que um campo trouxe (o CEP com o endereço): só entram os campos que este cadastro tem. */
 function fill(patch: Record<string, string>) {
   const names = new Set(resource.value.fields.map((f) => f.name));
   values.value = { ...values.value, ...Object.fromEntries(Object.entries(patch).filter(([k, v]) => names.has(k) && v)) };
+}
+
+/** Valores que um campo mudou (o montador edita título, subtítulo e capa no topo): entram mesmo vazios. */
+function patch(changes: Record<string, unknown>) {
+  const names = new Set(resource.value.fields.map((f) => f.name));
+  values.value = { ...values.value, ...Object.fromEntries(Object.entries(changes).filter(([k]) => names.has(k))) };
 }
 
 async function reload(force = false) {
@@ -238,6 +305,7 @@ const storeMissing = ref(false);
 
 async function submit(another = false) {
   if (saving.value || !canWrite.value) return;
+  if (wizardMode.value && !lastStep.value) return void nextStep();  // Enter/Ctrl+S no meio das etapas: avança
   if (pickStore.value && !values.value.store) {
     storeMissing.value = true;
     return notify.warn("Escolha a filial no topo.", "Em \"Todas as filiais\", diga de qual filial é este cadastro.");
@@ -253,6 +321,7 @@ async function submit(another = false) {
       if (wrong && wrong.key !== activeTab.value) tab.value = wrong.key;
       return notify.warn("Confira os campos destacados.");
     }
+    clearTimeout(draftTimer);
     dropDraft();  // salvou de verdade: o rascunho não serve mais
     snapshot.value = JSON.stringify(values.value);
     notify.success(isNew.value ? "Cadastro criado" : "Alterações salvas");
@@ -350,7 +419,16 @@ onBeforeUnmount(() => clearInterval(pollTimer));
       </div>
     </header>
 
-    <nav v-if="!loading && tabs.length > 1" class="ftabs" aria-label="Partes do cadastro">
+    <ol v-if="!loading && wizardMode && sectionTabs.length > 1" class="fsteps" aria-label="Etapas do cadastro">
+      <li v-for="(t, i) in sectionTabs" :key="t.key" class="fstep"
+          :class="{ 'fstep--on': i === stepIndex, 'fstep--done': i < stepIndex, 'fstep--error': t.error }">
+        <button type="button" :disabled="i > reached" :aria-current="i === stepIndex ? 'step' : undefined" @click="goStep(i)">
+          <span class="fstep__n"><i v-if="i < stepIndex && !t.error" class="pi pi-check" /><template v-else>{{ i + 1 }}</template></span>
+          {{ t.label }}
+        </button>
+      </li>
+    </ol>
+    <nav v-else-if="!loading && tabs.length > 1" class="ftabs" aria-label="Partes do cadastro">
       <template v-for="t in tabs" :key="t.key">
         <button type="button" class="ftab" :class="{ 'ftab--active': activeTab === t.key }"
                 :aria-current="activeTab === t.key ? 'page' : undefined" @click="tab = t.key">
@@ -372,6 +450,7 @@ onBeforeUnmount(() => clearInterval(pollTimer));
     <Message v-if="errorCount" severity="error" :closable="false">
       {{ errorCount === 1 ? "1 campo precisa de atenção." : `${errorCount} campos precisam de atenção.` }}
       <span v-if="errors.non_field_errors || errors.detail"> {{ errors.non_field_errors || errors.detail }}</span>
+      <span v-for="line in unshown" :key="line" class="unshown">{{ line }}</span>
     </Message>
 
     <div v-if="loading" class="sections" aria-busy="true" aria-label="Carregando">
@@ -398,7 +477,7 @@ onBeforeUnmount(() => clearInterval(pollTimer));
         <div class="fsec__card grid-form" :class="{ 'fsec__card--bare': isBare(fields) }">
           <FormField v-for="field in fields" :key="field.name" v-model="values[field.name]" :field="field" :bare="isBare(fields)"
                      :error="errors[field.name]" :context="values"
-                     :disabled="!canWrite || (field.readOnly && !session.me?.is_superuser)" @reload="reload(true)" @fill="fill"
+                     :disabled="!canWrite || (locks(field) && !session.me?.is_superuser)" @reload="reload(true)" @fill="fill" @patch="patch"
                      @check="check(field.name)" />
         </div>
       </section>
@@ -427,19 +506,30 @@ onBeforeUnmount(() => clearInterval(pollTimer));
     <footer v-if="canWrite || (!isNew && canDelete)" class="savebar" :class="{ 'savebar--dirty': dirty }">
       <span v-if="canWrite" class="savebar__status">
         <i :class="dirty ? 'pi pi-circle-fill' : 'pi pi-check-circle'" />
-        <span>{{ dirty ? "Alterações não salvas" : isNew ? "Novo cadastro" : "Tudo salvo" }}</span>
-        <kbd class="kbd hint">Ctrl S</kbd><span class="hint">salva</span>
+        <span v-if="wizardMode">Etapa {{ stepIndex + 1 }} de {{ sectionTabs.length }} · o rascunho é guardado sozinho</span>
+        <span v-else>{{ dirty ? "Alterações não salvas" : isNew ? "Novo cadastro" : "Tudo salvo" }}</span>
+        <kbd class="kbd hint">Ctrl S</kbd><span class="hint">{{ wizardMode && !lastStep ? "avança" : "salva" }}</span>
       </span>
       <div class="savebar__buttons">
-        <Button v-if="!isNew && canDelete && resource.deletable !== false && !(resource.systemData && !session.me?.is_superuser)"
+        <Button v-if="!isNew && canDelete && resource.deletable !== false && !((resource.systemData || values.is_system) && !session.me?.is_superuser)"
                 icon="pi pi-trash" severity="danger" text size="small" aria-label="Excluir" title="Excluir" @click="remove" />
-        <Button v-if="canWrite && dirty" label="Guardar rascunho" icon="pi pi-bookmark" severity="secondary" text size="small"
-                title="Guarda as alterações neste navegador para terminar depois" class="another" :disabled="saving"
-                @click="leaveKeepingDraft" />
-        <Button v-if="canWrite && canCreate" label="Salvar e novo" severity="secondary" size="small" title="Ctrl+Enter"
-                class="another" :disabled="saving" @click="submit(true)" />
-        <Button v-if="canWrite" type="submit" label="Salvar" icon="pi pi-check" size="small" :loading="saving" title="Ctrl+S"
-                :disabled="!dirty && !isNew" />
+        <Button v-if="canWrite && dirty" :label="wizardMode ? 'Guardar rascunho e sair' : 'Guardar rascunho'" icon="pi pi-bookmark"
+                severity="secondary" text size="small" title="Guarda as alterações neste navegador para terminar depois"
+                class="another" :disabled="saving" @click="leaveKeepingDraft" />
+        <template v-if="wizardMode">
+          <Button v-if="stepIndex > 0" label="Voltar" icon="pi pi-arrow-left" severity="secondary" size="small"
+                  @click="goStep(stepIndex - 1)" />
+          <Button v-if="!lastStep" label="Próximo" icon="pi pi-arrow-right" icon-pos="right" size="small" title="Ctrl+S"
+                  @click="nextStep" />
+          <Button v-else type="submit" :label="resource.wizard?.finish ?? 'Salvar'" icon="pi pi-check" size="small"
+                  :loading="saving" title="Ctrl+S" />
+        </template>
+        <template v-else>
+          <Button v-if="canWrite && canCreate" label="Salvar e novo" severity="secondary" size="small" title="Ctrl+Enter"
+                  class="another" :disabled="saving" @click="submit(true)" />
+          <Button v-if="canWrite" type="submit" label="Salvar" icon="pi pi-check" size="small" :loading="saving" title="Ctrl+S"
+                  :disabled="!dirty && !isNew" />
+        </template>
       </div>
     </footer>
 
@@ -458,6 +548,8 @@ onBeforeUnmount(() => clearInterval(pollTimer));
 </template>
 
 <style scoped>
+/* Campo com erro que não aparece na tela: uma linha por campo, com o nome dele. */
+.unshown { display: block; margin-top: 2px; font-weight: 400; }
 /* Largura toda e altura mínima da tela: o rodapé de salvar fica sempre embaixo. */
 .form-page { max-width: none; padding-bottom: 0; min-height: calc(100dvh - var(--topbar-h)); }
 .draft-banner {
@@ -494,6 +586,23 @@ h1 { font: 600 15px/1.2 var(--font-sans); white-space: nowrap; overflow: hidden;
 .ftab:hover { color: var(--text-strong); }
 .ftab--active { color: var(--text-strong); border-bottom-color: var(--text-strong); }
 .ftab__error { width: 6px; height: 6px; border-radius: 50%; background: var(--danger); }
+/* Etapas (criação em passos): número, nome e a linha que liga um passo ao outro. */
+.fsteps { display: flex; gap: 6px; margin: -0.25rem 0 0; padding: 0 0 10px; list-style: none; overflow-x: auto;
+          border-bottom: 1px solid var(--border); scrollbar-width: none; }
+.fstep { display: flex; align-items: center; gap: 6px; flex: none; }
+.fstep + .fstep::before { content: ""; width: 28px; height: 2px; border-radius: 2px; background: var(--border); }
+.fstep--done + .fstep::before, .fstep--on::before { background: var(--brand); }
+.fstep button { display: inline-flex; align-items: center; gap: 8px; padding: 4px 8px 4px 4px; border: 0; border-radius: 999px;
+                background: none; color: var(--text-muted); font: 500 13px/1 var(--font-sans); cursor: pointer; white-space: nowrap; }
+.fstep button:disabled { cursor: default; opacity: 0.7; }
+.fstep button:not(:disabled):hover { background: var(--surface-sunken); color: var(--text-strong); }
+.fstep__n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700;
+            border: 1.5px solid var(--border); background: var(--surface-card); }
+.fstep__n i { font-size: 11px; }
+.fstep--on button { color: var(--text-strong); font-weight: 600; }
+.fstep--on .fstep__n { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+.fstep--done .fstep__n { border-color: var(--brand); color: var(--text-brand); }
+.fstep--error .fstep__n { border-color: var(--danger); color: var(--danger-text); }
 /* Seção = coluna explicativa (esquerda) + cartão com os campos (direita). */
 /* Seção = título com explicação em cima + cartão com os campos embaixo (largura toda). */
 .fsec { display: flex; flex-direction: column; gap: 0.6rem; padding: 1rem 0 0; }

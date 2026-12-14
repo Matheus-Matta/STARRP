@@ -30,10 +30,14 @@ export class ApiError extends Error {
   }
 }
 
+/** O primeiro texto de erro: numa lista de itens (`[{}, {"value": [...]}]`), o do primeiro item que tem erro. */
 function firstText(value: unknown): string {
   if (typeof value === "string") return value;
-  if (Array.isArray(value)) return firstText(value[0]);
-  if (value && typeof value === "object") return firstText(Object.values(value)[0]);
+  const inner = Array.isArray(value) ? value : value && typeof value === "object" ? Object.values(value) : [];
+  for (const item of inner) {
+    const text = firstText(item);
+    if (text) return text;
+  }
   return "";
 }
 
@@ -43,7 +47,10 @@ function flatten(value: unknown, prefix = ""): FieldErrors {
   for (const [key, inner] of Object.entries(value)) {
     const name = prefix ? `${prefix}.${key}` : key;
     if (inner && typeof inner === "object" && !Array.isArray(inner)) Object.assign(out, flatten(inner, name));
-    else out[name] = firstText(inner);
+    // Lista de linhas (`[{}, {"value": [...]}]`): cada linha com erro vira "<campo>.<índice>.<subcampo>".
+    else if (Array.isArray(inner) && inner.some((row) => row && typeof row === "object" && !Array.isArray(row))) {
+      inner.forEach((row, index) => Object.assign(out, flatten(row, `${name}.${index}`)));
+    } else out[name] = firstText(inner);
   }
   return out;
 }

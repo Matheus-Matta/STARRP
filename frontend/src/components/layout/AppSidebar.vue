@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Menu em duas barras.
- * - Principal (estreita): marca, busca, notificações, Cosmos; Início (sem secundária) e PDV; o ícone
+ * - Principal (estreita): marca, busca, notificações, Cosmos; Início (sem secundária), PDV, Tarefas (módulo
+ *   `boards`) e a Agenda (abre por cima da tela, sem trocar de página nem abrir a secundária); o ícone
  *   de cada categoria (nome no tooltip), o botão de encolher a secundária e o usuário no rodapé.
  * - Secundária: a filial ativa, os itens da categoria escolhida (Financeiro → contas a pagar, a receber...) e,
  *   depois de um separador, os relatórios dela (Financeiro → DRE, fluxo de caixa...);
@@ -19,6 +20,7 @@ import AppIcon from "@/components/common/AppIcon.vue";
 import { usePrefetch } from "@/composables/usePrefetch";
 import { BRANDS, useTheme } from "@/composables/useTheme";
 import { useNotify } from "@/composables/useNotify";
+import { useAgenda } from "@/stores/agenda";
 import { useCosmos } from "@/stores/cosmos";
 import { LOGOUT_FAILED, useSession } from "@/stores/session";
 
@@ -32,6 +34,7 @@ const emit = defineEmits<{ close: []; search: []; secondary: [open: boolean] }>(
 const vTooltip = Tooltip;
 const session = useSession();
 const cosmos = useCosmos();
+const agenda = useAgenda();
 const route = useRoute();
 const router = useRouter();
 const queryClient = useQueryClient();
@@ -157,6 +160,14 @@ const userItems = computed(() => [
         <RouterLink v-if="pdv" v-tooltip.right="'PDV'" :to="pdv.to" class="rail-btn" aria-label="PDV" @click="emit('close')">
           <i :class="pdv.icon" />
         </RouterLink>
+        <RouterLink v-if="session.hasModule('boards')" v-tooltip.right="'Tarefas'" to="/tarefas" class="rail-btn"
+                    :class="{ 'rail-btn--active': isActive('/tarefas') }" aria-label="Tarefas" @click="goHome">
+          <i class="pi pi-check-square" />
+        </RouterLink>
+        <button v-tooltip.right="'Agenda'" type="button" class="rail-btn" :class="{ 'rail-btn--on': agenda.open }"
+                aria-label="Abrir a agenda" :aria-pressed="agenda.open" @click="agenda.toggle(); emit('close')">
+          <i class="pi pi-calendar" />
+        </button>
       </div>
       <nav class="rail__groups" aria-label="Categorias">
         <button v-for="group in groups" :key="group.label" v-tooltip.right="group.label" type="button"

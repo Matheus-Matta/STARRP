@@ -26,7 +26,8 @@ const danfe = (auto: boolean) => async ({ id, values }: { id: string; values: Re
 
 export const environment = choices({ "1": "Produção", "2": "Homologação" });
 export const provider = choices({ manual: "Manual (sem transmissão)", focus_nfe: "Focus NFe", acbrlib: "ACBrLib" });
-export const crt = choices({ "1": "Simples Nacional", "2": "Simples - excesso de sublimite", "3": "Regime normal" });
+export const crt = choices({ "1": "Simples Nacional", "2": "Simples - excesso de sublimite", "3": "Regime normal",
+                             "4": "MEI (Simples Nacional)" });
 
 export const nfeStage = choices({
   summary: "Só resumo", pending_mapping: "Vincular itens", checking: "Em conferência",

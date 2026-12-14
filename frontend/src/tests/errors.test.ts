@@ -23,4 +23,11 @@ describe("erros da API", () => {
     expect(toApiError(axiosError(null, 0, "ECONNABORTED")).code).toBe("timeout");
     expect(toApiError(axiosError(null, 0, "ERR_NETWORK")).code).toBe("network");
   });
+
+  it("erro dentro de um item da lista traz o texto do item com erro (não vazio)", () => {
+    const body = { error: { code: "invalid", message: { pay_items: [{}, { value: ["Informe o valor."] }] } } };
+    const api = toApiError(axiosError(body, 400));
+    expect(api.fields).toEqual({ "pay_items.1.value": "Informe o valor." });
+    expect(api.message).toBe("Informe o valor.");
+  });
 });

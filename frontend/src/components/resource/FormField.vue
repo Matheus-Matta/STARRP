@@ -31,6 +31,9 @@ import MetafieldsField from "./MetafieldsField.vue";
 import PromotionRulesField from "./PromotionRulesField.vue";
 import ProposalOptionsField from "@/components/proposals/ProposalOptionsField.vue";
 import ServiceOrderItemsField from "@/components/serviceOrders/ServiceOrderItemsField.vue";
+import FormBuilderField from "@/components/hr/FormBuilderField.vue";
+import LeaveBalanceField from "@/components/hr/LeaveBalanceField.vue";
+import PayItemsField from "@/components/hr/PayItemsField.vue";
 import PermissionMatrixField from "./PermissionMatrixField.vue";
 import TagsInput from "./TagsInput.vue";
 import ZipRangesField from "./ZipRangesField.vue";
@@ -49,7 +52,8 @@ const model = defineModel<unknown>();
 /** `reload`: o campo mudou dados no servidor (baixa de parcela) e o formulário precisa reler. */
 /** `fill`: o campo preencheu outros (o CEP traz rua, bairro, cidade, UF e IBGE). */
 /** `check`: o usuário saiu do campo; o formulário confere o valor na hora (máscara, dígito verificador). */
-const emit = defineEmits<{ reload: []; fill: [values: Record<string, string>]; check: [] }>();
+/** `patch`: o campo mudou outros campos, inclusive para vazio (o montador edita o título e a capa no próprio topo). */
+const emit = defineEmits<{ reload: []; fill: [values: Record<string, string>]; check: []; patch: [values: Record<string, unknown>] }>();
 
 /**
  * Máscara do campo: a declarada, ou a do tipo. Documento depende do tipo de pessoa
@@ -102,10 +106,11 @@ const suffix = computed(() => {
 const decimals = computed(() => ({ money: 2, percent: 2, quantity: 3, measure: 1, number: 0 })[props.field.type as string] ?? 0);
 const WIDE = ["textarea", "barcodes", "variants", "volumes", "grid", "stock-items", "installments", "installment-plan", "images", "richtext",
               "addresses", "zip-ranges", "metafields", "promotion-rules", "permission-matrix", "proposal-options",
-              "service-order-items"];
+              "service-order-items", "pay-items", "form-builder", "leave-balance"];
 /** Campos que já são um bloco com títulos próprios: sem o rótulo de cima. */
 const SELF_LABELED = ["variants", "stock-items", "installments", "installment-plan", "images", "addresses", "zip-ranges", "metafields",
-                      "promotion-rules", "permission-matrix", "proposal-options", "service-order-items"];
+                      "promotion-rules", "permission-matrix", "proposal-options", "service-order-items", "pay-items",
+                      "form-builder", "leave-balance"];
 // Texto longo ocupa a linha toda, a não ser que o cadastro peça uma largura (dois lado a lado).
 const sizeClass = computed(() => (props.field.full || (WIDE.includes(props.field.type)
   && !(props.field.type === "textarea" && props.field.span)) ? "full" : props.field.span ? `span-${props.field.span}` : ""));
@@ -233,6 +238,10 @@ const color = computed({
     <PromotionRulesField v-else-if="field.type === 'promotion-rules'" v-model="model as never" :disabled="disabled" />
     <ProposalOptionsField v-else-if="field.type === 'proposal-options'" v-model="model as never" :disabled="disabled" />
     <ServiceOrderItemsField v-else-if="field.type === 'service-order-items'" v-model="model as never" :disabled="disabled" />
+    <PayItemsField v-else-if="field.type === 'pay-items'" v-model="model as never" :disabled="disabled" :error="error" />
+    <LeaveBalanceField v-else-if="field.type === 'leave-balance'" :context="context" />
+    <FormBuilderField v-else-if="field.type === 'form-builder'" v-model="model as never" :disabled="disabled" :context="context"
+                      :error="error" @patch="emit('patch', $event)" />
     <PermissionMatrixField v-else-if="field.type === 'permission-matrix'" v-model="model as string[]"
                            :context="context" :disabled="disabled" />
     <MetafieldsField v-else-if="field.type === 'metafields'" v-model="model as never" :owner="field.owner ?? 'product'"

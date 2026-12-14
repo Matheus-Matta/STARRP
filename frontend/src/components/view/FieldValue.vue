@@ -87,6 +87,29 @@ const TABLES: Record<string, { columns: ColumnDef[]; rows: (v: Row[]) => Row[] }
     rows: (v) => v.map((i) => ({ ...i, name: i.description || i.variant_name,
       total: (Number(i.quantity) * Number(i.unit_price)).toFixed(2) })),
   },
+  "pay-items": {
+    columns: [
+      { key: "name", label: "Nome", title: true }, { key: "kind", label: "Tipo" }, { key: "how", label: "Valor" },
+    ],
+    rows: (v) => v.map((i) => ({ ...i, kind: i.kind === "charge" ? "Encargo" : "Benefício",
+      how: i.calc === "percent" ? `${Number(i.value).toLocaleString("pt-BR")}% do salário`
+        : `R$ ${Number(i.value).toFixed(2).replace(".", ",")} por mês` })),
+  },
+  "form-builder": {
+    columns: [
+      { key: "n", label: "Nº" }, { key: "label", label: "Pergunta", title: true }, { key: "kind", label: "Resposta" },
+      { key: "req", label: "Obrigatória" },
+    ],
+    // Blocos de conteúdo (título, parágrafo, aviso...) entram na ordem, com o texto deles no lugar da pergunta.
+    rows: (v) => v.map((q, i) => ({ ...q, n: i + 1, label: q.label || q.text || (q.type === "description" ? "Sobre a vaga" : "—"),
+      req: ["heading", "paragraph", "description", "notice", "image"].includes(q.type) ? "—" : q.required ? "Sim" : "Não",
+      kind: ({ short_text: "Texto curto", long_text: "Texto longo", email: "E-mail", phone: "Telefone", number: "Número",
+               date: "Data", select: "Escolha única", checkboxes: "Várias escolhas", file: "Arquivo",
+               heading: "Bloco: título", paragraph: "Bloco: parágrafo", description: "Bloco: descrição da vaga",
+               notice: "Bloco: aviso", image: "Bloco: imagem" } as Record<string, string>)[q.type]
+        + (q.options?.length ? `: ${q.options.join(", ")}` : "")
+        + (q.accept?.length ? ` (${q.accept.join(", ")})` : "") })),
+  },
   "promotion-rules": {
     columns: [
       { key: "position", label: "Prioridade" }, { key: "name", label: "Regra", title: true },

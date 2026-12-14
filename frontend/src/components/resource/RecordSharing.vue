@@ -2,7 +2,7 @@
 /**
  * Aba "Compartilhamento" de qualquer cadastro: quem criou e quem alterou por último, o responsável, quem acompanha
  * e o "Enviar" (WhatsApp, e-mail, copiar o resumo ou o link interno).
- * Quem entra é avisado nas notificações. Não muda quem pode ver o registro (isso continua pelo cargo).
+ * Quem entra é avisado nas notificações. Não muda quem pode ver o registro (isso continua pelo perfil de acesso).
  * Cada troca salva na hora (não depende do "Salvar" do formulário) e vai para o histórico.
  */
 import Button from "primevue/button";
@@ -96,7 +96,7 @@ async function save(body: { responsible?: string | null; followers?: string[] })
           <small class="muted">Quem precisa acompanhar. Também é avisado.</small>
         </label>
       </div>
-      <p class="muted note"><i class="pi pi-info-circle" /> Quem pode ver o registro continua definido pelo cargo de cada usuário.</p>
+      <p class="muted note"><i class="pi pi-info-circle" /> Quem pode ver o registro continua definido pelo perfil de acesso de cada usuário.</p>
 
       <div class="send">
         <span class="share__label">Enviar</span>

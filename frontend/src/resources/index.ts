@@ -6,6 +6,9 @@ import {
   cashSessions, financialCategories, installments, payables, receivables, recurringTitles, transactions,
 } from "./finance";
 import { fiscalConfigs, inboundNfes, invoices } from "./fiscal";
+import {
+  absences, departments, employees, hrEvents, jobApplications, jobPositions, payrollCharges, recruitmentForms, vacations,
+} from "./hr";
 import { customerGroups, customers, suppliers } from "./partners";
 import { competitorPrices, priceChecks } from "./pricing";
 import { proposals } from "./proposals";
@@ -48,6 +51,8 @@ export const resources: ResourceDef[] = [
   financialCategories,
   // Fiscal
   invoices, fiscalConfigs, fiscalProfiles,
+  // RH
+  employees, vacations, absences, hrEvents, jobPositions, departments, payrollCharges, recruitmentForms, jobApplications,
   // Configurações
   stores, storeRules, users, roles, backgroundTasks, cosmosTasks,
 ];

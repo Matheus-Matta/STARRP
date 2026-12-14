@@ -41,7 +41,10 @@ export type FieldType =
   | "proposal-options"
   // Ordem de serviço: peças e mão de obra do orçamento.
   | "service-order-items"
-  // Cargos: matriz Ver / Criar / Editar / Excluir e ações especiais.
+  // RH: benefícios/encargos do funcionário; perguntas do formulário de recrutamento (montador estilo Google Forms);
+  // saldo de férias do funcionário escolhido (só mostra, não é dado).
+  | "pay-items" | "form-builder" | "leave-balance"
+  // Perfis de acesso: matriz Ver / Criar / Editar / Excluir e ações especiais.
   | "permission-matrix";
 
 export type FieldDef = {
@@ -86,8 +89,10 @@ export type FieldDef = {
   /** O formulário só mostra o campo a quem tem esta permissão e este módulo (o backend confere de novo). */
   permission?: string;
   module?: string;
-  /** Só o suporte (superusuário) edita: para a conta aparece travado (ex.: permissões do cargo fixo). */
+  /** Só o suporte (superusuário) edita: para a conta aparece travado (ex.: permissões do perfil de acesso fixo). */
   readOnly?: boolean;
+  /** Travado só nos registros do sistema (`is_system`): no que a conta criou, edita normal (ex.: nome do perfil). */
+  systemLocked?: boolean;
   /** Metacampos: de quem são as definições (Configurações → Campos personalizados). */
   owner?: "product" | "customer" | "sale";
 };
@@ -267,7 +272,12 @@ export type FormAction = {
     auto?: (ctx: FormActionContext) => Promise<boolean> };
 };
 
-export type SectionDef = { description?: string; icon?: string };
+export type SectionDef = {
+  description?: string;
+  icon?: string;
+  /** Aba onde a seção fica: seções com o mesmo `tab` aparecem juntas (cada uma com o título dela). */
+  tab?: string;
+};
 
 type Row = Record<string, unknown>;
 
@@ -321,6 +331,8 @@ export type ResourceDef = {
   endpoint: string;
   /** Área de permissão do backend: `<area>.view/create/update/delete`. */
   permission: string;
+  /** Permissão A MAIS para ver o cadastro (menu, rota e busca). Ex.: encargos do RH só com "hr.view_salaries". */
+  requires?: string;
   module?: string;
   icon: string;
   group: string;
@@ -363,6 +375,12 @@ export type ResourceDef = {
   beforeHistory?: Component;
   /** `false`: sem as abas comuns (Histórico, Documentos, Compartilhamento) — o registro tem o próprio histórico. */
   recordTabs?: boolean;
+  /**
+   * Criação em ETAPAS: cada seção vira um passo (Voltar / Próximo). O passo só avança com os campos dele certos, o
+   * rascunho é guardado sozinho (com a etapa onde parou) e "Salvar" aparece só no último. Na edição, volta às abas.
+   * `finish`: texto do botão do último passo.
+   */
+  wizard?: { finish?: string };
   /** Registro de UMA filial: ao criar, o topo mostra "Filial" (já com a filial ativa; obrigatória em "Todas"). */
   storePicker?: boolean;
   /** Tags do registro em chips ao lado do título (salvas na hora). O valor é a família das sugestões. */

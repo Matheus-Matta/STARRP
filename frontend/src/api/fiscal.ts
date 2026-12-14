@@ -28,11 +28,12 @@ export type StoreFiscal = {
     provider: string; local_fiscal_enabled: boolean; local_fiscal_contingency: boolean; csc_id: string;
     has_csc_token: boolean; has_certificate: boolean; certificate_name: string; certificate_cnpj: string;
     certificate_valid_until: string | null; certificate_days: number | null; default_profile: string | null; stores: string[];
+    mei_consumer_without_invoice: boolean;
   };
 };
 export type StoreFiscalInput = Partial<{
   environment: string; crt: string; local_fiscal_enabled: boolean; local_fiscal_contingency: boolean;
-  csc_id: string; csc_token: string; default_profile: string | null;
+  csc_id: string; csc_token: string; default_profile: string | null; mei_consumer_without_invoice: boolean;
 }>;
 
 /** Aba "Nota fiscal" da filial: grava nos dados fiscais vinculados (cria pelo CNPJ da filial se faltar). */

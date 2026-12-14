@@ -8,12 +8,14 @@
  * telas principais baixado quando o navegador fica ocioso. A barra de
  * progresso só aparece se a rota demorar mais de 150 ms.
  */
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 
+import CalendarOverlay from "@/components/agenda/CalendarOverlay.vue";
 import CosmosWidget from "@/components/cosmos/CosmosWidget.vue";
 import { usePrefetch } from "@/composables/usePrefetch";
 import { findResource } from "@/resources";
+import { useAgenda } from "@/stores/agenda";
 import { useSession } from "@/stores/session";
 
 import AppSidebar from "./AppSidebar.vue";
@@ -35,6 +37,15 @@ const loading = ref(false);
 const route = useRoute();
 const router = useRouter();
 const session = useSession();
+const agenda = useAgenda();
+/** Link da notificação de evento (`?agenda=AAAA-MM-DD`): abre a agenda nesse dia, por cima da tela. */
+watch(() => route.query.agenda, (day) => {
+  if (typeof day !== "string") return;
+  agenda.openAt(day);
+  const rest = { ...route.query };
+  delete rest.agenda;
+  router.replace({ query: rest });
+}, { immediate: true });
 /** Dias que faltam do teste grátis (null fora do teste). O bloqueio de verdade é no backend. */
 const trialDays = computed(() => {
   const ends = session.me?.account?.trial_ends_at;
@@ -106,6 +117,7 @@ const title = computed(() => {
       </main>
     </div>
     <CommandPalette v-model:open="paletteOpen" />
+    <CalendarOverlay />
     <!-- Cosmos: administrador sempre vê; os demais dependem da opção no cadastro do usuário. -->
     <CosmosWidget v-if="!route.meta.hideCosmos && session.me?.can_use_cosmos" />
   </div>

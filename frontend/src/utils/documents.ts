@@ -1,7 +1,7 @@
 /** CPF e CNPJ: só dígitos, com conferência do dígito verificador. */
 export const onlyDigits = (value: string) => value.replace(/\D/g, "");
 
-function cpfOk(cpf: string) {
+export function cpfOk(cpf: string) {
   if (cpf.length !== 11 || /^(\d)\1+$/.test(cpf)) return false;
   for (const size of [9, 10]) {
     let sum = 0;

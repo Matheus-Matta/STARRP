@@ -8,6 +8,7 @@ import { ApiError } from "@/api/errors";
 import { financeApi } from "@/api/operations";
 import { resourceApi } from "@/api/resource";
 import { openPrint } from "@/utils/print";
+import { money } from "@/utils/format";
 
 import { saleColumns } from "./sales";
 import { choices, type ColumnDef, defineResource, type FieldDef, linkTo, type ResourceDef, rowsOf, type Tone, yesNo } from "./types";
@@ -151,7 +152,7 @@ function titles(kind: "receivable" | "payable"): ResourceDef {
       children: async (row) => {
         const found = (await resourceApi.list("/finance/installments/", { title: String(row.id), ordering: "number", page_size: 200 })).results;
         return found.map((i) => ({ id: i.id, description: `Parcela ${i.number}/${found.length}`, next_due: i.due_date,
-                                   total: i.amount, open_amount: i.status === "cancelled" ? "0.00" : String(i.balance ?? i.amount), status: i.status }));
+                                   discount_total: i.discount, net_total: i.net_amount ?? i.amount, open_amount: i.status === "cancelled" ? "0.00" : String(i.balance ?? i.amount), status: i.status }));
       },
     },
     display: {
@@ -160,9 +161,11 @@ function titles(kind: "receivable" | "payable"): ResourceDef {
         v.boleto ? { label: `Boleto: ${boletoMark.map[String(v.boleto)]}`, tone: boletoTones[String(v.boleto)],
                      icon: "pi pi-barcode" } : null],
       stats: [
-        { label: "Valor total", icon: "pi pi-wallet", type: "money", value: (v) => v.total },
+        // O total do título é o valor cheio; o que vale é ele − o desconto das parcelas (+ juros/multa das baixas).
+        { label: "Valor total", icon: "pi pi-wallet", type: "money", value: (v) => v.net_total ?? v.total,
+          hint: (v) => (Number(v.discount_total) ? `${money(v.total)} − ${money(v.discount_total)} de desconto` : undefined) },
         { label: receivable ? "Recebido" : "Pago", icon: "pi pi-check-circle", type: "money",
-          value: (v) => Number(v.total) - Number(v.open_amount ?? 0), tone: () => "success" },
+          value: (v) => v.paid_total ?? Number(v.total) - Number(v.open_amount ?? 0), tone: () => "success" },
         { label: "Em aberto", icon: "pi pi-clock", type: "money", value: (v) => v.open_amount,
           tone: (v) => (Number(v.open_amount) > 0 ? "warning" : "success") },
         { label: "Próximo vencimento", icon: "pi pi-calendar", type: "date", value: (v) => v.next_due,
@@ -184,7 +187,10 @@ function titles(kind: "receivable" | "payable"): ResourceDef {
         { title: "Parcelas", icon: "pi pi-calendar", description: receivable ? "O que vence e o que já foi recebido." : "O que vence e o que já foi pago.",
           table: { rows: (v) => rowsOf(v, "installments"), empty: "Sem parcelas.", columns: [
             { key: "number", label: "Parcela", title: true }, { key: "due_date", label: "Vencimento", type: "date" },
-            { key: "amount", label: "Valor", type: "money", total: true }, { key: "paid_amount", label: "Pago", type: "money", total: true },
+            { key: "amount", label: "Valor", type: "money", total: true },
+            { key: "discount", label: "Desconto", type: "money", total: true },
+            { key: "net_amount", label: "A " + (receivable ? "receber" : "pagar"), type: "money", total: true },
+            { key: "paid_amount", label: "Pago", type: "money", total: true },
             { key: "paid_at", label: "Pago em", type: "date" },
             { key: "status", label: "Situação", type: "tag", map: titleStatus.map, tones: titleTone },
           ] } },
@@ -195,7 +201,9 @@ function titles(kind: "receivable" | "payable"): ResourceDef {
         { title: "Resumo", icon: "pi pi-calculator", items: [
           { label: "Situação", key: "status", type: "tag", map: titleStatus.map, tones: titleTone },
           { label: "Parcelas", value: (v) => rowsOf(v, "installments").length },
-          { label: "Valor total", key: "total", type: "money" },
+          { label: "Valor cheio", key: "total", type: "money" },
+          { label: "Desconto", key: "discount_total", type: "money", visible: (v) => Number(v.discount_total) > 0 },
+          { label: "Valor total", key: "net_total", type: "money" },
           { label: "Em aberto", key: "open_amount", type: "money", strong: true },
         ] },
       ],
@@ -206,7 +214,8 @@ function titles(kind: "receivable" | "payable"): ResourceDef {
       { key: "category_name", label: "Categoria" },
       { key: "issue_date", label: "Emissão", type: "date" },
       { key: "next_due", label: "Próx. vencimento", type: "date", sortable: false },
-      { key: "total", label: "Total", type: "money", total: true },
+      { key: "discount_total", label: "Desconto", type: "money", sortable: false, total: true },
+      { key: "net_total", label: "Total", type: "money", sortable: false, total: true },
       { key: "open_amount", label: "Em aberto", type: "money", sortable: false, total: true },
       { key: "status", label: "Situação", type: "tag", map: titleStatus.map },
     ],
@@ -273,6 +282,8 @@ export const installments = defineResource({
     { key: "kind", label: "Tipo", type: "tag", map: titleKind.map },
     { key: "number", label: "Parcela" },
     { key: "amount", label: "Valor", type: "money", total: true },
+    { key: "discount", label: "Desconto", type: "money", total: true },
+    { key: "net_amount", label: "A receber / pagar", type: "money", sortable: false, total: true },
     { key: "paid_amount", label: "Pago", type: "money", total: true },
     { key: "status", label: "Situação", type: "tag", map: titleStatus.map },
   ],

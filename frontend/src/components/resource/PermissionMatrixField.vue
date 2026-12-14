@@ -139,7 +139,7 @@ function toggleManage(area: (typeof areas.value)[number], enabled: boolean) {
     <section v-if="restrictions.length" class="pm__special pm__special--limit">
       <h3>Restrições</h3>
       <p>Marcada, a pessoa vê e edita naquela área só os registros ligados a ela: que criou, de que é responsável,
-        que vendeu ou que acompanha. Desmarcada, vê tudo que o cargo permite.</p>
+        que vendeu ou que acompanha. Desmarcada, vê tudo que o perfil de acesso permite.</p>
       <label v-for="permission in restrictions" :key="permission.code">
         <Checkbox :model-value="restricted(permission.code)" binary :disabled="disabled || isAdmin"
                   @update:model-value="toggle(permission.code, Boolean($event))" />

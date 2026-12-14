@@ -46,7 +46,7 @@ async function readAllUpdates() {
     <section class="dashboard-section">
       <div class="section-heading">
         <div><span>ACESSO RÁPIDO</span><h2>O que você pode fazer</h2></div>
-        <p>Os atalhos acompanham seu cargo, módulos e permissões.</p>
+        <p>Os atalhos acompanham seu perfil de acesso, módulos e permissões.</p>
       </div>
       <div class="shortcuts">
         <button v-for="item in shortcuts" :key="item.to" type="button" class="shortcut" @click="router.push(item.to)">

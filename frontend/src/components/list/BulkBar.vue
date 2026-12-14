@@ -3,7 +3,7 @@
  * Barra de ações em massa: aparece no lugar dos filtros quando há itens marcados,
  * na mesma cor do cabeçalho da tabela.
  *
- * À esquerda: escolher a ação (as que o backend libera para o cargo) + Executar.
+ * À esquerda: escolher a ação (as que o backend libera para o perfil de acesso) + Executar.
  * À direita: "20 selecionados · Selecionar todos os 57 · Limpar".
  * Ação com parâmetro abre um diálogo com os campos; ação perigosa pede confirmação.
  */

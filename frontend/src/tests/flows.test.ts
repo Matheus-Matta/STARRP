@@ -56,7 +56,7 @@ describe("autorização de gerente", () => {
 });
 
 describe("menu", () => {
-  it("só mostra o que o cargo pode ver e o que o plano tem", () => {
+  it("só mostra o que o perfil de acesso pode ver e o que o plano tem", () => {
     const can = (code?: string) => !code || code.startsWith("catalog.") || code === "sales.manage";
     const groups = buildNavigation(can, (module) => module !== "finance");
     const labels = groups.flatMap((g) => g.items.map((i) => i.label));
@@ -65,6 +65,21 @@ describe("menu", () => {
     expect(labels).toContain("PDV");
     expect(labels).not.toContain("Clientes");
     expect(labels).not.toContain("Contas financeiras");
+  });
+
+  it("RH: cargo da empresa no RH, perfil de acesso nas configurações e encargos só com ver salários", () => {
+    const granted = new Set(["hr.view", "users.view"]);
+    const can = (code?: string): boolean => !code || code.split("&").every((c) => granted.has(c));
+    const rh = (codes: Set<string>) => {
+      codes.forEach((c) => granted.add(c));
+      return buildNavigation(can, (module) => module === "hr").find((g) => g.label === "RH")?.items.map((i) => i.label) ?? [];
+    };
+    expect(rh(new Set())).toEqual(expect.arrayContaining(["Funcionários", "Cargos", "Setores", "Candidaturas"]));
+    expect(rh(new Set())).not.toContain("Encargos e benefícios");
+    expect(rh(new Set(["hr.view_salaries"]))).toContain("Encargos e benefícios");
+    const settings = buildNavigation(can, () => true).find((g) => g.label === "Configurações")?.items.map((i) => i.label);
+    expect(settings).toContain("Perfis de acesso");
+    expect(buildNavigation(can, () => false).find((g) => g.label === "RH")).toBeUndefined();
   });
 
   it("todo cadastro tem nome de rota único", () => {

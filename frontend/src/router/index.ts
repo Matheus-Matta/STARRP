@@ -6,6 +6,7 @@
 import { createRouter, createWebHistory } from "vue-router";
 
 import AppLayout from "@/components/layout/AppLayout.vue";
+import { viewPermission } from "@/components/layout/navigation";
 import { findReport, visibleGroups } from "@/reports/catalog";
 import { findResource } from "@/resources";
 import { useSession } from "@/stores/session";
@@ -22,6 +23,13 @@ export const router = createRouter({
     // Link que o cliente recebe para avaliar a compra (sem login, fora do layout do sistema).
     { path: "/avaliar/:token", component: () => import("@/pages/public/ReviewPage.vue"), meta: { public: true, title: "Avaliar compra" } },
     { path: "/orcamento/:token", component: () => import("@/pages/public/ProposalPage.vue"), meta: { public: true, title: "Orçamento" } },
+    // "Trabalhe conosco": as vagas abertas da empresa e o formulário de candidatura (sem login).
+    { path: "/trabalhe-conosco/:slug", component: () => import("@/pages/public/CareersPage.vue"),
+      meta: { public: true, title: "Trabalhe conosco" } },
+    { path: "/vaga/:token", component: () => import("@/pages/public/JobFormPage.vue"),
+      meta: { public: true, title: "Trabalhe conosco" } },
+    { path: "/vaga/:token/enviada", component: () => import("@/pages/public/JobFormDonePage.vue"),
+      meta: { public: true, title: "Candidatura enviada" } },
     { path: "/pdv", component: () => import("@/pages/pdv/PdvPage.vue"), meta: { permission: "sales.manage" } },
     // Documentos para imprimir/salvar PDF: fora do layout (só o papel e a barrinha de ações).
     { path: "/imprimir/:doc/:id?", component: () => import("@/pages/PrintPage.vue") },
@@ -35,6 +43,9 @@ export const router = createRouter({
         { path: "financeiro", component: () => import("@/pages/FinanceOverviewPage.vue"),
           meta: { title: "Painel financeiro", permission: "finance.view", module: "finance" } },
         { path: "relatorios", component: () => import("@/pages/ReportsHomePage.vue"), meta: { title: "Relatórios" } },
+        { path: "tarefas", component: () => import("@/pages/boards/BoardsPage.vue"), meta: { title: "Tarefas", module: "boards" } },
+        { path: "tarefas/:id", component: () => import("@/pages/boards/BoardPage.vue"),
+          meta: { title: "Quadro", module: "boards" } },
         { path: "relatorios/:slug", component: () => import("@/pages/ReportPage.vue"), meta: { title: "Relatório" } },
         { path: "configuracoes", component: () => import("@/pages/AccountSettingsPage.vue"),
           meta: { title: "Configurações da conta", permission: "account.admin", hideCosmos: true } },
@@ -76,7 +87,7 @@ router.beforeEach(async (to) => {
   if (resourceName) {
     const resource = findResource(resourceName);
     if (!resource) return { path: "/sem-acesso" };
-    if (!session.can(`${resource.permission}.view`) || !session.hasModule(resource.module)) return { path: "/sem-acesso" };
+    if (!session.can(viewPermission(resource)) || !session.hasModule(resource.module)) return { path: "/sem-acesso" };
   }
   const permission = to.meta.permission as string | undefined;
   if (permission && !session.can(permission)) return { path: "/sem-acesso" };

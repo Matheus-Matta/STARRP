@@ -10,6 +10,8 @@ export const NOTIFICATION_CATEGORIES: Record<AppNotification["category"], Catego
   stock: { label: "Estoque", icon: "pi pi-box" },
   fiscal: { label: "Fiscal", icon: "pi pi-file" },
   finance: { label: "Financeiro", icon: "pi pi-chart-line" },
+  tasks: { label: "Tarefas", icon: "pi pi-check-square" },
+  agenda: { label: "Agenda", icon: "pi pi-calendar" },
 };
 
 export const NOTIFICATION_LEVELS: Record<AppNotification["level"], LevelMeta> = {
