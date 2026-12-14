@@ -218,6 +218,7 @@ def _default_plans():
     with mock.patch.object(created, "PLANS", plans):
         created.create_plans(apps, None)
     revised.revise_plans(apps, None)
+    importlib.import_module("starrp.migrations.0028_plan_prices_and_simples").revise_plans(apps, None)
     return {code: {**data, "modules": [m for m in data["modules"] if m not in revised.AI_MODULES]}
             for code, data in plans.items()}
 
@@ -227,14 +228,20 @@ def test_migracao_cria_basico_profissional_em_destaque_e_business(db):
     modules = {value for value, _label in Module.choices}
     for data in plans.values():
         assert set(data["modules"]) <= modules - {"base"}  # só módulo que existe, nunca "*"
-    rows = list(Plan.objects.filter(code__in=plans).order_by("sort_order"))
-    assert [p.code for p in rows] == ["basico", "profissional", "business"]
+    rows = list(Plan.objects.filter(code__in=[*plans, "simples"]).order_by("sort_order"))
+    assert [p.code for p in rows] == ["simples", "basico", "profissional", "business"]
     assert [p.code for p in rows if p.is_featured] == ["profissional"]
     assert all(p.is_public and p.is_active and p.trial_days == 7 for p in rows)
-    assert rows[0].monthly_price < rows[1].monthly_price < rows[2].monthly_price
-    assert len(set(rows[0].modules)) < len(set(rows[1].modules)) < len(set(rows[2].modules))
-    assert [p.monthly_price for p in rows] == [Decimal("350.00"), Decimal("729.90"), Decimal("1749.90")]
-    assert [p.yearly_price for p in rows] == [Decimal("3500.00"), Decimal("7299.00"), Decimal("17499.00")]
+    assert rows[0].monthly_price < rows[1].monthly_price < rows[2].monthly_price < rows[3].monthly_price
+    assert len(set(rows[0].modules)) < len(set(rows[1].modules)) < len(set(rows[2].modules)) < len(set(rows[3].modules))
+    assert [p.monthly_price for p in rows] == [Decimal("150.00"), Decimal("490.00"), Decimal("1190.00"),
+                                               Decimal("2490.00")]
+    assert [p.yearly_price for p in rows] == [Decimal("1500.00"), Decimal("4900.00"), Decimal("11900.00"),
+                                              Decimal("24900.00")]
+    # Nenhum plano de venda é ilimitado em filiais e usuários (PDV = usuários): Business até 5 lojas e 20 usuários.
+    assert [(p.max_stores, p.max_users) for p in rows] == [(1, 1), (1, 3), (3, 10), (5, 20)]
+    # Simples: só o base (PDV, catálogo, notas) e o estoque.
+    assert rows[0].modules == ["stock"]
     # IA (Cosmos, Precificação, SEO) é adicional sob consulta: nenhum plano a inclui nem a anuncia.
     for plan in rows:
         assert not {"cosmos", "pricing", "seo"} & set(plan.modules)
