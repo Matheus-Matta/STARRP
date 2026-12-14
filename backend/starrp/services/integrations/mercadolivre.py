@@ -33,6 +33,7 @@ class MercadoLivre(RenewableToken, IntegrationType):
     description = "Marketplace: pedidos entram como vendas, e anúncios, preços e estoque vão para o Mercado Livre."
     category = "Marketplace"
     icon = "pi pi-shop"
+    logo = "/integrations/mercadolivre.png"
     docs_url = "https://developers.mercadolivre.com.br/pt_br/crie-uma-aplicacao-no-mercado-livre"
     available = False  # conexão, renovação do token e avisos; pedidos e estoque nas próximas fases
     supports_webhooks = True

@@ -1,6 +1,7 @@
 """Planos (limites, troca de plano, rota pública da landing page), chave própria da OpenAI por conta e a permissão
 "só os vinculados a ele" (`<área>.own_only`)."""
 from decimal import Decimal
+from unittest import mock
 
 import pytest
 from rest_framework.test import APIClient
@@ -14,7 +15,7 @@ PUB = "/api/v1/public/plans/"
 
 def _plan(code="basico", **fields):
     defaults = {"name": code.title(), "monthly_price": Decimal("99.90"), "max_stores": 0, "max_users": 0,
-                "max_terminals": 0, "modules": []}
+                "modules": []}
     return Plan.objects.create(code=code, **{**defaults, **fields})
 
 
@@ -34,6 +35,16 @@ def test_usuario_reativado_conta_no_limite(ctx):
     Subscription.objects.create(account=ctx.account, plan=_plan(max_users=1))  # o admin já ocupa a vaga
     with pytest.raises(Exception, match="usuários ativos"):
         ctx.user("novo", "seller")
+
+
+def test_pdv_nao_tem_limite_proprio_um_terminal_por_usuario(ctx):
+    from starrp.models import Terminal
+
+    Subscription.objects.create(account=ctx.account, plan=_plan(max_users=2))
+    for n in range(2):
+        Terminal.all_objects.create(account=ctx.account, store=ctx.store, installation_id=f"pdv-{n}")
+    with pytest.raises(Exception, match="até 2 terminais"):
+        Terminal.all_objects.create(account=ctx.account, store=ctx.store, installation_id="pdv-3")
 
 
 def test_trocar_o_plano_aplica_modulos_e_limites_de_consumo(ctx):
@@ -75,6 +86,7 @@ def test_planos_publicos_com_chave_e_dominio_permitido(site):
     plans = r.json()["plans"]
     assert [p["code"] for p in plans] == ["basico"]  # o interno não sai
     assert plans[0]["features"] == ["PDV", "NFC-e"] and plans[0]["limits"]["users"] == 3
+    assert plans[0]["limits"]["terminals"] == 3  # um PDV por usuário
     assert plans[0]["modules"] == [{"code": "finance", "name": "Financeiro"}]
     # O servidor do site manda o Origin dele; o Referer do domínio também vale. Sem dizer de onde vem: recusado.
     assert client.get(f"{PUB}?key={site.token}", HTTP_ORIGIN="https://www.starrp.com.br").status_code == 200
@@ -199,9 +211,15 @@ def _default_plans():
 
     from django.apps import apps
 
-    migration = importlib.import_module("starrp.migrations.0024_default_plans")
-    migration.create_plans(apps, None)
-    return migration.PLANS
+    # Como em produção: a 0024 cria os planos e a 0027 revê (preço, IA fora, PDV = usuários, sem `max_terminals`).
+    created = importlib.import_module("starrp.migrations.0024_default_plans")
+    revised = importlib.import_module("starrp.migrations.0027_plans_without_ai_and_pdv_limit")
+    plans = {code: {k: v for k, v in data.items() if k != "max_terminals"} for code, data in created.PLANS.items()}
+    with mock.patch.object(created, "PLANS", plans):
+        created.create_plans(apps, None)
+    revised.revise_plans(apps, None)
+    return {code: {**data, "modules": [m for m in data["modules"] if m not in revised.AI_MODULES]}
+            for code, data in plans.items()}
 
 
 def test_migracao_cria_basico_profissional_em_destaque_e_business(db):
@@ -215,10 +233,12 @@ def test_migracao_cria_basico_profissional_em_destaque_e_business(db):
     assert all(p.is_public and p.is_active and p.trial_days == 7 for p in rows)
     assert rows[0].monthly_price < rows[1].monthly_price < rows[2].monthly_price
     assert len(set(rows[0].modules)) < len(set(rows[1].modules)) < len(set(rows[2].modules))
-    # Rodar de novo não desfaz o que o superusuário mudou no admin.
-    Plan.objects.filter(code="basico").update(monthly_price=Decimal("1"))
-    _default_plans()
-    assert Plan.objects.get(code="basico").monthly_price == Decimal("1")
+    assert [p.monthly_price for p in rows] == [Decimal("350.00"), Decimal("729.90"), Decimal("1749.90")]
+    assert [p.yearly_price for p in rows] == [Decimal("3500.00"), Decimal("7299.00"), Decimal("17499.00")]
+    # IA (Cosmos, Precificação, SEO) é adicional sob consulta: nenhum plano a inclui nem a anuncia.
+    for plan in rows:
+        assert not {"cosmos", "pricing", "seo"} & set(plan.modules)
+        assert not any(word in plan.features + plan.description for word in ("Cosmos", "IA", "Precificação", "SEO"))
 
 
 def test_modulo_fora_do_plano_some_e_volta_com_o_plano(ctx):

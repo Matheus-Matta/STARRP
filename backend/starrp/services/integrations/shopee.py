@@ -41,6 +41,7 @@ class Shopee(RenewableToken, IntegrationType):
     description = "Marketplace: pedidos entram como vendas, e produtos, preços e estoque vão para a Shopee."
     category = "Marketplace"
     icon = "pi pi-shopping-cart"
+    logo = "/integrations/shopee.svg"
     docs_url = "https://open.shopee.com/developer-guide/736"
     available = False  # conexão, renovação do token e avisos; pedidos e estoque nas próximas fases
     supports_webhooks = True

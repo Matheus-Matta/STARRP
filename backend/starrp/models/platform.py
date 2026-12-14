@@ -45,7 +45,8 @@ class Plan(TimeStampedModel):
     """Plano da plataforma (só o superusuário cadastra, no admin). Diz o preço, os módulos e os limites.
 
     Os limites valem para a conta que assina (`services/plans.py` confere ao criar filial, usuário, terminal,
-    produto e cliente). 0 = sem limite. Os limites de consumo (tokens da Cosmos, consultas de preço e de SEO)
+    produto e cliente). 0 = sem limite. PDV não tem limite próprio: são tantos terminais quanto usuários (3 usuários =
+    3 PDVs no máximo). Os limites de consumo (tokens da Cosmos, consultas de preço e de SEO)
     são COPIADOS para a conta quando ela entra no plano: o suporte ainda pode ajustar a conta depois.
     `is_public`: aparece na rota pública de planos (landing page)."""
 
@@ -60,7 +61,6 @@ class Plan(TimeStampedModel):
     # 0 = ilimitado em todos os limites.
     max_stores = models.PositiveIntegerField("Filiais", default=1, help_text="0 = sem limite.")
     max_users = models.PositiveIntegerField("Usuários", default=5, help_text="0 = sem limite.")
-    max_terminals = models.PositiveIntegerField("Terminais (PDV)", default=2, help_text="0 = sem limite.")
     max_products = models.PositiveIntegerField("Produtos", default=0, help_text="0 = sem limite.")
     max_customers = models.PositiveIntegerField("Clientes", default=0, help_text="0 = sem limite.")
     modules = models.JSONField(default=list, blank=True, help_text="Módulos opcionais incluídos no plano.")

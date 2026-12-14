@@ -1,6 +1,6 @@
 """Plano da conta: limites de cadastro e o que muda quando a conta troca de plano.
 
-- Limites (`LIMITS`): filiais, usuários ativos, terminais, produtos e clientes. Conferidos ao CRIAR, por sinal
+- Limites (`LIMITS`): filiais, usuários ativos, terminais (= o limite de usuários), produtos e clientes. Conferidos ao CRIAR, por sinal
   (`signals.py`): vale para a tela, a importação, o PDV e a Cosmos do mesmo jeito. 0 = sem limite. Conta sem
   assinatura (suporte, testes, piloto) não tem limite.
 - Trocar de plano (`apply_plan`): os módulos já seguem o plano sozinhos (`Account.active_modules`); os limites de
@@ -13,7 +13,8 @@ from starrp.core.errors import LimitReached
 LIMITS = {
     "store": ("max_stores", "filiais"),
     "user": ("max_users", "usuários ativos"),
-    "terminal": ("max_terminals", "terminais"),
+    # PDV não tem limite próprio: um terminal por usuário do plano (3 usuários = 3 PDVs no máximo).
+    "terminal": ("max_users", "terminais (PDV), um por usuário"),
     "product": ("max_products", "produtos"),
     "customer": ("max_customers", "clientes"),
 }
@@ -71,7 +72,7 @@ def apply_plan(account, plan):
 
 MASTER = {
     "name": "Master", "description": "Libera tudo: todos os módulos e sem limites. Só para a conta do suporte.",
-    "monthly_price": 0, "modules": ["*"], "max_stores": 0, "max_users": 0, "max_terminals": 0, "max_products": 0,
+    "monthly_price": 0, "modules": ["*"], "max_stores": 0, "max_users": 0, "max_products": 0,
     "max_customers": 0, "cosmos_daily_tokens": 0, "cosmos_weekly_tokens": 0, "cosmos_monthly_tokens": 0,
     "price_monthly_requests": 0, "seo_monthly_requests": 0, "is_active": True, "is_public": False, "sort_order": 999,
 }

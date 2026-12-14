@@ -33,6 +33,7 @@ class Amazon(RenewableToken, IntegrationType):
     description = "Marketplace (SP-API): pedidos entram como vendas, e ofertas, preços e estoque vão para a Amazon."
     category = "Marketplace"
     icon = "pi pi-amazon"
+    logo = "/integrations/amazon.svg"
     docs_url = "https://developer-docs.amazon/sp-api/docs/self-authorization"
     available = False  # conexão e avisos; pedidos e estoque nas próximas fases
     supports_webhooks = True

@@ -86,14 +86,14 @@ class Command(DemoCommand):
         if Subscription.objects.filter(account=self.account).exists():
             return "plano: já existe, nada a fazer"
         optional = [m.value for m in Module if m != Module.BASE]
-        for code, name, price, stores, users, terminals, modules in [
-            ("basico", "Básico", "149.90", 1, 5, 2, []),
-            ("profissional", "Profissional", "349.90", 3, 15, 6, ["stock", "finance"]),
-            ("completo", "Completo", "799.90", 0, 0, 0, optional),
+        for code, name, price, stores, users, modules in [
+            ("basico", "Básico", "149.90", 1, 5, []),
+            ("profissional", "Profissional", "349.90", 3, 15, ["stock", "finance"]),
+            ("completo", "Completo", "799.90", 0, 0, optional),
         ]:
             Plan.objects.get_or_create(code=code, defaults={
                 "name": name, "monthly_price": Decimal(price), "max_stores": stores, "max_users": users,
-                "max_terminals": terminals, "modules": modules})
+                "modules": modules})
         start = self.now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         Subscription.objects.create(account=self.account, plan=Plan.objects.get(code="completo"),
                                     status=Subscription.Status.ACTIVE, current_period_start=start,

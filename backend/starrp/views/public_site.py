@@ -101,7 +101,7 @@ def plan_payload(plan):
         "yearly_price": None if plan.yearly_price is None else str(plan.yearly_price),
         "setup_price": None if plan.setup_price is None else str(plan.setup_price),
         "trial_days": plan.trial_days, "featured": plan.is_featured,
-        "limits": {"stores": plan.max_stores, "users": plan.max_users, "terminals": plan.max_terminals,
+        "limits": {"stores": plan.max_stores, "users": plan.max_users, "terminals": plan.max_users,  # um PDV por usuário
                    "products": plan.max_products, "customers": plan.max_customers},  # 0 = sem limite
         "modules": [{"code": code, "name": LABELS.get(code, code)} for code in plan.modules or [] if code in LABELS],
     }

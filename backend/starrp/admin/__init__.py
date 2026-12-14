@@ -328,8 +328,8 @@ class PlanAdmin(StarrpHistoryAdmin):
                               "sort_order")}),
         ("Preço", {"fields": ("monthly_price", "yearly_price", "setup_price", "trial_days")}),
         ("Módulos", {"fields": ("modules",)}),
-        ("Limites de cadastro (0 = sem limite)", {"fields": ("max_stores", "max_users", "max_terminals", "max_products",
-                                                             "max_customers")}),
+        ("Limites de cadastro (0 = sem limite)", {"fields": ("max_stores", "max_users", "max_products", "max_customers"),
+                                                "description": "PDV não tem limite próprio: um terminal por usuário."}),
         ("Limites de consumo — copiados para a conta ao entrar no plano (0 = sem limite)", {
             "fields": ("cosmos_daily_tokens", "cosmos_weekly_tokens", "cosmos_monthly_tokens", "price_monthly_requests",
                        "seo_monthly_requests")}),
