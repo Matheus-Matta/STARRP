@@ -57,7 +57,7 @@ async function submit() {
     router.replace(next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/");
   } catch (e) {
     const apiError = toApiError(e);
-    error.value = apiError.status === 401 ? "Usuário ou senha incorretos." : apiError.message || String(e);
+    error.value = apiError.status === 401 ? "Usuário/e-mail ou senha incorretos." : apiError.message || String(e);
   } finally {
     loading.value = false;
   }
@@ -90,12 +90,13 @@ async function submit() {
         <img src="/brand/logo.png" alt="Starrp" class="box__logo box__logo--light" height="34" />
         <img src="/brand/logo-light.png" alt="" class="box__logo box__logo--dark" height="34" aria-hidden="true" />
         <h2>Entrar</h2>
-        <p class="muted">Use o usuário e a senha fornecidos pelo administrador da sua filial.</p>
+        <p class="muted">Use o seu usuário ou o seu e-mail e a senha.</p>
         <Message v-if="error" severity="error" :closable="false" icon="pi pi-exclamation-circle">{{ error }}</Message>
         <label class="field">
-          <span>Usuário</span>
+          <span>Usuário ou e-mail</span>
           <IconField><InputIcon class="pi pi-user" />
-            <InputText v-model="username" autocomplete="username" autofocus fluid size="large" /></IconField>
+            <InputText v-model="username" autocomplete="username" autocapitalize="none" spellcheck="false"
+                       placeholder="ex.: joao.silva ou joao@empresa.com" autofocus fluid size="large" /></IconField>
         </label>
         <label class="field">
           <span>Senha</span>

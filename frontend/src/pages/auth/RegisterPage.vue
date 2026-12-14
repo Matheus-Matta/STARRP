@@ -90,12 +90,12 @@ async function submit() {
               <InputText v-model="form.name" maxlength="150" autocomplete="name" :invalid="!!fields.name" fluid /></label>
             <label class="field"><span>E-mail</span>
               <InputText v-model="form.email" type="email" maxlength="254" autocomplete="email" :invalid="!!fields.email" fluid />
-              <small v-if="fields.email" class="err">{{ fields.email }}</small></label>
+              <small :class="fields.email ? 'err' : 'hint'">{{ fields.email || "Você também entra com este e-mail." }}</small></label>
           </div>
           <label class="field"><span>Usuário para entrar</span>
             <InputText v-model="form.username" maxlength="150" autocomplete="username" placeholder="ex.: joao.silva"
                        :invalid="!!fields.username" fluid />
-            <small v-if="fields.username" class="err">{{ fields.username }}</small></label>
+            <small :class="fields.username ? 'err' : 'hint'">{{ fields.username || "Para entrar: este usuário ou o seu e-mail." }}</small></label>
           <div class="row">
             <label class="field"><span>Senha</span>
               <Password v-model="form.password" :feedback="false" toggle-mask fluid :invalid="!!fields.password"
