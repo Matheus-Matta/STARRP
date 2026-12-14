@@ -10,8 +10,15 @@ import { printDanfe } from "./print";
 
 const label = (model: string) => (model === "55" ? "NF-e" : "NFC-e");
 
-export async function emitInvoice(sale: Sale, model: "65" | "55", options: { print?: boolean; target?: PrinterTarget; drawer?: boolean } = {}) {
-  const result = await window.starrp.fiscal.emit({ sale: sale as unknown as Record<string, unknown>, model, saleRef: sale.id });
+/** `auto`: ao concluir a venda (o MEI pode dispensar a nota de pessoa física: shared/fiscal autoEmitSkip). */
+export async function emitInvoice(sale: Sale, model: "65" | "55",
+                                  options: { print?: boolean; target?: PrinterTarget; drawer?: boolean; auto?: boolean } = {}) {
+  const result = await window.starrp.fiscal.emit({ sale: sale as unknown as Record<string, unknown>, model, saleRef: sale.id,
+                                                   auto: options.auto });
+  if (result.skipped) {
+    notify.warn("Venda sem nota fiscal", result.skipped);
+    return null;
+  }
   const invoice: LocalInvoice | undefined = result.invoice;
   if (!result.ok) {
     notify.warn(`${label(model)} não emitida`, result.error ?? invoice?.message ?? "O comunicador recusou.");

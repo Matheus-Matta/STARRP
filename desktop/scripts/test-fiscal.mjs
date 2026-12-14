@@ -20,8 +20,8 @@ const load = async (input, name, plugins = []) => {
 /* ── núcleo fiscal ───────────────────────────────────────────────────────── */
 const shared = join(root, "..", "shared", "fiscal").replaceAll("\\", "/");
 const entry = join(cache, "fiscal-entry.ts");
-writeFileSync(entry, `export * from "${shared}/engine"; export * from "${shared}/transport"; export { accessKey, lineTotal } from "${shared}/document";`);
-const { createFiscal, CommunicatorUnavailable, accessKey, lineTotal } = await load(entry, "fiscal-test.mjs");
+writeFileSync(entry, `export * from "${shared}/engine"; export * from "${shared}/transport"; export { accessKey, autoEmitSkip, lineTotal } from "${shared}/document";`);
+const { createFiscal, CommunicatorUnavailable, accessKey, autoEmitSkip, lineTotal } = await load(entry, "fiscal-test.mjs");
 
 const kit = (storeId, series, next, issuer = {}) => ({
   environment: "2", issuer: { state: "SP", cnpj: "11222333000181", legal_name: "X", city_ibge: "3550308", ...issuer }, simple: true,
@@ -215,3 +215,22 @@ assert.equal(readdirSync(data).filter((name) => name.startsWith("notas") && name
 rmSync(data, { recursive: true, force: true });
 
 console.log("✓ nota sem duplicar (resposta perdida), numeração por filial e fila que sobrevive a arquivo estragado.");
+
+{ // MEI + DASN-Simei (CGSN 195/2026, a partir de 2027): a nota de pessoa física não sai sozinha; CNPJ sempre sai
+  const mei = { issuer: { crt: "4" }, mei_consumer_without_invoice: true };
+  const in2027 = new Date(2027, 0, 1, 8);
+  const consumer = sale("s");
+  assert.match(autoEmitSkip(mei, consumer, in2027), /DASN-Simei/);
+  assert.match(autoEmitSkip(mei, { ...consumer, customer_document: "123.456.789-09" }, in2027), /DASN-Simei/);
+  assert.equal(autoEmitSkip(mei, { ...consumer, customer_document: "11.222.333/0001-81" }, in2027), null);  // CNPJ
+  assert.equal(autoEmitSkip(mei, consumer, new Date(2026, 11, 31, 23, 59)), null);                     // antes de 2027
+  assert.equal(autoEmitSkip({ ...mei, mei_consumer_without_invoice: false }, consumer, in2027), null);   // não optou
+  assert.equal(autoEmitSkip({ ...mei, issuer: { crt: "1" } }, consumer, in2027), null);                 // não é MEI
+}
+{ // emissão automática de quem não é MEI segue igual (o `auto` só pede a conferência)
+  const p = pdv(() => ok({ situacao: "autorizada", chave: "1" }));
+  await p.engine.refreshKit();
+  const result = await p.emit("off:auto", { auto: true });
+  assert.equal(result.ok, true, result.error);
+  assert.equal(result.skipped, undefined);
+}

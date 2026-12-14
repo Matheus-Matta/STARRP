@@ -256,7 +256,7 @@ export default function PdvPage() {
     const cash = done.payments.some((p) => p.method_kind === "cash");
     let invoice: LocalInvoice | null = null;
     if (config?.fiscal.enabled && config.fiscal.autoEmit) {
-      invoice = await emitInvoice(done, config.fiscal.model, { print: false });
+      invoice = await emitInvoice(done, config.fiscal.model, { print: false, auto: true });
       if (invoice && invoice.status !== "authorized" && invoice.status !== "contingency") invoice = null;
     }
     const server = await pdv.send(done).catch(() => null);
