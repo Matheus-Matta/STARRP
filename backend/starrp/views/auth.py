@@ -168,6 +168,12 @@ class RegisterInput(serializers.Serializer):
             raise serializers.ValidationError("CPF (11 dígitos) ou CNPJ (14 dígitos).")
         return digits
 
+    def validate_email(self, value):
+        # O login aceita usuário ou e-mail: a conta nova precisa de um e-mail que seja só dela.
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError("Este e-mail já tem cadastro: entre com ele ou use \"Esqueci a senha\".")
+        return value.strip()
+
     def validate_username(self, value):
         if User.objects.filter(username__iexact=value).exists():
             raise serializers.ValidationError("Este usuário já existe: escolha outro.")

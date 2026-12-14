@@ -235,6 +235,8 @@ SESSION_COOKIE_PATH = "/admin/"
 SESSION_COOKIE_NAME = "srp_admin_session"
 CSRF_COOKIE_NAME = "srp_csrftoken"
 
+# Login pelo usuário ou pelo e-mail (único). Ver starrp/core/authentication.py.
+AUTHENTICATION_BACKENDS = ["starrp.core.authentication.UsernameOrEmailBackend"]
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},

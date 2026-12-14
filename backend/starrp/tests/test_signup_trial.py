@@ -105,6 +105,37 @@ def test_cadastro_recusa_usuario_que_ja_existe_e_pode_ser_fechado(db, ctx, setti
     assert closed.status_code == 403 and closed.json()["error"]["code"] == "signup_closed"
 
 
+def test_conta_nova_entra_pelo_usuario_ou_pelo_email(db):
+    assert APIClient().post(REGISTER, SIGNUP, format="json").status_code == 201
+    by_user = _login("ze.oficina", SIGNUP["password"]).get("/api/v1/me/").json()
+    by_email = _login("ZE@Example.com", SIGNUP["password"]).get("/api/v1/me/").json()
+    assert by_user["username"] == by_email["username"] == "ze.oficina"
+    wrong = APIClient().post("/api/v1/auth/login/", {"username": "ze@example.com", "password": "errada-123"},
+                             format="json")
+    assert wrong.status_code == 401
+
+
+def test_cadastro_recusa_email_que_ja_tem_login(db, ctx):
+    ctx.admin.email = "dono@example.com"
+    ctx.admin.save(update_fields=["email"])
+    r = APIClient().post(REGISTER, {**SIGNUP, "email": "DONO@example.com"}, format="json")
+    assert r.status_code == 400 and "já tem cadastro" in str(r.json())
+    assert not Account.objects.filter(name="Oficina do Zé").exists()
+
+
+def test_email_de_mais_de_um_usuario_nao_entra_pelo_email(db, ctx):
+    """Usuários antigos podem dividir o e-mail: ambíguo não escolhe um deles — entra só pelo usuário."""
+    other = ctx.user("outro", "seller")
+    for user in (ctx.admin, other):
+        user.email = "loja@example.com"
+        user.set_password("Senha-comum-123")
+        user.save()
+    r = APIClient().post("/api/v1/auth/login/", {"username": "loja@example.com", "password": "Senha-comum-123"},
+                         format="json")
+    assert r.status_code == 401
+    assert _login("outro", "Senha-comum-123")
+
+
 # ── Conta master ──────────────────────────────────────────────────────────────
 
 def _master(ctx, actions=(MasterAction.SUBSCRIPTION_RECEIVABLE,)):
