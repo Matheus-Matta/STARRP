@@ -37,6 +37,8 @@ class Module(models.TextChoices):
     COSMOS = "cosmos", "Cosmos (assistente de IA)"
     PROPOSALS = "proposals", "Orçamentos e planos (link com senha para o cliente)"
     SERVICE_ORDERS = "service_orders", "Ordens de serviço (assistência técnica, oficina, manutenção)"
+    HR = "hr", "RH (funcionários, cargos, salários e encargos, recrutamento)"
+    BOARDS = "boards", "Tarefas (quadros com colunas e cartões, estilo kanban)"
 
 
 class Plan(TimeStampedModel):
@@ -110,6 +112,54 @@ class PublicApiKey(TimeStampedModel):
 
     def origins(self):
         return {line.strip().rstrip("/").lower() for line in self.allowed_origins.splitlines() if line.strip()}
+
+
+class PublicLead(TimeStampedModel):
+    """Formulário do site (landing page) recebido pela API pública (`POST /api/v1/public/leads/`), com a mesma
+    chave dos planos e só dos domínios dela. Lead = contato/interesse; inscrição = lista de espera, newsletter,
+    evento. `form` diz de qual formulário do site veio. Só o superusuário vê, no admin."""
+
+    class Kind(models.TextChoices):
+        LEAD = "lead", "Lead (contato / interesse)"
+        SIGNUP = "signup", "Inscrição"
+
+    class Status(models.TextChoices):
+        NEW = "new", "Novo"
+        CONTACTED = "contacted", "Em contato"
+        CONVERTED = "converted", "Virou cliente"
+        DISCARDED = "discarded", "Descartado"
+
+    site = models.ForeignKey(PublicApiKey, verbose_name="Site", null=True, related_name="leads",
+                             on_delete=models.SET_NULL)
+    kind = models.CharField("Tipo", max_length=10, choices=Kind.choices, default=Kind.LEAD, db_index=True)
+    form = models.CharField("Formulário", max_length=60, blank=True, db_index=True,
+                            help_text="De qual formulário do site veio (ex.: contato, demonstracao, newsletter).")
+    name = models.CharField("Nome", max_length=150)
+    email = models.EmailField("E-mail", blank=True, db_index=True)
+    phone = models.CharField("Telefone", max_length=20, blank=True)
+    company = models.CharField("Empresa", max_length=150, blank=True)
+    document = models.CharField("CPF/CNPJ", max_length=18, blank=True)
+    plan = models.ForeignKey(Plan, verbose_name="Plano de interesse", null=True, blank=True, related_name="leads",
+                             on_delete=models.SET_NULL)
+    message = models.TextField("Mensagem", blank=True)
+    extra = models.JSONField("Outros campos", default=dict, blank=True)
+    consent = models.BooleanField("Aceitou receber contato (LGPD)", default=False)
+    origin = models.CharField("Domínio", max_length=200, blank=True)
+    page_url = models.URLField("Página", max_length=500, blank=True)
+    utm_source = models.CharField(max_length=100, blank=True)
+    utm_medium = models.CharField(max_length=100, blank=True)
+    utm_campaign = models.CharField(max_length=100, blank=True)
+    ip = models.GenericIPAddressField("IP", null=True, blank=True)
+    status = models.CharField("Situação", max_length=10, choices=Status.choices, default=Status.NEW, db_index=True)
+    notes = models.TextField("Anotações", blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Lead / inscrição do site"
+        verbose_name_plural = "Leads e inscrições do site"
+
+    def __str__(self):
+        return f"{self.name} ({self.email or self.phone})"
 
 
 def default_price_sources():

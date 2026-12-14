@@ -13,7 +13,7 @@ from starrp.core.bulk import bulk_action
 from starrp.core.bulk_helpers import add_tags, related_param
 from starrp.core.errors import BusinessError, StateConflict
 from starrp.core.parsers import ObjectJSONParser
-from starrp.core.viewsets import ReadOnlyTenantViewSet, SystemDataViewSet, TenantViewSet
+from starrp.core.viewsets import ReadOnlyTenantViewSet, TenantViewSet
 from starrp.models import (
     Customer, CustomerAddress, CustomerCredit, CustomerGroup, Permission, Role, Store, Supplier, Tag, Terminal, UserProfile,
 )
@@ -214,10 +214,10 @@ class PermissionViewSet(ReadOnlyTenantViewSet):
         return Permission.objects.all()
 
 
-class RoleViewSet(SystemDataViewSet):
-    """Cargos fixos: o administrador ajusta desconto, ativo e a matriz de permissões."""
+class RoleViewSet(TenantViewSet):
+    """Perfis de acesso: os do sistema (o administrador ajusta desconto, ativo e a matriz) e os que o
+    administrador da conta cria. Só o administrador da conta grava (ver `check_permissions`)."""
 
-    SYSTEM_MESSAGE = "Cargos são fixos: edite a matriz de um cargo existente."
     model = Role
     serializer_class = users.RoleSerializer
     permission_code = "users"
@@ -239,11 +239,14 @@ class RoleViewSet(SystemDataViewSet):
         isso, quem tem `users.manage` subia o desconto máximo do próprio cargo ou desligava o do Diretor."""
         super().check_permissions(request)
         if request.method not in SAFE_METHODS and not is_account_admin(request.user):
-            raise PermissionDenied("Só o administrador da conta altera cargos.")
+            raise PermissionDenied("Só o administrador da conta altera perfis de acesso.")
 
     def perform_destroy(self, instance):
-        if instance.profiles.filter(deleted_at__isnull=True).exists():
-            raise StateConflict("Há usuários neste cargo.")
+        if instance.is_system and not self.request.user.is_superuser:
+            raise StateConflict("Perfil de acesso do sistema: desative em vez de excluir.")
+        if (instance.profiles.filter(deleted_at__isnull=True).exists()
+                or instance.extra_profiles.filter(deleted_at__isnull=True).exists()):
+            raise StateConflict("Há usuários neste perfil de acesso: troque o perfil deles antes de excluir.")
         super().perform_destroy(instance)
 
 

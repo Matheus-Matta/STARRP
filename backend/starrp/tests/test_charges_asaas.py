@@ -1,6 +1,7 @@
 """Cobrança pelo Asaas: boleto da parcela a receber (com o PDF anexado ao título), cancelamento e a baixa pelo
 webhook com o token do Asaas. Sem chave de idempotência no Asaas: a cobrança leva a referência e não duplica."""
 import json
+from decimal import Decimal
 from unittest import mock
 
 import pytest
@@ -395,3 +396,33 @@ def test_cliente_guardado_que_nao_vale_mais_e_refeito_pelo_cpf(fin):
     assert r.status_code == 200, r.json()
     charge = InstallmentCharge.all_objects.get(installment_id=parts[1]["id"])
     assert charge.customer_ref == "cus_000001" and charge.external_id
+
+
+def test_boleto_leva_multa_e_juros_do_titulo_e_baixa_separa_o_atraso(fin):
+    """A multa e os juros do título vão para a cobrança no Asaas; pago com atraso, o que veio a mais entra como multa
+    e juros da parcela (não como crédito do cliente)."""
+    from starrp.models import FinancialTitle
+
+    api = fin.client()
+    parts = _title(api, fin.customer)
+    FinancialTitle.all_objects.filter(installments__pk=parts[0]["id"]).update(fine_percent=2, interest_percent="1.5")
+    fake = FakeAsaas()
+    charge = InstallmentCharge.all_objects.get(pk=_charge(api, parts[0], fake).json()["charges"][0]["id"])
+    created = next(c for c in fake.calls if c[0] == "POST" and c[1].endswith("/payments"))[3]
+    assert created["fine"] == {"value": 2.0, "type": "PERCENTAGE"} and created["interest"] == {"value": 1.5}
+
+    late = _event("PAYMENT_RECEIVED", charge.external_id, value="102.50")
+    late["payment"]["originalValue"] = 100.0
+    assert _webhook(fin, late).status_code == 200
+    part = Installment.all_objects.get(pk=parts[0]["id"])
+    assert part.status == "paid" and part.paid_amount == Decimal("102.50")
+    assert part.fine == Decimal("2.00") and part.interest == Decimal("0.50")
+
+
+def test_titulo_sem_multa_nao_manda_encargos(fin):
+    api = fin.client()
+    parts = _title(api, fin.customer)
+    fake = FakeAsaas()
+    _charge(api, parts[0], fake)
+    created = next(c for c in fake.calls if c[0] == "POST" and c[1].endswith("/payments"))[3]
+    assert "fine" not in created and "interest" not in created

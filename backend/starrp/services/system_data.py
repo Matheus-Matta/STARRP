@@ -79,11 +79,14 @@ FISCAL_PROFILES = [
 
 @transaction.atomic
 def ensure_system_data(account):
-    """Dados fixos da conta: cargos, formas de pagamento e perfis fiscais pré-prontos."""
+    """Dados fixos da conta: perfis de acesso, formas de pagamento, perfis fiscais e encargos do RH pré-prontos."""
     from starrp.services.provisioning import ensure_system_roles, sync_permissions
 
     sync_permissions()
     ensure_system_roles(account)
+    from starrp.services import hr
+
+    hr.ensure_defaults(account)  # encargos padrão do RH (FGTS, provisões...), ajustáveis pela conta
     for position, (name, kind, extra) in enumerate(PAYMENT_METHODS):
         if not PaymentMethod.all_objects.filter(account=account, kind=kind, deleted_at__isnull=True).exists():
             PaymentMethod.all_objects.create(account=account, name=name, kind=kind, position=position, **extra)

@@ -1,7 +1,7 @@
-"""Acesso: permissões, cargos e o perfil do usuário na conta.
+"""Acesso: permissões, perfis de acesso (`Role`) e o vínculo do usuário com a conta.
 
-O cargo é a única fonte de acesso. A hierarquia (`rank`) agora é um campo do
-cargo, e não uma tabela fixa no código (`role_catalog.SYSTEM_ROLE_RANKS`).
+O PERFIL DE ACESSO é a única fonte de acesso ao sistema. A hierarquia (`rank`) é um campo do perfil.
+Não confundir com o CARGO da empresa (RH, `JobPosition` em models/hr.py): a função de trabalho do funcionário.
 """
 from django.conf import settings
 from django.db import models
@@ -26,14 +26,14 @@ class Permission(models.Model):
 
 
 class Role(TenantModel):
-    """Cargo FIXO do sistema (`services/access_catalog.SYSTEM_ROLES`): nasce com a conta e é
+    """Perfil de acesso FIXO do sistema (`services/access_catalog.SYSTEM_ROLES`): nasce com a conta e é
     sincronizado; a conta só ajusta o desconto máximo e liga/desliga. `rank` ordena a
     hierarquia: quem tem rank maior aprova o menor."""
 
     code = models.SlugField(max_length=60)
     name = models.CharField(max_length=120)
     area = models.CharField(max_length=40, blank=True, help_text="Agrupa na tela: Direção, Vendas, Logística...")
-    description = models.CharField(max_length=255, blank=True, help_text="O que o cargo faz no sistema.")
+    description = models.CharField(max_length=255, blank=True, help_text="O que o perfil de acesso faz no sistema.")
     rank = models.PositiveSmallIntegerField(default=10)
     permissions = models.ManyToManyField(Permission, blank=True, related_name="roles")
     max_discount_percent = PercentField(help_text="Desconto máximo sem pedir autorização.")
@@ -52,7 +52,7 @@ class Role(TenantModel):
 
 
 class UserProfile(TenantModel):
-    """O vínculo do login com a conta: cargo, lojas e dados de vendedor.
+    """O vínculo do login com a conta: perfil de acesso, lojas e dados de vendedor.
 
     Isolamento por loja: o usuário só enxerga dados das `stores` dele, a menos
     que `all_stores` (ou cargo de administrador da conta). Um gerente de duas
@@ -60,7 +60,7 @@ class UserProfile(TenantModel):
     """
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, related_name="profile", on_delete=models.CASCADE)
-    role = models.ForeignKey(Role, related_name="profiles", on_delete=models.PROTECT, help_text="Cargo principal.")
+    role = models.ForeignKey(Role, related_name="profiles", on_delete=models.PROTECT, help_text="Perfil de acesso principal.")
     # Cargos somados ao principal (ex.: logística + financeiro): permissões se somam,
     # vale o maior nível e o maior desconto. Ver `roles_all`.
     extra_roles = models.ManyToManyField(Role, blank=True, related_name="extra_profiles")

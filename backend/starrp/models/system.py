@@ -97,6 +97,8 @@ class Notification(TenantModel):
         STOCK = "stock", "Estoque"
         FISCAL = "fiscal", "Fiscal"
         FINANCE = "finance", "Financeiro"
+        TASKS = "tasks", "Tarefas"
+        AGENDA = "agenda", "Agenda"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, related_name="notifications", on_delete=models.CASCADE,

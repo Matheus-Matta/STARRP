@@ -159,7 +159,19 @@ def events(instance, user=None):
     if user is not None and not sees_costs(user):
         for row in rows:
             row["changes"] = [c for c in row["changes"] if not (isinstance(c, dict) and COST_KEY.search(str(c.get("key"))))]
+    if user is not None and _hides_salary(instance._meta.model_name, user):
+        for row in rows:
+            row["changes"] = [c for c in row["changes"] if not (isinstance(c, dict) and c.get("key") in SALARY_KEYS)]
     return rows
+
+
+# RH: salário e faixa salarial só para quem tem `hr.view_salaries` (o histórico mostraria "Salário: 2000 → 2200").
+SALARY_KEYS = {"salary", "salary_min", "salary_max", "value"}
+SALARY_ENTITIES = {"employee", "jobposition", "payrollcharge", "employeepayitem"}
+
+
+def _hides_salary(entity, user):
+    return entity in SALARY_ENTITIES and not has_permission_code(user, "hr.view_salaries")
 
 
 def visible_changes(changes, entity, user):
@@ -169,8 +181,10 @@ def visible_changes(changes, entity, user):
     keys = [str(c.get("key")) if isinstance(c, dict) else "" for c in changes]
     hide_cost = not sees_costs(user)
     hide_drawer = entity == "cashsession" and not has_permission_code(user, "cash.approve")
+    hide_salary = _hides_salary(entity, user)
     return [c for c, key in zip(changes, keys, strict=True)
-            if not (hide_cost and COST_KEY.search(key)) and not (hide_drawer and key in BLIND_FIELDS)]
+            if not (hide_cost and COST_KEY.search(key)) and not (hide_drawer and key in BLIND_FIELDS)
+            and not (hide_salary and key in SALARY_KEYS)]
 
 
 def _blind(instance, rows):

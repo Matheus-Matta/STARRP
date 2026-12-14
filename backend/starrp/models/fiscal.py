@@ -81,6 +81,7 @@ class FiscalConfig(AddressFields, TenantModel):
         SIMPLES = "1", "Simples Nacional"
         SIMPLES_EXCESS = "2", "Simples Nacional - excesso de sublimite"
         NORMAL = "3", "Regime Normal"
+        MEI = "4", "Simples Nacional - MEI"
 
     class ProviderSync(models.TextChoices):
         NOT_CONFIGURED = "not_configured", "Não configurado"
@@ -104,6 +105,13 @@ class FiscalConfig(AddressFields, TenantModel):
         FiscalProfile, null=True, blank=True, related_name="+", on_delete=models.SET_NULL
     )
     strict_fiscal_profile = models.BooleanField(default=False, help_text="Recusa item com perfil incompleto.")
+    # MEI (CRT 4), a partir de 1º/01/2027 (Resolução CGSN 195/2026, facultativo): a DASN-Simei pode servir de documento
+    # fiscal na venda a consumidor pessoa física sem CNPJ. Ligado, o PDV não emite SOZINHO nesses casos; emite se o
+    # cliente pedir (pelo pedido) e sempre para CNPJ. Ver shared/fiscal/document.ts (`autoEmitSkip`).
+    mei_consumer_without_invoice = models.BooleanField(
+        "MEI: sem nota automática para pessoa física", default=False,
+        help_text="Só para MEI, a partir de 2027: venda a consumidor sem CNPJ não emite nota sozinha (DASN-Simei). "
+                  "Para CNPJ, ou se o cliente pedir, a nota sai.")
     # Contingência offline da NFC-e (tpEmis=9). Documento emitido não se apaga.
     offline_contingency = models.BooleanField(default=False)
     # Emissão no próprio terminal (PDV desktop/web pelo Comunicador Fiscal): faz parte do Base.

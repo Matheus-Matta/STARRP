@@ -919,7 +919,71 @@ def ledger_dre(account, store, params):
             {"key": "previous", "label": "Período anterior", "format": "money"}],
          "rows": [{"label": s["label"], "value": s["value"], "pct": _pct(s["value"], d["net_revenue"]),
                    "previous": prev.get(s["label"], {}).get("value"), "strong": s["kind"] == "total"} for s in steps]},
+        *_dre_sources(account, store, params, d),
     ])
+
+
+def _dre_sources(account, store, params, d):
+    """O faturamento da DRE item a item: o que é VENDA e o que veio de CONTAS A RECEBER (e de entradas avulsas). O
+    título de cada tabela leva à tela dela com o mesmo filtro, para conferir só os itens que estão no relatório."""
+    sales, titles, direct = dre.sources(account, store, params)
+    start, end = _window(params)
+    money = {"format": "money"}
+    sales_rows = list(sales.select_related("customer").order_by("completed_at")[:TABLE_MAX])
+    sales_total = d["gross_revenue"] + d["freight"] - d["discounts"]
+    title_rows = list(titles.select_related("customer", "category").prefetch_related("installments")
+                      .order_by("issue_date")[:TABLE_MAX])
+
+    def discount_of(title):
+        return sum((i.discount for i in title.installments.all() if i.deleted_at is None), ZERO)
+
+    titles_full = titles.aggregate(t=Coalesce(Sum("total"), ZERO))["t"]
+    titles_discount = Installment.all_objects.filter(title__in=titles, deleted_at__isnull=True).aggregate(
+        t=Coalesce(Sum("discount"), ZERO))["t"]
+    direct_rows = list(direct.select_related("category", "customer", "financial_account").order_by("date")[:TABLE_MAX])
+    direct_total = direct.aggregate(t=Coalesce(Sum("amount"), ZERO))["t"]
+    blocks = [
+        {"type": "table", "title": "Vendas no período", "span": "full", "search": True, "range": "total",
+         "link": {"path": "/cadastros/vendas", "query": {"status": "completed", "completed_at__date__gte": start.isoformat(),
+                                                         "completed_at__date__lte": end.isoformat()}},
+         "description": f"{sales.count()} vendas concluídas = {brl(sales_total)} (itens + frete − descontos)"
+                        + (f"; as devoluções do período ({brl(d['returns'])}) saem à parte." if d["returns"] else "."),
+         "columns": [{"key": "date", "label": "Concluída em", "format": "date"}, {"key": "number", "label": "Venda"},
+                     {"key": "customer", "label": "Cliente"}, {"key": "subtotal", "label": "Itens", **money},
+                     {"key": "freight", "label": "Frete", **money}, {"key": "discount", "label": "Desconto", **money},
+                     {"key": "total", "label": "Total", **money}],
+         "rows": [{"date": timezone.localdate(v.completed_at), "number": f"Venda {v.number}",
+                   "customer": v.customer.name if v.customer_id else (v.customer_name or "Consumidor"),
+                   "subtotal": v.subtotal, "freight": v.freight, "discount": v.discount + v.coupon_discount,
+                   "total": v.subtotal + v.freight - v.discount - v.coupon_discount} for v in sales_rows],
+         "empty": "Nenhuma venda concluída no período."},
+        {"type": "table", "title": "Contas a receber no período", "span": "full", "search": True, "range": "net",
+         "link": {"path": "/cadastros/contas-a-receber", "query": {"in_revenue": "1", "issue_date__gte": start.isoformat(),
+                                                                  "issue_date__lte": end.isoformat()}},
+         "description": f"Lançadas à mão e emitidas no período (as de venda a prazo já estão nas vendas): "
+                        f"{brl(titles_full)} cheio − {brl(titles_discount)} de desconto = "
+                        f"{brl(titles_full - titles_discount)}. Conta pelo valor com desconto, recebido ou não.",
+         "columns": [{"key": "date", "label": "Emissão", "format": "date"}, {"key": "description", "label": "Descrição"},
+                     {"key": "customer", "label": "Cliente"}, {"key": "category", "label": "Categoria"},
+                     {"key": "full", "label": "Valor cheio", **money}, {"key": "discount", "label": "Desconto", **money},
+                     {"key": "net", "label": "Líquido", **money}],
+         "rows": [{"date": t.issue_date, "description": t.description, "customer": t.customer.name if t.customer_id else "—",
+                   "category": t.category.name if t.category_id else "Sem categoria", "full": t.total,
+                   "discount": discount_of(t), "net": t.total - discount_of(t)} for t in title_rows],
+         "empty": "Nenhuma conta a receber lançada no período."},
+    ]
+    if direct_rows:
+        blocks.append(
+            {"type": "table", "title": "Entradas avulsas de receita", "span": "full", "search": True, "range": "amount",
+             "link": {"path": "/cadastros/lancamentos", "query": {"in_revenue": "1", "date__gte": start.isoformat(),
+                                                                 "date__lte": end.isoformat()}},
+             "description": f"Lançamentos de entrada com categoria de receita, sem título nem venda: {brl(direct_total)}.",
+             "columns": [{"key": "date", "label": "Data", "format": "date"}, {"key": "description", "label": "Descrição"},
+                         {"key": "category", "label": "Categoria"}, {"key": "account", "label": "Conta"},
+                         {"key": "amount", "label": "Valor", **money}],
+             "rows": [{"date": t.date, "description": t.description, "category": t.category.name if t.category_id else "",
+                       "account": t.financial_account.name, "amount": t.amount} for t in direct_rows]})
+    return blocks
 
 
 def ledger_cash_flow(account, store, params):
@@ -1513,7 +1577,7 @@ def movement_cancellations(account, store, params):
 
 
 # Cruzamentos (um assunto explicado por outro): usam as funções daqui, por isso vêm no fim.
-from starrp.services import report_cross, report_promotions, report_services  # noqa: E402
+from starrp.services import report_cross, report_hr, report_promotions, report_services  # noqa: E402
 
 # slug → (função, permissão, módulo). A tela usa o mesmo slug (frontend/src/reports/catalog.ts).
 BOOK = {
@@ -1549,6 +1613,12 @@ BOOK = {
     "ordens-de-servico": (report_services.overview, "service_orders.view&reports.view", "service_orders"),
     "tecnicos": (report_services.technicians, "service_orders.view&reports.view", "service_orders"),
     "retiradas": (report_services.pickups, "service_orders.view&reports.view", "service_orders"),
+    # RH: a folha exige ver os salários; o quadro e o recrutamento, ver o RH. Sempre com "ver relatórios".
+    "folha-de-pagamento": (report_hr.payroll, "hr.view_salaries&reports.view", "hr"),
+    "quadro-de-pessoal": (report_hr.headcount, "hr.view&reports.view", "hr"),
+    "recrutamento": (report_hr.recruiting, "hr.view&reports.view", "hr"),
+    "ferias": (report_hr.vacations, "hr.view&reports.view", "hr"),
+    "faltas-e-afastamentos": (report_hr.absences, "hr.view&reports.view", "hr"),
 }
 
 

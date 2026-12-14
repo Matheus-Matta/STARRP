@@ -51,35 +51,73 @@ def _cost(prefix=""):
                                                                                                  decimal_places=4))
 
 
-def _direct(account, store, kind, start, end):
-    """Lançamentos avulsos do período (sem título, venda, caixa, transferência ou estorno). Avulso de
-    cliente/fornecedor SEM categoria é crédito/adiantamento: não é receita nem despesa."""
-    qs = FinancialTransaction.all_objects.filter(
-        account=account, kind=kind, date__range=(start.date(), end.date()),
+def direct_entries(qs):
+    """Lançamentos avulsos (sem título, venda, caixa, transferência ou estorno). Avulso de cliente/fornecedor SEM
+    categoria é crédito/adiantamento: não é receita nem despesa. A lista de lançamentos usa o mesmo recorte
+    (`?in_revenue=1`) para o link da DRE."""
+    return qs.filter(
         deleted_at__isnull=True, installment__isnull=True, sale__isnull=True, cash_session__isnull=True,
         transfer_pair__isnull=True, reversal_of__isnull=True, reversals__isnull=True,
     ).exclude(category__system_key="suppliers").exclude(
         Q(category__system_key__in=AUTOMATIC) & ~Q(source_key="")).exclude(
         Q(category__isnull=True) & (Q(customer__isnull=False) | Q(supplier__isnull=False)))
+
+
+def _direct(account, store, kind, start, end):
+    """Lançamentos avulsos do período, das contas visíveis."""
+    qs = direct_entries(FinancialTransaction.all_objects.filter(
+        account=account, kind=kind, date__range=(start.date(), end.date())))
     if store is not None:  # contas da rede (sem filial) valem para todas as filiais
         return qs.filter(Q(financial_account__store=store) | Q(financial_account__store__isnull=True))
     allowed = get_allowed_store_ids()
     return qs if allowed is None else qs.filter(Q(financial_account__store__in=allowed) | Q(financial_account__store__isnull=True))
 
 
+def revenue_titles(qs):
+    """Contas a receber que entram no faturamento como "Serviços e outras receitas" (pela data de emissão): lançadas
+    à mão (sem venda nem pagamento de origem: essas já são a venda) e não canceladas. A tela de contas a receber usa
+    o MESMO recorte (`?in_revenue=1`) para o link da DRE listar só o que está nela."""
+    return qs.filter(kind=FinancialTitle.Kind.RECEIVABLE, deleted_at__isnull=True, sale__isnull=True,
+                     payment__isnull=True).exclude(status=TitleStatus.CANCELLED)
+
+
+def revenue_direct(qs):
+    """Entradas avulsas que contam como receita (filtro sobre `_direct` ou sobre a lista de lançamentos)."""
+    return qs.filter(category__kind=FinancialCategory.Kind.INCOME)
+
+
+def _manual_titles(account, store, start, end):
+    return _scoped(revenue_titles(FinancialTitle.all_objects.filter(
+        account=account, issue_date__range=(start.date(), end.date()))), store)
+
+
 def _other_revenue(account, store, start, end):
-    """Receita que não é venda do PDV: serviços cobrados por título/boleto e entradas avulsas de receita."""
-    titles = _scoped(FinancialTitle.all_objects.filter(
-        account=account, kind=FinancialTitle.Kind.RECEIVABLE, issue_date__range=(start.date(), end.date()),
-        deleted_at__isnull=True, sale__isnull=True, payment__isnull=True).exclude(status=TitleStatus.CANCELLED), store)
-    direct = _direct(account, store, FinancialTransaction.Kind.IN, start, end).filter(
-        category__kind=FinancialCategory.Kind.INCOME)
+    """Receita que não é venda do PDV: serviços cobrados por título/boleto e entradas avulsas de receita.
+
+    O título vale pelo que foi COMBINADO: o total menos o desconto das parcelas (o desconto dado ao lançar conta na
+    competência do título; o dado na baixa, na data da baixa). Antes somava o total cheio e o desconto ia para as
+    despesas: o faturamento e o "a receber" saíam maiores do que o cliente paga."""
+    titles = _manual_titles(account, store, start, end)
+    direct = revenue_direct(_direct(account, store, FinancialTransaction.Kind.IN, start, end))
+    planned = Installment.all_objects.filter(title__in=titles, deleted_at__isnull=True, planned_discount__gt=0)
+    late = _manual_discounts(account, store, start, end)
     lines = {}
-    for qs, field in ((titles, "total"), (direct, "amount")):
-        for row in qs.values("category__name").annotate(total=Sum(field)):
-            name = row["category__name"] or "Sem categoria"
-            lines[name] = lines.get(name, ZERO) + row["total"]
-    return sorted(({"category": k, "amount": v} for k, v in lines.items()), key=lambda r: -r["amount"])
+    for qs, category, field, sign in ((titles, "category__name", "total", 1), (direct, "category__name", "amount", 1),
+                                      (planned, "title__category__name", "planned_discount", -1),
+                                      (late, "installment__title__category__name", "discount", -1)):
+        for row in qs.values(category).annotate(total=Sum(field)):
+            name = row[category] or "Sem categoria"
+            lines[name] = lines.get(name, ZERO) + sign * row["total"]
+    return sorted(({"category": k, "amount": v} for k, v in lines.items() if v), key=lambda r: -r["amount"])
+
+
+def _manual_discounts(account, store, start, end):
+    """Descontos dados NA BAIXA (no período) de contas a receber lançadas à mão: abatem a receita do título."""
+    return _scoped(InstallmentSettlement.all_objects.filter(
+        account=account, deleted_at__isnull=True, installment__title__deleted_at__isnull=True,
+        installment__title__kind=FinancialTitle.Kind.RECEIVABLE, installment__title__sale__isnull=True,
+        installment__title__payment__isnull=True, date__range=(start.date(), end.date())),
+        store, "installment__title__store")
 
 
 def _expenses(account, store, start, end):
@@ -112,6 +150,11 @@ def _settlements(account, store, start, end):
     for kind in (FinancialTitle.Kind.RECEIVABLE, FinancialTitle.Kind.PAYABLE):
         rows = parts.filter(installment__title__kind=kind)
         discounts = _sum(rows, "discount") + _sum(planned.filter(title__kind=kind), "planned_discount")
+        if kind == FinancialTitle.Kind.RECEIVABLE:
+            # O da conta lançada à mão já sai da receita dela (`_other_revenue`); aqui fica o da venda a prazo.
+            discounts = _sum(rows.filter(Q(installment__title__sale__isnull=False)
+                                         | Q(installment__title__payment__isnull=False)), "discount")                 + _sum(planned.filter(title__kind=kind).filter(Q(title__sale__isnull=False)
+                                                               | Q(title__payment__isnull=False)), "planned_discount")
         out[kind] = (_sum(rows, "interest") + _sum(rows, "fine"), discounts)
     return out
 
@@ -189,3 +232,19 @@ def _build(account, store, params):
         "expenses": expenses, "expenses_total": expenses_total,
         "operating_result": result, "operating_margin_percent": pct(result),
     }
+
+
+def sources(account, store, params):
+    """De onde vem a receita da DRE, item a item (as MESMAS consultas do `build`): as vendas concluídas, as contas a
+    receber lançadas à mão e as entradas avulsas de receita do período. O relatório lista cada grupo e linka a tela
+    dele com o mesmo filtro."""
+    own = get_own_sales_user()
+    set_own_sales_user(None)
+    try:
+        start, end = period(params)
+        sales = completed_sales(account, store, {k: params.get(k) for k in ("date_from", "date_to")})
+        titles = _manual_titles(account, store, start, end)
+        direct = revenue_direct(_direct(account, store, FinancialTransaction.Kind.IN, start, end))
+        return sales, titles, direct
+    finally:
+        set_own_sales_user(own)

@@ -141,6 +141,10 @@ CELERY_BEAT_SCHEDULE = {
     "recurring-titles": {"task": "starrp.recurring_titles", "schedule": crontab(hour=6, minute=10)},
     # Limpeza: idempotência antiga, tokens JWT vencidos e pedidos de senha vencidos (services/housekeeping.py).
     "housekeeping": {"task": "starrp.housekeeping", "schedule": crontab(hour=3, minute=40)},
+    # RH: "Em férias" / "Afastado" / "Ativo" pelas datas das férias e afastamentos (services/leave.py).
+    "hr-daily": {"task": "starrp.hr_daily", "schedule": crontab(hour=0, minute=15)},
+    # Agenda: lembrete dos eventos e o aviso de prazo das tarefas (services/agenda.py, services/boards.py).
+    "agenda-reminders": {"task": "starrp.agenda_reminders", "schedule": crontab(minute="*/5")},
 }
 # Dias que a resposta de uma escrita com Idempotency-Key fica guardada (a fila offline do PDV reenvia dentro disso).
 IDEMPOTENCY_KEEP_DAYS = config("IDEMPOTENCY_KEEP_DAYS", default=30, cast=int)
@@ -177,6 +181,10 @@ REST_FRAMEWORK = {
         "login": config("THROTTLE_RATE_LOGIN", default="10/min"),
         "password_reset": config("THROTTLE_RATE_PASSWORD_RESET", default="5/min"),
         "register": config("THROTTLE_RATE_REGISTER", default="5/hour"),
+        # Envio de candidatura pelo "Trabalhe conosco" (público): por IP.
+        "careers": config("THROTTLE_RATE_CAREERS", default="10/hour"),
+        # Formulários do site (leads e inscrições, POST /api/v1/public/leads/): por IP.
+        "public_forms": config("THROTTLE_RATE_PUBLIC_FORMS", default="20/hour"),
     },
 }
 
@@ -205,8 +213,8 @@ SPECTACULAR_SETTINGS = {
 
 CORS_ALLOWED_ORIGINS = config("DJANGO_CORS_ALLOWED_ORIGINS", default="http://localhost:5173", cast=Csv())
 CORS_ALLOW_CREDENTIALS = True
-# A rota pública de planos tem o CORS dela (os domínios de cada chave pública, cadastrados no admin).
-CORS_URLS_REGEX = r"^(?!/api/v1/public/plans/).*$"
+# As rotas do site (planos e formulários) têm o CORS delas: os domínios de cada chave pública, cadastrados no admin.
+CORS_URLS_REGEX = r"^(?!/api/v1/public/(plans|leads)/).*$"
 CORS_ALLOW_HEADERS = (*default_headers, "idempotency-key", "x-terminal-id", "x-store-id", "x-account-id",
                       "x-auth-transport")
 # O Admin pode ser aberto por uma origem diferente da SPA (por exemplo, a
@@ -220,6 +228,10 @@ CSRF_TRUSTED_ORIGINS = config(
 )
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = not DEBUG
 SESSION_COOKIE_PATH = "/admin/"
+# Nomes próprios (não `sessionid`/`csrftoken`): outro sistema no domínio pai (Domain=.star.dev.br, Path=/) manda um
+# `sessionid` junto, o Django fica com o último cookie de mesmo nome e o login do admin "não pegava" (voltava ao login).
+SESSION_COOKIE_NAME = "srp_admin_session"
+CSRF_COOKIE_NAME = "srp_csrftoken"
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},

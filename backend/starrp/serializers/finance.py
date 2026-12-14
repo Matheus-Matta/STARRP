@@ -91,11 +91,16 @@ class InstallmentSerializer(serializers.ModelSerializer):
         return InstallmentChargeSerializer(sorted(rows, key=lambda c: c.created_at, reverse=True), many=True).data
 
     balance = serializers.DecimalField(read_only=True, **Money)
+    #: O que a parcela vale de verdade: valor + juros + multa − desconto (pago + saldo).
+    net_amount = serializers.SerializerMethodField()
     title_description = serializers.CharField(source="title.description", read_only=True)
     kind = serializers.CharField(source="title.kind", read_only=True)
     party_name = serializers.SerializerMethodField()
     due_time = serializers.TimeField(source="title.due_time", read_only=True, default=None)
     late = serializers.SerializerMethodField()
+
+    def get_net_amount(self, obj) -> str:
+        return str(obj.amount + obj.interest + obj.fine - obj.discount)
 
     def get_party_name(self, obj):
         party = obj.title.customer or obj.title.supplier
@@ -122,6 +127,10 @@ class FinancialTitleSerializer(TenantSerializer):
     category_name = serializers.CharField(source="category.name", read_only=True, default=None)
     tags = TagNamesField(read_only=True)
     open_amount = serializers.SerializerMethodField()
+    #: Valor cheio (`total`) − desconto das parcelas (+ juros/multa das baixas) = o que o cliente paga de fato.
+    discount_total = serializers.SerializerMethodField()
+    net_total = serializers.SerializerMethodField()
+    paid_total = serializers.SerializerMethodField()
     next_due = serializers.SerializerMethodField()
     #: Marca da conta a receber: "generated" (todas as parcelas em aberto com boleto), "partial", "missing" ou None.
     boleto = serializers.SerializerMethodField()
@@ -146,6 +155,21 @@ class FinancialTitleSerializer(TenantSerializer):
 
     def get_open_amount(self, obj):
         return str(sum((i.balance for i in self._open(obj)), Decimal("0")))
+
+    def _live(self, obj):
+        return [i for i in obj.installments.all() if i.deleted_at is None]
+
+    def get_discount_total(self, obj) -> str:
+        return str(sum((i.discount for i in self._live(obj)), Decimal("0")))
+
+    def get_net_total(self, obj) -> str:
+        parts = self._live(obj)
+        if not parts:
+            return str(obj.total)
+        return str(sum((i.amount + i.interest + i.fine - i.discount for i in parts), Decimal("0")))
+
+    def get_paid_total(self, obj) -> str:
+        return str(sum((i.paid_amount for i in self._live(obj)), Decimal("0")))
 
     def get_boleto(self, obj):
         # Uma consulta por resposta (a lista inteira usa o mesmo resultado).

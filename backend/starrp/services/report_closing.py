@@ -118,11 +118,15 @@ def _parties(account, store, titles, txs, start, end):
         names[key] = name
         return key
 
-    for t in titles.filter(issue_date__range=(start, end)).exclude(status=TitleStatus.CANCELLED).filter(
-            Q(customer__isnull=False) | Q(supplier__isnull=False)).values(
-            "customer_id", "supplier_id", "customer__name", "supplier__name").annotate(v=Sum("total")):
+    billed = titles.filter(issue_date__range=(start, end)).exclude(status=TitleStatus.CANCELLED).filter(
+        Q(customer__isnull=False) | Q(supplier__isnull=False))
+    for t in billed.values("customer_id", "supplier_id", "customer__name", "supplier__name").annotate(v=Sum("total")):
         key = key_of(t["customer_id"], t["supplier_id"], t["customer__name"] or t["supplier__name"])
         data[key]["billed"] += t["v"]
+    # Faturado = o combinado: o desconto das parcelas sai (o total do título é o valor cheio).
+    for t in Installment.all_objects.filter(title__in=billed, deleted_at__isnull=True, discount__gt=0).values(
+            "title__customer_id", "title__supplier_id").annotate(v=Sum("discount")):
+        data[("c", t["title__customer_id"]) if t["title__customer_id"] else ("s", t["title__supplier_id"])]["billed"] -= t["v"]
     moved = txs.filter(date__range=(start, end), transfer_pair__isnull=True)
     for field, kind in (("installment__title__customer", "c"), ("installment__title__supplier", "s"),
                         ("customer", "c"), ("supplier", "s")):

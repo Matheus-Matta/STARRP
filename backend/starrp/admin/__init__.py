@@ -12,14 +12,17 @@ from django import forms
 from django.apps import apps
 from django.contrib import admin
 from django.contrib.admin.forms import AdminAuthenticationForm
+from django.contrib.auth.forms import AuthenticationForm
 from django.db import models
 from django.utils import timezone
+from django.utils.html import format_html
 from simple_history.admin import SimpleHistoryAdmin
 
 from starrp.admin.form_layout import semantic_fieldsets
 from starrp.admin.labels import apply_admin_labels
 from starrp.models import (
-    Account, CosmosUsage, MasterAction, Module, Permission, Plan, PriceSourceToken, PriceUsage, PublicApiKey, Role, SeoCredential,
+    Account, CosmosUsage, MasterAction, Module, Permission, Plan, PriceSourceToken, PriceUsage, PublicApiKey, PublicLead,
+    Role, SeoCredential,
     SeoUsage, Store, Subscription,
 )
 from starrp.services import plans as plan_service
@@ -391,8 +394,94 @@ class PublicApiKeyAdmin(StarrpAdmin):
     def how_to_use(self, obj):
         if not obj.pk:
             return "Salve para gerar a chave."
-        return (f'fetch("<API>/api/v1/public/plans/", {{ headers: {{ "X-Public-Key": "{obj.token}" }} }})'
-                " — devolve {plans: [...]} com os planos ativos marcados \"Na landing page\".")
+        return format_html(
+            "<p>Só funciona chamado de um dos domínios acima (header <code>Origin</code>; o servidor do site manda o "
+            "dele).</p><p><b>Planos:</b> <code>fetch(\"&lt;API&gt;/api/v1/public/plans/\", {{ headers: {{ "
+            "\"X-Public-Key\": \"{}\" }} }})</code> — devolve <code>{{plans: [...]}}</code>.</p>"
+            "<p><b>Formulários (leads e inscrições):</b> <code>POST &lt;API&gt;/api/v1/public/leads/</code> com o "
+            "mesmo header e JSON <code>{{kind: \"lead\"|\"signup\", form, name, email, phone, company, document, plan, "
+            "message, consent, page_url, utm_source, utm_medium, utm_campaign, extra: {{...}}}}</code>. Nome e e-mail "
+            "ou telefone são obrigatórios. Chegam em \"Leads e inscrições do site\".</p>", obj.token)
+
+
+class LeadStatusFilter(admin.SimpleListFilter):
+    title = "situação"
+    parameter_name = "status"
+
+    def lookups(self, request, model_admin):
+        return PublicLead.Status.choices
+
+    def queryset(self, request, queryset):
+        return queryset.filter(status=self.value()) if self.value() else queryset
+
+
+@admin.register(PublicLead)
+class PublicLeadAdmin(StarrpHistoryAdmin):
+    """Leads e inscrições que os formulários do site mandaram (POST /api/v1/public/leads/). O que veio do site é
+    só leitura; a equipe muda a situação e anota."""
+
+    date_hierarchy = "created_at"
+    actions = ("export_csv", "mark_contacted", "mark_converted", "mark_discarded")
+    readonly_fields = ("site", "kind", "form", "name", "email", "phone", "company", "document", "plan", "message",
+                       "extra", "consent", "origin", "page_url", "utm_source", "utm_medium", "utm_campaign", "ip",
+                       "created_at")
+    fieldsets = (
+        ("Contato", {"fields": ("name", "email", "phone", "company", "document", "consent")}),
+        ("Formulário", {"fields": ("kind", "form", "plan", "message", "extra")}),
+        ("Acompanhamento", {"fields": ("status", "notes")}),
+        ("De onde veio", {"fields": ("site", "origin", "page_url", "utm_source", "utm_medium", "utm_campaign", "ip",
+                                     "created_at")}),
+    )
+
+    def __init__(self, model, admin_site):
+        super().__init__(model, admin_site)
+        self.list_display = ("name", "email", "phone", "kind", "form", "plan", "status", "origin", "created_at")
+        self.list_filter = (LeadStatusFilter, "kind", "form", "plan", "site", "consent")
+        self.search_fields = ("name", "email", "phone", "company", "document", "message")
+
+    def has_add_permission(self, request):
+        return False  # só o site cria
+
+    def get_autocomplete_fields(self, request):
+        return ()
+
+    @admin.action(description="Exportar os selecionados (CSV)")
+    def export_csv(self, request, queryset):
+        import csv
+
+        from django.http import HttpResponse
+
+        def cell(value):  # veio da internet: planilha não pode rodar fórmula
+            text = "" if value is None else str(value)
+            return f"'{text}" if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="leads.csv"'
+        response.write("﻿")  # Excel abre com acento
+        writer = csv.writer(response, delimiter=";")
+        columns = ("created_at", "kind", "form", "name", "email", "phone", "company", "document", "plan", "message",
+                   "consent", "status", "origin", "page_url", "utm_source", "utm_medium", "utm_campaign", "notes")
+        writer.writerow(columns)
+        for lead in queryset.select_related("plan"):
+            writer.writerow([cell(timezone.localtime(lead.created_at).strftime("%d/%m/%Y %H:%M")
+                                  if name == "created_at" else getattr(lead, name)) for name in columns])
+        return response
+
+    def _mark(self, request, queryset, status):
+        count = queryset.update(status=status, updated_at=timezone.now())
+        self.message_user(request, f"{count} marcado(s) como \"{PublicLead.Status(status).label}\".")
+
+    @admin.action(description="Marcar: em contato")
+    def mark_contacted(self, request, queryset):
+        self._mark(request, queryset, PublicLead.Status.CONTACTED)
+
+    @admin.action(description="Marcar: virou cliente")
+    def mark_converted(self, request, queryset):
+        self._mark(request, queryset, PublicLead.Status.CONVERTED)
+
+    @admin.action(description="Marcar: descartado")
+    def mark_discarded(self, request, queryset):
+        self._mark(request, queryset, PublicLead.Status.DISCARDED)
 
 
 @admin.register(Account)
@@ -472,20 +561,25 @@ for model in apps.get_app_config("starrp").get_models():
 
 def _superuser_only(request):
     """O admin é do SUPORTE (superusuário): ele mostra segredos (CSC, senha do A1, tokens) para poder corrigi-los.
-    Staff comum não entra (rodada 1, P-13) — a conta administra tudo pela própria tela do Starrp."""
-    return bool(request.user.is_active and request.user.is_superuser)
+    Staff comum não entra (rodada 1, P-13) — a conta administra tudo pela própria tela do Starrp. Exige as duas
+    marcas: superusuário E equipe (`is_staff`)."""
+    return bool(request.user.is_active and request.user.is_staff and request.user.is_superuser)
 
 
 class SuperuserLoginForm(AdminAuthenticationForm):
-    """Senha certa de quem NÃO é superusuário: antes, o login passava e o admin devolvia para o login sem dizer nada
-    (laço). Agora recusa com o motivo."""
+    """Entra quem é superusuário E equipe (`is_staff`), como em `_superuser_only`. Com a senha certa e faltando uma
+    das marcas, diz qual falta: o formulário padrão respondia "usuário ou senha incorretos" (sem `is_staff`) ou
+    voltava calado ao login (sem superusuário)."""
 
     def confirm_login_allowed(self, user):
-        super().confirm_login_allowed(user)
+        AuthenticationForm.confirm_login_allowed(self, user)  # "conta inativa"; as marcas são conferidas abaixo
         if not user.is_superuser:
             raise forms.ValidationError(
                 "Este usuário não tem acesso ao painel técnico: só superusuário entra aqui. Os administradores das "
                 "contas usam o próprio Starrp.", code="not_superuser")
+        if not user.is_staff:
+            raise forms.ValidationError(
+                "Superusuário sem a marca de equipe (is_staff): ligue-a para entrar no painel técnico.", code="not_staff")
 
 
 admin.site.has_permission = _superuser_only

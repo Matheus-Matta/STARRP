@@ -53,6 +53,17 @@ class TenantSerializer(serializers.ModelSerializer):
                 field.validators.append(MinValueValidator(floor, message="O valor não pode ser negativo."))
         return fields
 
+    def to_internal_value(self, data):
+        """Texto ou escolha que aceita vazio e chegou `null` (campo limpo na tela) vale como vazio: recusar com "não pode ser
+        nulo" travava o cadastro por um campo que a pessoa só apagou (ou que nem estava na tela)."""
+        if isinstance(data, dict):
+            blank = [name for name, value in data.items() if value is None and isinstance(
+                self.fields.get(name), (serializers.CharField, serializers.ChoiceField)) and self.fields[name].allow_blank
+                and not self.fields[name].allow_null and not self.fields[name].read_only]
+            if blank:
+                data = {**data, **dict.fromkeys(blank, "")}
+        return super().to_internal_value(data)
+
     def to_representation(self, instance):
         data = super().to_representation(instance)
         if self.parent is None:  # só no registro aberto: na lista seria uma consulta por linha

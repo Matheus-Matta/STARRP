@@ -1,9 +1,11 @@
 """Asaas (cobranças: boleto, Pix, cartão). Docs: https://docs.asaas.com
 
-- `create_charge`: cliente no Asaas (com CPF/CNPJ, reaproveitado) + a cobrança (`/payments`) da parcela;
-  devolve o link da fatura e o PDF do boleto (`bankSlipUrl`), que é anexado ao título;
+- `create_charge`: cliente no Asaas (com CPF/CNPJ, reaproveitado) + a cobrança (`/payments`) da parcela, com a multa e
+  os juros de atraso do título (o Asaas soma ao pagar depois do vencimento); devolve o link da fatura e o PDF do
+  boleto (`bankSlipUrl`), que é anexado ao título;
 - `cancel_charge`: remove a cobrança no Asaas;
-- `charge_event`: o webhook (token conferido) PAYMENT_RECEIVED/PAYMENT_CONFIRMED → paga; PAYMENT_DELETED → cancelada.
+- `charge_event`: o webhook (token conferido) PAYMENT_RECEIVED/PAYMENT_CONFIRMED → paga (o que passou do valor original
+  é multa + juros: `late_fee`); PAYMENT_DELETED → cancelada.
 O Asaas não tem chave de idempotência: a cobrança leva `externalReference` = id da cobrança aqui, e antes de criar
 procura por ela (o clique repetido/reenvio não gera boleto duplicado).
 """
@@ -17,6 +19,19 @@ from starrp.core.errors import BusinessError
 
 from .base import CheckResult, Field, IntegrationType, Purpose, billing_address, digits, fetch_document, register
 from .rules import TITLE, title_context
+
+ZERO = Decimal("0")
+
+
+def late_terms(title):
+    """Multa (% uma vez) e juros (% ao mês) do título no formato do Asaas; sem percentual, nada vai."""
+    terms = {}
+    if (title.fine_percent or 0) > 0:
+        terms["fine"] = {"value": float(title.fine_percent), "type": "PERCENTAGE"}
+    if (title.interest_percent or 0) > 0:
+        terms["interest"] = {"value": float(title.interest_percent)}
+    return terms
+
 
 BASE_URLS = {"sandbox": "https://api-sandbox.asaas.com/v3", "production": "https://api.asaas.com/v3"}
 
@@ -144,12 +159,13 @@ class Asaas(IntegrationType):
         reference = f"{part.pk}:{attempt}"
         existing = self.call("GET", "/payments", params={"externalReference": reference, "limit": 1}).get("data") or []
 
-        def post(ref):
-            return self.call("POST", "/payments", json={
-                "customer": ref, "billingType": self.get("billing_type") or "BOLETO",
+        body = {"billingType": self.get("billing_type") or "BOLETO",
                 "value": float(charge.amount), "dueDate": charge.due_date.isoformat(),
-                "description": f"{title.description} — parcela {part.number}"[:500], "externalReference": reference,
-            })
+                "description": f"{title.description} — parcela {part.number}"[:500], "externalReference": reference}
+        body.update(late_terms(title))
+
+        def post(ref):
+            return self.call("POST", "/payments", json={"customer": ref, **body})
 
         if existing:
             payment = existing[0]
@@ -184,8 +200,12 @@ class Asaas(IntegrationType):
             return None
         if event in ("PAYMENT_RECEIVED", "PAYMENT_CONFIRMED", "PAYMENT_RECEIVED_IN_CASH"):
             when = payment.get("clientPaymentDate") or payment.get("paymentDate") or payment.get("confirmedDate")
-            return {"external_id": payment["id"], "status": "paid", "amount": str(Decimal(str(payment.get("value") or 0))),
-                    "date": date.fromisoformat(when) if when else date.today()}
+            value = Decimal(str(payment.get("value") or 0))
+            # Pago depois do vencimento: `value` já vem com multa + juros e `originalValue` é o valor da cobrança.
+            original = payment.get("originalValue")
+            late = value - Decimal(str(original)) if original not in (None, "") else ZERO
+            return {"external_id": payment["id"], "status": "paid", "amount": str(value),
+                    "late_fee": str(max(late, ZERO)), "date": date.fromisoformat(when) if when else date.today()}
         if event == "PAYMENT_DELETED":
             return {"external_id": payment["id"], "status": "cancelled"}
         return None

@@ -469,3 +469,39 @@ def test_descricao_rica_e_limpa_e_slug_sai_do_nome(ctx):
     assert "script" not in first["description"] and "onclick" not in first["description"]
     assert "javascript" not in first["description"]
     assert (first["slug"], second["slug"]) == ("camiseta-basica", "camiseta-basica-2")
+
+
+def test_linhas_da_grade_com_sku_ean_e_preco_digitados_antes_de_salvar(ctx):
+    """A tela monta as linhas da grade na hora (`combo` em texto): o que foi digitado nelas vale já no 1º salvar.
+    Com um valor só na grade, a linha também existe (antes aparecia "Nova" e só a 2ª combinação ganhava linha)."""
+    api = ctx.client()
+    one = _create(api, name="Boné", type="variable", reference="BON", grid={"Cor": ["Preto"]},
+                  variants=[{"combo": {"Cor": "Preto"}, "sku": "", "price": "40.00", "is_default": True}])
+    assert [(v["name"], v["sku"], v["price"]) for v in one["variants"]] == [("Preto", "BON-PRE", "40.00")]
+
+    body = _create(api, name="Camiseta", type="variable", reference="CAM", grid={"Tamanho": ["P", "M"], "Cor": ["Azul"]},
+                   variants=[
+                       {"combo": {"Tamanho": "P", "Cor": "Azul"}, "sku": "CAM-PEQ", "price": "50.00", "is_default": True,
+                        "barcodes": [{"code": UNIT_EAN, "is_primary": True}]},
+                       {"combo": {"Tamanho": "M", "Cor": "Azul"}, "sku": "", "price": "55.00"},
+                   ])
+    rows = {v["name"]: v for v in body["variants"]}
+    assert set(rows) == {"Azul / P", "Azul / M"} and body["variant_count"] == 2
+    assert rows["Azul / P"]["sku"] == "CAM-PEQ" and rows["Azul / P"]["barcodes"][0]["code"] == UNIT_EAN
+    assert rows["Azul / M"]["sku"] == "CAM-M-AZU" and rows["Azul / M"]["price"] == "55.00"
+
+    # Editando: valor novo na grade entra com o que foi digitado; a linha existente segue com o mesmo id (e estoque).
+    p_id = rows["Azul / P"]["id"]
+    r = api.patch(f"{PRODUCTS}{body['id']}/", {"grid": {"Tamanho": ["P", "G"], "Cor": ["Azul"]}, "variants": [
+        {"id": p_id, "combo": {"Tamanho": "P", "Cor": "Azul"}, "sku": "CAM-PEQ", "price": "52.00", "is_default": True},
+        {"combo": {"Tamanho": "G", "Cor": "Azul"}, "sku": "CAM-GRANDE", "price": "60.00"},
+    ]}, format="json")
+    assert r.status_code == 200, r.json()
+    rows = {v["name"]: v for v in r.json()["variants"]}
+    assert set(rows) == {"Azul / P", "Azul / G"}  # o M saiu da grade
+    assert rows["Azul / P"]["id"] == p_id and rows["Azul / P"]["price"] == "52.00"
+    assert rows["Azul / G"]["sku"] == "CAM-GRANDE"
+
+    outside = api.post(PRODUCTS, {"name": "X", "type": "variable", "grid": {"Cor": ["Azul"]},
+                                  "variants": [{"combo": {"Cor": "Verde"}, "price": "1"}]}, format="json")
+    assert outside.status_code == 422 and "não está na grade" in str(outside.json())

@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 from rest_framework.test import APIClient
 
-from starrp.models import Customer, Permission, Plan, PublicApiKey, RecordFollower, Subscription, UserProfile
+from starrp.models import Customer, Module, Permission, Plan, PublicApiKey, RecordFollower, Subscription, UserProfile
 from starrp.services.cosmos import agent
 
 C = "/api/v1/customers/"
@@ -76,8 +76,11 @@ def test_planos_publicos_com_chave_e_dominio_permitido(site):
     assert [p["code"] for p in plans] == ["basico"]  # o interno não sai
     assert plans[0]["features"] == ["PDV", "NFC-e"] and plans[0]["limits"]["users"] == 3
     assert plans[0]["modules"] == [{"code": "finance", "name": "Financeiro"}]
-    # O servidor do site (sem Origin) também lê, só com a chave.
-    assert client.get(f"{PUB}?key={site.token}").status_code == 200
+    # O servidor do site manda o Origin dele; o Referer do domínio também vale. Sem dizer de onde vem: recusado.
+    assert client.get(f"{PUB}?key={site.token}", HTTP_ORIGIN="https://www.starrp.com.br").status_code == 200
+    assert client.get(PUB, HTTP_X_PUBLIC_KEY=site.token, HTTP_REFERER="https://starrp.com.br/planos").status_code == 200
+    assert client.get(f"{PUB}?key={site.token}").status_code == 403
+    assert client.get(PUB, HTTP_X_PUBLIC_KEY=site.token, HTTP_REFERER="https://golpe.com/starrp.com.br").status_code == 403
 
 
 def test_planos_publicos_recusam_outro_dominio_e_chave_errada(site):
@@ -88,7 +91,7 @@ def test_planos_publicos_recusam_outro_dominio_e_chave_errada(site):
     assert client.get(PUB).status_code == 403
     site.is_active = False
     site.save()
-    assert client.get(PUB, HTTP_X_PUBLIC_KEY=site.token).status_code == 403
+    assert client.get(PUB, HTTP_X_PUBLIC_KEY=site.token, HTTP_ORIGIN="https://starrp.com.br").status_code == 403
 
 
 def test_pre_voo_so_libera_dominio_cadastrado(site):
@@ -178,7 +181,8 @@ def test_plano_master_libera_tudo_e_nao_sai_na_landing(ctx, site):
     assert ctx.account.cosmos_monthly_tokens == 0  # sem limite
     for n in range(3):
         assert ctx.client().post(C, {"name": f"Cliente {n}"}, format="json").status_code == 201
-    codes = [p["code"] for p in APIClient().get(PUB, HTTP_X_PUBLIC_KEY=site.token).json()["plans"]]
+    body = APIClient().get(PUB, HTTP_X_PUBLIC_KEY=site.token, HTTP_ORIGIN="https://starrp.com.br").json()
+    codes = [p["code"] for p in body["plans"]]
     assert "master" not in codes and codes == ["basico"]
 
 
@@ -186,3 +190,48 @@ def test_chave_publica_digitada_no_superadmin(db):
     key = PublicApiKey.objects.create(name="Site", token="minha-chave-2026", allowed_origins="https://starrp.com.br")
     assert key.token == "minha-chave-2026"
     assert PublicApiKey.objects.create(name="Outro", allowed_origins="https://x.com").token.startswith("pk_")
+
+
+# ── Os três planos de venda (migração 0024) ─────────────────────────────────────
+
+def _default_plans():
+    import importlib
+
+    from django.apps import apps
+
+    migration = importlib.import_module("starrp.migrations.0024_default_plans")
+    migration.create_plans(apps, None)
+    return migration.PLANS
+
+
+def test_migracao_cria_basico_profissional_em_destaque_e_business(db):
+    plans = _default_plans()
+    modules = {value for value, _label in Module.choices}
+    for data in plans.values():
+        assert set(data["modules"]) <= modules - {"base"}  # só módulo que existe, nunca "*"
+    rows = list(Plan.objects.filter(code__in=plans).order_by("sort_order"))
+    assert [p.code for p in rows] == ["basico", "profissional", "business"]
+    assert [p.code for p in rows if p.is_featured] == ["profissional"]
+    assert all(p.is_public and p.is_active and p.trial_days == 7 for p in rows)
+    assert rows[0].monthly_price < rows[1].monthly_price < rows[2].monthly_price
+    assert len(set(rows[0].modules)) < len(set(rows[1].modules)) < len(set(rows[2].modules))
+    # Rodar de novo não desfaz o que o superusuário mudou no admin.
+    Plan.objects.filter(code="basico").update(monthly_price=Decimal("1"))
+    _default_plans()
+    assert Plan.objects.get(code="basico").monthly_price == Decimal("1")
+
+
+def test_modulo_fora_do_plano_some_e_volta_com_o_plano(ctx):
+    """O plano liga e desliga os módulos: Básico não tem RH; subir para o Profissional libera na hora."""
+    _default_plans()
+    api = ctx.client()
+    sub = Subscription.objects.create(account=ctx.account, plan=Plan.objects.get(code="basico"),
+                                      status=Subscription.Status.ACTIVE)
+    assert api.get("/api/v1/hr/employees/").status_code == 403
+    assert api.get("/api/v1/boards/").status_code == 200
+    assert "hr" not in api.get("/api/v1/me/").json()["account"]["modules"]
+    sub.plan = Plan.objects.get(code="profissional")
+    sub.save()
+    assert api.get("/api/v1/hr/employees/").status_code == 200
+    assert "hr" in api.get("/api/v1/me/").json()["account"]["modules"]
+    assert api.get("/api/v1/market-offers/").status_code == 403  # Precificação só no Business

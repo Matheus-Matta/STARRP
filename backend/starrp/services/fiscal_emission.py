@@ -129,7 +129,9 @@ def kit(store, terminal):
         series[model] = {"series": row.series, "next_number": max(row.next_number, last + 1)}
     return {
         "config_id": str(config.pk), "environment": config.environment, "issuer": issuer,
-        "simple": config.crt in {FiscalConfig.Crt.SIMPLES, FiscalConfig.Crt.SIMPLES_EXCESS},
+        # MEI também é do Simples: ICMS pelo CSOSN. Sem grupo IBS/CBS nem tpRegimeIBSCBS (NT 2026.005).
+        "simple": config.crt in {FiscalConfig.Crt.SIMPLES, FiscalConfig.Crt.SIMPLES_EXCESS, FiscalConfig.Crt.MEI},
+        "mei_consumer_without_invoice": config.crt == FiscalConfig.Crt.MEI and config.mei_consumer_without_invoice,
         "offline_contingency": config.offline_contingency or config.local_fiscal_contingency,
         "certificate": {"valid_until": config.certificate_valid_until},
         "qr_base_url": config.qr_base_url, "portal_url": config.portal_url,
@@ -383,7 +385,7 @@ MAX_NUMBER_JUMP = 5000
 
 #: O que a filial ajusta na aba "Nota fiscal" (vai para os dados fiscais vinculados a ela).
 STORE_SETTINGS = ("environment", "crt", "local_fiscal_enabled", "local_fiscal_contingency", "csc_id", "csc_token",
-                  "default_profile")
+                  "default_profile", "mei_consumer_without_invoice")
 
 
 def _check(key, label, ok, message="", *, scope="all"):
@@ -440,6 +442,7 @@ def readiness(store):
             "state": config.state or store.state, "environment": config.environment, "crt": config.crt,
             "provider": config.provider, "local_fiscal_enabled": config.local_fiscal_enabled,
             "local_fiscal_contingency": config.local_fiscal_contingency, "csc_id": config.csc_id,
+            "mei_consumer_without_invoice": config.mei_consumer_without_invoice,
             "has_csc_token": bool(config.csc_token), "has_certificate": bool(config.certificate_file),
             "certificate_name": config.certificate_name, "certificate_cnpj": config.certificate_cnpj,
             "certificate_valid_until": config.certificate_valid_until, "certificate_days": days,
@@ -474,7 +477,7 @@ def apply_store_settings(store, data, user=None):
         profile = changed.pop("default_profile")
         config.default_profile = (FiscalProfile.all_objects.filter(account_id=config.account_id, pk=profile,
                                                                    deleted_at__isnull=True).first() if profile else None)
-    for key in ("local_fiscal_enabled", "local_fiscal_contingency"):
+    for key in ("local_fiscal_enabled", "local_fiscal_contingency", "mei_consumer_without_invoice"):
         if key in changed:
             changed[key] = bool(changed[key])
     for key, value in changed.items():
@@ -483,6 +486,8 @@ def apply_store_settings(store, data, user=None):
         config.provider = FiscalConfig.Provider.ACBRLIB
     else:
         config.local_fiscal_contingency = False
+    if config.crt != FiscalConfig.Crt.MEI:
+        config.mei_consumer_without_invoice = False  # a DASN-Simei só vale para o MEI
     try:
         config.full_clean(exclude=["account", "default_profile", "certificate_file"])
     except ValidationError as error:

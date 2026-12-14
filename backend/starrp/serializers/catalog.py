@@ -7,6 +7,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 
 from starrp.core.costs import HideCostFieldsMixin
+from starrp.core.errors import BusinessError
 from starrp.core.permissions import has_permission_code
 from starrp.core.serializers import TenantPrimaryKeyField, TenantSerializer, tenant_serializer
 from starrp.core.text import clean_html
@@ -156,6 +157,9 @@ class VariantSerializer(HideCostFieldsMixin, TenantSerializer):
     id = serializers.UUIDField(required=False)
     sku = serializers.CharField(max_length=60, required=False, allow_blank=True)
     values = TenantPrimaryKeyField(AttributeValue, many=True, required=False)
+    # A combinação em texto ({"Tamanho": "P", "Cor": "Azul"}), junto com a `grid` do produto: a tela monta as linhas
+    # da grade na hora (SKU, EAN e preço digitados antes de salvar) e o servidor liga cada uma aos valores da grade.
+    combo = serializers.DictField(child=serializers.CharField(max_length=60), required=False, write_only=True)
     options = serializers.SerializerMethodField()
     barcodes = BarcodeSerializer(many=True, required=False)
     volumes = VolumeSerializer(many=True, required=False)
@@ -304,6 +308,8 @@ class ProductSerializer(RichSeoMixin, TaggedSerializerMixin, TenantSerializer):
         before = {v.pk: v.display_name for v in product.variants.filter(deleted_at__isnull=True)}
         if images is not None:
             media.sync_gallery(product, None, images, user)
+        if rows and grid is not None and any("combo" in row for row in rows):
+            _combos_to_values(product, rows, grid, user)
         if rows:
             plain = _plain(rows)
             for row, variant in zip(plain, catalog.save_variants(product, plain, user), strict=True):
@@ -324,6 +330,34 @@ class ProductSerializer(RichSeoMixin, TaggedSerializerMixin, TenantSerializer):
             saved.history_note = "Variantes: " + ", ".join(filter(None, [
                 f"{created} criada(s)" if created else "", f"saíram {', '.join(removed[:6])}" if removed else ""]))
         return saved
+
+
+def _combos_to_values(product, rows, grid, user):
+    """Linhas com `combo` (texto) → `values` (os valores da grade, cadastrando eixo/valor novo) e, sem SKU digitado, o
+    SKU da combinação (CAM-P-AZU, como a tela mostra). Combinação fora da grade é recusada."""
+    lookup = {(attribute.name.strip().casefold(), value.value.strip().casefold()): value
+              for attribute, values in variant_grid._axes(product, grid, user) for value in values}
+    default = next((r for r in rows if r.get("is_default")), rows[0])
+    base = product.reference or (default.get("sku") or "").strip() or catalog._base_sku(product)
+    typed = {(r.get("sku") or "").strip() for r in rows}
+    for row in rows:
+        combo = row.pop("combo", None)
+        if combo is None:
+            continue
+        values = []
+        for name, text in combo.items():
+            value = lookup.get((name.strip().casefold(), text.strip().casefold()))
+            if value is None:
+                raise BusinessError(f"\"{name}: {text}\" não está na grade.", code="combo_outside_grid")
+            values.append(value)
+        row["values"] = values
+        if not (row.get("sku") or "").strip() and values:
+            wanted = f"{base}-{'-'.join(catalog._code(v) for v in values)}"[:56]
+            candidate, suffix = wanted, 2
+            while candidate in typed:  # duas combinações com o mesmo código (Azul claro / Azul escuro)
+                candidate, suffix = f"{wanted}-{suffix}", suffix + 1
+            row["sku"] = catalog.free_sku(product.account_id, candidate, row.get("id"))
+            typed.add(row["sku"])
 
 
 def _plain(rows):

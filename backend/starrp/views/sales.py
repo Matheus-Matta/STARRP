@@ -57,7 +57,7 @@ class SaleViewSet(TenantViewSet):
     prefetch_related = ("items", "payments__method", "invoices")
     filterset_fields = {"status": ["exact", "in"], "overall_status": ["exact", "in"], "payment_status": ["exact", "in"],
                         "fulfillment_status": ["exact", "in"], "channel": ["exact"], "seller": ["exact"], "customer": ["exact"],
-                        "terminal": ["exact"], "cash_session": ["exact"], "completed_at": ["gte", "lte"],
+                        "terminal": ["exact"], "cash_session": ["exact"], "completed_at": ["gte", "lte", "date__gte", "date__lte"],
                         "created_by": ["exact"], "parked_by": ["exact"], "created_at": ["gte", "lte"]}
     search_fields = ["number", "customer_name", "customer_document"]
     ordering_map = {"seller_name": "seller__first_name"}

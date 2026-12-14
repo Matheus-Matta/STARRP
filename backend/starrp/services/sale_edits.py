@@ -25,7 +25,7 @@ LOCKED_FULFILLMENT = (FulfillmentStatus.DELIVERED, FulfillmentStatus.RETURNED, F
 
 def _completed(sale, user, permission):
     if not has_permission_code(user, permission):
-        raise StateConflict("Seu cargo não pode fazer esta alteração.", code="permission_denied")
+        raise StateConflict("Seu perfil de acesso não pode fazer esta alteração.", code="permission_denied")
     sale = Sale.all_objects.select_for_update().get(pk=sale.pk)
     if sale.status != Sale.Status.COMPLETED:
         raise StateConflict("Só venda concluída se corrige por aqui (a aberta muda no PDV).", code="sale_not_completed")

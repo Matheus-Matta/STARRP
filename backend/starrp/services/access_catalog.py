@@ -1,4 +1,7 @@
-"""Catálogo de permissões e cargos padrão. Fonte única: seed e documentação.
+"""Catálogo de permissões e perfis de acesso padrão. Fonte única: seed e documentação.
+
+PERFIL DE ACESSO (`Role`) é o que o login pode fazer no sistema; não confundir com o CARGO da empresa (RH,
+`JobPosition`), que é a função de trabalho do funcionário.
 
 Convenção CRUD: `<área>.view/create/update/delete`. O código legado
 `<área>.manage` representa criar + editar + excluir e protege ações de domínio.
@@ -14,7 +17,7 @@ AREAS = [
     ("cash", "Caixa", "base"),
     ("reports", "Relatórios", "base"),
     ("commissions", "Comissões", "base"),
-    ("users", "Usuários e cargos", "base"),
+    ("users", "Usuários e perfis de acesso", "base"),
     ("settings", "Filiais, terminais e configurações", "base"),
     ("devices", "Impressoras e balanças", "base"),
     ("stock", "Estoque", "stock"),
@@ -25,6 +28,7 @@ AREAS = [
     ("assets", "Patrimônio", "assets"),
     ("sync", "Sincronização", "sync"),
     ("service_orders", "Ordens de serviço", "service_orders"),
+    ("hr", "RH: funcionários, cargos e recrutamento", "hr"),
 ]
 
 SPECIAL = [
@@ -53,6 +57,8 @@ SPECIAL = [
     # Objeto que o dono não buscou: descartar exige usuário e senha de quem tem esta (services/service_orders.py).
     ("service_orders.discard", "Autorizar o descarte de objeto não retirado (ordem de serviço)", "service_orders",
      "service_orders"),
+    # Sem ela, quem cuida do RH vê os funcionários mas não salário, encargos, benefícios nem o custo da folha.
+    ("hr.view_salaries", "Ver e definir salários, encargos, benefícios e o custo da folha", "hr", "hr"),
 ]
 
 
@@ -92,25 +98,26 @@ def _views(*areas):
 ALL_AREAS = [area for area, _label, _module in AREAS]
 # Ações a MAIS que os cargos de direção ganham juntas. "own_only" é RESTRIÇÃO: nunca entra no pacote (só por escolha).
 SPECIAL_CODES = [code for code, _label, _area, _module in SPECIAL if not code.endswith(".own_only")]
-DIRECTOR_ONLY_CODES = {"partners.credit"}
+# Salários: o gerente de filial cuida da equipe, mas quanto cada um ganha fica com a direção, o RH e o financeiro.
+DIRECTOR_ONLY_CODES = {"partners.credit", "hr.view_salaries"}
 
-# Cargos FIXOS do sistema (criados e sincronizados em toda conta: `provisioning.ensure_system_roles`).
-# Um usuário tem o cargo principal e pode somar outros (`UserProfile.extra_roles`): as permissões
+# Perfis de acesso FIXOS do sistema (criados e sincronizados em toda conta: `provisioning.ensure_system_roles`).
+# Um usuário tem o perfil principal e pode somar outros (`UserProfile.extra_roles`): as permissões
 # se somam e valem o maior nível e o maior desconto. `area` agrupa na tela; `rank` = quem aprova quem.
 SYSTEM_ROLES = [
     # ── Direção ───────────────────────────────────────────────────────────
     {"code": "admin", "name": "Administrador", "area": "Direção", "rank": 100, "is_account_admin": True,
      "max_discount_percent": Decimal("100"), "permissions": [],
-     "description": "Tudo, em todas as filiais, inclusive usuários, cargos e configurações da conta."},
+     "description": "Tudo, em todas as filiais, inclusive usuários, perfis de acesso e configurações da conta."},
     {"code": "director", "name": "Diretor", "area": "Direção", "rank": 95, "max_discount_percent": Decimal("50"),
      "permissions": _all(*[a for a in ALL_AREAS if a != "sync"]) + SPECIAL_CODES,
      "description": "Toda a operação de todas as áreas e todas as aprovações; sem a sincronização técnica."},
     {"code": "manager", "name": "Gerente de filial", "area": "Direção", "rank": 80, "max_discount_percent": Decimal("30"),
      # `users`: o gerente cadastra a equipe das lojas DELE (o serializer barra escalada).
      "permissions": _all("catalog", "partners", "promotions", "sales", "cash", "reports", "commissions", "stock",
-                         "logistics", "devices", "finance", "fiscal", "inbound_nfe", "assets", "users", "service_orders")
+                         "logistics", "devices", "finance", "fiscal", "inbound_nfe", "assets", "users", "service_orders", "hr")
      + [code for code in SPECIAL_CODES if code not in DIRECTOR_ONLY_CODES],
-     "description": "A filial inteira: vendas, caixa, estoque, entrega, financeiro e a equipe; aprova tudo."},
+     "description": "A filial inteira: vendas, caixa, estoque, entrega, financeiro e a equipe (sem os salários); aprova tudo."},
     {"code": "supervisor", "name": "Supervisor de filial", "area": "Direção", "rank": 70,
      "max_discount_percent": Decimal("15"),
      "permissions": _all("sales", "cash", "partners", "logistics") + _views("catalog", "promotions", "reports",
@@ -148,6 +155,15 @@ SYSTEM_ROLES = [
     {"code": "technician", "name": "Técnico", "area": "Serviços", "rank": 35, "max_discount_percent": Decimal("0"),
      "permissions": _all("service_orders") + _views("catalog", "stock", "partners"),
      "description": "Bancada: diagnóstico, histórico do serviço, peças e orçamento das ordens de serviço."},
+    # ── Recursos humanos ──────────────────────────────────────────────────
+    {"code": "hr_lead", "name": "Coordenador de RH", "area": "Recursos humanos", "rank": 60,
+     "max_discount_percent": Decimal("0"),
+     "permissions": _all("hr") + _views("reports") + ["hr.view_salaries"],
+     "description": "Funcionários, cargos, setores, salários, encargos, a folha e o recrutamento."},
+    {"code": "hr_assistant", "name": "Assistente de RH", "area": "Recursos humanos", "rank": 40,
+     "max_discount_percent": Decimal("0"),
+     "permissions": _all("hr"),
+     "description": "Cadastro e documentos dos funcionários e as candidaturas; sem ver salários."},
     # ── Logística ─────────────────────────────────────────────────────────
     {"code": "logistics_lead", "name": "Coordenador de logística", "area": "Logística", "rank": 60,
      "max_discount_percent": Decimal("0"),
@@ -159,9 +175,9 @@ SYSTEM_ROLES = [
     # ── Financeiro ────────────────────────────────────────────────────────
     {"code": "financeiro", "name": "Coordenador financeiro", "area": "Financeiro", "rank": 70,
      "max_discount_percent": Decimal("0"),
-     "permissions": _all("finance", "cash", "commissions", "reports", "partners") + _views("sales", "fiscal")
-     + ["cash.approve"],
-     "description": "Contas a pagar e receber, turnos de caixa, comissões e aprovação de fechamento."},
+     "permissions": _all("finance", "cash", "commissions", "reports", "partners") + _views("sales", "fiscal", "hr")
+     + ["cash.approve", "hr.view_salaries"],
+     "description": "Contas a pagar e receber, turnos de caixa, comissões, aprovação de fechamento e o custo da folha."},
     {"code": "finance_assistant", "name": "Assistente financeiro", "area": "Financeiro", "rank": 40,
      "max_discount_percent": Decimal("0"),
      "permissions": _all("finance") + _views("cash", "partners", "sales", "reports"),

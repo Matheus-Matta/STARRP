@@ -253,6 +253,16 @@ def _financial_account(integration):
 
 
 @transaction.atomic
+def _late_split(charge, info):
+    """O que o serviço cobrou a mais por atraso (`late_fee`) separado em multa e juros: a multa é o percentual do título
+    sobre o valor da cobrança (até o que veio); o resto, juros. Sem isso o excedente virava crédito do cliente."""
+    late = Decimal(str(info.get("late_fee") or 0))
+    if late <= 0:
+        return Decimal("0"), Decimal("0")
+    fine = min((charge.amount * charge.installment.title.fine_percent / 100).quantize(Decimal("0.01")), late)
+    return fine, late - fine
+
+
 def apply_event(integration, payload):
     """Aplica a entrega do webhook. Devolve "processed" ou "ignored" (evento que não é de cobrança nossa)."""
     service = integrations.handler(integration)
@@ -285,7 +295,9 @@ def apply_event(integration, payload):
             charge.note = "Paga no serviço; falta a conta financeira na integração: dê a baixa manualmente."
         else:
             party = finance._party(part.title)
-            finance.settle(part, account, amount, None, date=info["date"], allow_excess=bool(party))
+            fine, interest = _late_split(charge, info)
+            finance.settle(part, account, amount, None, date=info["date"], fine=fine, interest=interest,
+                           allow_excess=bool(party))
             charge.settled, charge.note = True, "Baixa automática pelo aviso do serviço."
     charge.save()
     return "processed"

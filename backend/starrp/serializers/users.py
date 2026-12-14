@@ -2,6 +2,8 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.utils.crypto import get_random_string
+from django.utils.text import slugify
 from rest_framework import serializers
 
 from starrp.core.permissions import is_account_admin, role_rank, user_permission_codes
@@ -18,9 +20,13 @@ class PermissionSerializer(serializers.ModelSerializer):
 
 
 class RoleSerializer(TenantSerializer):
-    """Cargo fixo: a conta ajusta desconto, ativo e permissões; identidade/hierarquia vêm do catálogo."""
+    """Perfil de acesso. Os do SISTEMA (`is_system`, do catálogo): a conta ajusta desconto, ativo e permissões;
+    nome e nível vêm do catálogo. Os da CONTA (criados pelo administrador dela): tudo editável, mas nunca viram
+    administrador da conta e o nível fica abaixo do Administrador (`MAX_CUSTOM_RANK`)."""
 
     LOCKED = ("code", "name", "area", "description", "rank", "is_account_admin")
+    MAX_CUSTOM_RANK = 95  # o mesmo do Diretor; o Administrador (100) fica acima de qualquer perfil criado pela conta
+    code = serializers.SlugField(max_length=60, required=False, help_text="Gerado do nome nos perfis da conta.")
     permissions = serializers.SlugRelatedField(slug_field="code", many=True, queryset=Permission.objects.all())
     user_count = serializers.SerializerMethodField()
     permission_names = serializers.SerializerMethodField(help_text='Para ler: "Logística: gerenciar", "Estoque: ver".')
@@ -64,12 +70,39 @@ class RoleSerializer(TenantSerializer):
     def validate(self, attrs):
         attrs = super().validate(attrs)
         request = self.context.get("request")
-        if request is not None and not request.user.is_superuser and self.instance is not None:  # criar: a view barra
+        if request is None or request.user.is_superuser:
+            return attrs
+        if self.instance is not None and self.instance.is_system:
             changed = [f for f in self.LOCKED if f in attrs and self._differs(f, attrs[f])]
             if changed:
                 raise serializers.ValidationError(
-                    {changed[0]: "Cargo fixo: nome, área e nível vêm do sistema; ajuste as permissões na matriz."})
+                    {changed[0]: "Perfil de acesso do sistema: nome, área e nível vêm do sistema; ajuste as permissões na matriz."})
+            return attrs
+        # Perfil da conta: o código é do sistema (não muda) e o perfil nunca vira administrador da conta.
+        attrs.pop("code", None)
+        if attrs.get("is_account_admin"):
+            raise serializers.ValidationError({"is_account_admin": "Só o perfil Administrador é administrador da conta."})
+        attrs["is_account_admin"] = False
+        rank = attrs.get("rank", self.instance.rank if self.instance is not None else 10)
+        if not 1 <= rank <= self.MAX_CUSTOM_RANK:
+            raise serializers.ValidationError({"rank": f"Informe um nível de 1 a {self.MAX_CUSTOM_RANK}."})
         return attrs
+
+    def validate_name(self, value):
+        value = value.strip()
+        account = getattr(self.context.get("request"), "account", None)
+        same = Role.all_objects.filter(account=account, name__iexact=value, deleted_at__isnull=True)
+        if self.instance is not None:
+            same = same.exclude(pk=self.instance.pk)
+        if account is not None and same.exists():
+            raise serializers.ValidationError("Já existe um perfil de acesso com este nome.")
+        return value
+
+    def create(self, validated_data):
+        if not validated_data.get("code"):
+            # Prefixo próprio: um perfil novo do catálogo nunca tem o mesmo código (e não "adota" o da conta).
+            validated_data["code"] = f"conta-{slugify(validated_data['name'])[:40] or 'perfil'}-{get_random_string(6).lower()}"
+        return super().create(validated_data)
 
     def _differs(self, field, value):
         if self.instance is None:
@@ -129,7 +162,7 @@ class UserProfileSerializer(TenantSerializer):
     email = serializers.EmailField(source="user.email", required=False, allow_blank=True)
     password = serializers.CharField(write_only=True, required=False, min_length=6)
     role_name = serializers.CharField(source="role.name", read_only=True)
-    roles_label = serializers.SerializerMethodField(help_text="Cargo principal + somados, para a lista.")
+    roles_label = serializers.SerializerMethodField(help_text="Perfil de acesso principal + somados, para a lista.")
     user_id = serializers.IntegerField(source="user.pk", read_only=True, help_text="Id do login (operadores do caixa).")
     full_name = serializers.SerializerMethodField()
     extra_permissions = serializers.SlugRelatedField(
@@ -185,10 +218,10 @@ class UserProfileSerializer(TenantSerializer):
             if beyond:
                 field = "role" if role == attrs.get("role") else "extra_roles"
                 raise serializers.ValidationError(
-                    {field: f"O cargo {role.name} dá acesso que você não tem ({', '.join(beyond[:5])})."})
+                    {field: f"O perfil de acesso {role.name} dá acesso que você não tem ({', '.join(beyond[:5])})."})
 
     def _check_self(self, request, attrs):
-        """Ninguém altera o próprio acesso (cargo, permissões, filiais, ativo, Cosmos): só nome, e-mail e senha."""
+        """Ninguém altera o próprio acesso (perfil de acesso, permissões, filiais, ativo, Cosmos): só nome, e-mail e senha."""
         if request is None or self.instance is None or request.user.is_superuser:
             return
         if self.instance.user_id != request.user.pk:
@@ -234,12 +267,12 @@ class UserProfileSerializer(TenantSerializer):
             if all_stores:
                 raise serializers.ValidationError({"all_stores": "Só quem acessa todas as filiais concede este acesso."})
             if admin:
-                raise serializers.ValidationError({"role": "Só quem acessa todas as filiais atribui o cargo de administrador."})
+                raise serializers.ValidationError({"role": "Só quem acessa todas as filiais atribui o perfil de administrador."})
         if request is not None:
             above = [r for r in every if r.rank > role_rank(request.user)]
             if above:
                 field = "role" if above[0] == role else "extra_roles"
-                raise serializers.ValidationError({field: f"Você não pode atribuir um cargo acima do seu ({above[0].name})."})
+                raise serializers.ValidationError({field: f"Você não pode atribuir um perfil de acesso acima do seu ({above[0].name})."})
         self._check_grants(request, attrs, every)
         if not all_stores and not admin and not stores:
             raise serializers.ValidationError({"stores": "Informe ao menos uma filial (ou marque todas as filiais)."})
@@ -305,6 +338,8 @@ class MeSerializer(serializers.Serializer):
             "is_account_admin": is_account_admin(user),
             "can_use_cosmos": bool(request.account and request.account.cosmos_active and can_use_cosmos(user)),
             "account": {"id": str(request.account.id), "name": request.account.name,
+                        # Endereço público da empresa: a página "Trabalhe conosco" (/trabalhe-conosco/<slug>).
+                        "slug": request.account.slug,
                         "modules": request.account.session_modules(),
                         # Logo da empresa (impressões); sem ele, a tela usa o do Starrp.
                         "logo_url": request.account.logo.file.url if request.account.logo_id else None,

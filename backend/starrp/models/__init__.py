@@ -7,6 +7,7 @@ from starrp.models.platform import (  # noqa: F401
     Module,
     Plan,
     PublicApiKey,
+    PublicLead,
     Account,
     Subscription,
     SystemSetting,
@@ -203,6 +204,22 @@ from starrp.models.sync import (  # noqa: F401
 from starrp.models.records import RecordAttachment, RecordFollower  # noqa: F401
 from starrp.models.proposals import Proposal, ProposalItem, ProposalOption  # noqa: F401
 from starrp.models.service_orders import ServiceOrder, ServiceOrderEntry, ServiceOrderItem  # noqa: F401
+from starrp.models.hr import (  # noqa: F401
+    Absence,
+    ContractType,
+    Department,
+    Employee,
+    EmployeePayItem,
+    JobApplication,
+    JobPosition,
+    PayItemCalc,
+    PayItemKind,
+    PayrollCharge,
+    RecruitmentForm,
+    Vacation,
+)
+from starrp.models.boards import Board, BoardColumn, Task, TaskComment  # noqa: F401
+from starrp.models.agenda import CalendarEvent  # noqa: F401
 from starrp.models.sync_records import (  # noqa: F401
     SyncRun,
     SyncConflict,

@@ -190,7 +190,7 @@ class BulkActionsMixin:
             return Response([{"name": n, **{k: v for k, v in meta[n].items() if k != "permission"}} for n in available])
         name = request.data.get("action")
         if name not in available:
-            raise PermissionDenied("Ação indisponível para este cadastro ou para o seu cargo.")
+            raise PermissionDenied("Ação indisponível para este cadastro ou para o seu perfil de acesso.")
         queryset = self.filter_queryset(self.get_queryset())
         if not request.data.get("all"):
             ids = request.data.get("ids")

@@ -56,3 +56,24 @@ def test_certificado_pela_filial_confere_a_senha(ctx):
     refused = ctx.client().post(f"/api/v1/stores/{ctx.store.pk}/fiscal/certificate/",
                                 {"file": upload, "password": "x"}, format="multipart")
     assert refused.status_code == 422 and refused.json()["error"]["code"] == "certificate_invalid"
+
+
+def test_mei_e_regime_do_simples_e_a_dasn_simei_so_vale_para_ele(ctx):
+    """MEI (CRT 4): ICMS pelo CSOSN como o Simples. A opção "sem nota automática para pessoa física" (DASN-Simei,
+    CGSN 195/2026) vai no kit só para o MEI e se desliga sozinha quando o regime muda."""
+    _address(ctx.store)
+    api = ctx.client()
+    url = f"/api/v1/stores/{ctx.store.pk}/fiscal/"
+    data = api.post(url, {"crt": "4", "mei_consumer_without_invoice": True, "local_fiscal_enabled": True},
+                    format="json").json()
+    assert data["config"]["crt"] == "4" and data["config"]["mei_consumer_without_invoice"] is True
+    FiscalConfig.all_objects.get(pk=data["config"]["id"]).certificate_file.save("cert.pfx", ContentFile(b"pfx"), save=True)
+    api.post("/api/v1/pdv/bootstrap/", {"installation_id": "pc-1"}, format="json")
+    kit = api.get("/api/v1/pdv/fiscal-kit/?installation_id=pc-1").json()
+    assert kit["simple"] is True and kit["mei_consumer_without_invoice"] is True and kit["issuer"]["crt"] == "4"
+
+    data = api.post(url, {"crt": "1"}, format="json").json()
+    assert data["config"]["mei_consumer_without_invoice"] is False
+    kit = api.get("/api/v1/pdv/fiscal-kit/?installation_id=pc-1").json()
+    assert kit["simple"] is True and kit["mei_consumer_without_invoice"] is False
+    assert api.post(url, {"crt": "5"}, format="json").status_code == 422

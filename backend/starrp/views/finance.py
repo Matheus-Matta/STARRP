@@ -31,7 +31,7 @@ from starrp.models import (
 )
 from starrp.models.platform import Module
 from starrp.serializers import finance as s
-from starrp.services import attachments, cash_flow, charges, finance, ledger, recurring
+from starrp.services import attachments, cash_flow, charges, dre, finance, ledger, recurring
 
 
 class FinanceView:
@@ -109,8 +109,11 @@ class FinancialTitleViewSet(FinanceView, TenantViewSet):
     search_fields = ["description", "document_number", "customer__name", "supplier__name"]
 
     def get_queryset(self):
-        """`?boleto=missing`: contas a receber com parcela em aberto sem boleto; `?boleto=generated`: todas com boleto."""
+        """`?boleto=missing`: contas a receber com parcela em aberto sem boleto; `?boleto=generated`: todas com boleto.
+        `?in_revenue=1`: só as que a DRE conta como receita (o link do relatório abre a lista com elas)."""
         qs = super().get_queryset()
+        if self.request.query_params.get("in_revenue") == "1":
+            qs = dre.revenue_titles(qs)
         wanted = self.request.query_params.get("boleto")
         if wanted not in ("missing", "generated"):
             return qs
@@ -320,6 +323,13 @@ class FinancialTransactionViewSet(FinanceView, TenantViewSet):
                         "category": ["exact"], "reconciled": ["exact"], "sale": ["exact"], "cash_session": ["exact"],
                         "customer": ["exact"], "supplier": ["exact"]}
     search_fields = ["description"]
+
+    def get_queryset(self):
+        """`?in_revenue=1`: só as entradas avulsas que a DRE conta como receita (o link do relatório)."""
+        qs = super().get_queryset()
+        if self.request.query_params.get("in_revenue") == "1":
+            qs = dre.revenue_direct(dre.direct_entries(qs.filter(kind=FinancialTransaction.Kind.IN)))
+        return qs
 
     def save_kwargs(self, serializer, creating):
         return {**super().save_kwargs(serializer, creating), "operator": self.request.user}

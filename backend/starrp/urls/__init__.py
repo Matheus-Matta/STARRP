@@ -6,12 +6,12 @@ ação de negócio como sub-rota POST (`/sales/{id}/checkout/`).
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
-from starrp.urls import catalog, finance, operations, platform, sales, stock, system
-from starrp.views import account, auth, cosmos, pdv, proposals, public_plans, reports, reviews, webhooks, wms
+from starrp.urls import boards as boards_urls, catalog, finance, hr as hr_urls, operations, platform, sales, stock, system
+from starrp.views import account, agenda, auth, cosmos, hr, pdv, proposals, public_site, reports, reviews, webhooks, wms
 from starrp.views import platform as platform_views
 
 router = DefaultRouter()
-for module in (platform, catalog, sales, operations, stock, finance, system):
+for module in (platform, catalog, sales, operations, stock, finance, system, hr_urls, boards_urls):
     module.register(router)
 
 urlpatterns = [
@@ -24,7 +24,10 @@ urlpatterns = [
     path("me/", auth.MeView.as_view(), name="me"),
     path("public/reviews/<str:token>/", reviews.PublicReviewView.as_view(), name="public-review"),
     path("public/proposals/<str:token>/", proposals.PublicProposalView.as_view(), name="public-proposal"),
-    path("public/plans/", public_plans.PublicPlansView.as_view(), name="public-plans"),
+    path("public/plans/", public_site.PublicPlansView.as_view(), name="public-plans"),
+    path("public/leads/", public_site.PublicLeadView.as_view(), name="public-leads"),
+    path("public/careers/company/<slug:slug>/", hr.PublicCareersCompanyView.as_view(), name="public-careers-company"),
+    path("public/careers/forms/<str:token>/", hr.PublicCareersFormView.as_view(), name="public-careers-form"),
     path(
         "public/webhooks/<str:kind>/<uuid:integration_id>/",
         webhooks.IntegrationWebhookView.as_view(),
@@ -40,6 +43,7 @@ urlpatterns = [
     path("pdv/offline-cash/", pdv.PdvOfflineCashView.as_view(), name="pdv-offline-cash"),
     path("pdv/authorize/", pdv.PdvAuthorizeView.as_view(), name="pdv-authorize"),
     path("pdv/offline-sales/", pdv.PdvOfflineSaleView.as_view(), name="pdv-offline-sales"),
+    path("agenda/feed/", agenda.AgendaFeedView.as_view(), name="agenda-feed"),
     path("account/settings/", account.AccountSettingsView.as_view(), name="account-settings"),
     path("platform/accounts/", platform_views.PlatformAccountsView.as_view(), name="platform-accounts"),
     path("platform/accounts/<uuid:pk>/<str:action>/", platform_views.PlatformAccountActionView.as_view(),
