@@ -71,6 +71,8 @@ services:
       NGINX_PUBLIC_HTTPS_PORT: ${NGINX_PUBLIC_HTTPS_PORT:-443}
       # on = só a Cloudflare conecta (S-22, Authenticated Origin Pulls); off = sem Cloudflare na frente.
       NGINX_CF_ORIGIN_PULL: ${NGINX_CF_ORIGIN_PULL:-on}
+      # Domínio só da API (app em outro domínio): nele não abre o app. Vazio = mesmo domínio para os dois.
+      NGINX_API_HOST: ${NGINX_API_HOST:-}
       # O template (nginx/templates) só troca variáveis NGINX_*; o resultado vai para /etc/nginx/starrp.
       NGINX_ENVSUBST_FILTER: "^NGINX_"
       NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx/starrp

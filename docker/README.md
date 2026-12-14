@@ -41,6 +41,14 @@ Primeira vez: `docker compose run --rm migrate python manage.py setup_inicial` p
 CNPJ/CPF, loja, usuário, e-mail e senha) e cria a primeira conta, com todos os módulos, e o administrador. Só roda
 uma vez: com uma conta já criada ele recusa. Outras contas depois: `create_account`.
 
+Outras contas: `docker compose run --rm migrate python manage.py create_account "Loja" --admin maria --email
+maria@loja.com` (a senha é perguntada). Com `--superuser` o admin também entra no painel técnico `/admin/`, que exige
+superusuário **e** `is_staff`. Ligar as duas marcas num usuário que já existe:
+
+```bash
+docker compose exec backend-blue python manage.py shell -c "from django.contrib.auth import get_user_model as g; print(g().objects.filter(username='admin').update(is_staff=True, is_superuser=True))"
+```
+
 ## Backup
 
 O serviço `backup` (pasta `backup/`) copia todo dia, no horário de `BACKUP_CRON`, o banco (`pg_dump`), as fotos

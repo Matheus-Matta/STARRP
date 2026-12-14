@@ -46,6 +46,21 @@ map "${NGINX_PUBLIC_HTTPS_PORT}" $starrp_https_port {
     default ":${NGINX_PUBLIC_HTTPS_PORT}";
 }
 
+# Domínio SÓ da API (NGINX_API_HOST, ex.: api.suaempresa.com.br, em minúsculas), quando o app tem outro domínio:
+# nele não abre o app (/login, /vendas... davam a tela do frontend). A raiz leva ao admin; o resto fora da API, 404.
+# Vazio = o mesmo domínio serve app e API (nada muda).
+map $host $starrp_api_only {
+    default 0;
+    "${NGINX_API_HOST}" 1;
+}
+# E o admin do Django só nele: aberto pelo domínio do app (ou outro), redireciona para o da API. Sem NGINX_API_HOST
+# (":" no começo), fica onde está.
+map "${NGINX_API_HOST}:$starrp_api_only" $starrp_admin_away {
+    "~^:"   0;
+    "~:0$"  1;
+    default 0;
+}
+
 # HTTP: só redireciona para HTTPS (nada é servido em http).
 server {
     listen 80 default_server;
@@ -100,13 +115,23 @@ server {
         proxy_pass http://starrp_backend;
     }
     location = /admin {
+        if ($starrp_admin_away) {
+            return 301 https://${NGINX_API_HOST}$starrp_https_port/admin/;
+        }
         return 301 /admin/;
     }
     # Admin do Django: limite no login e acesso restrito (edite snippets/admin-access.conf com os IPs da equipe).
+    # Só no domínio da API (NGINX_API_HOST): por outro domínio, redireciona para lá.
     location ^~ /admin/ {
         include /etc/nginx/snippets/admin-access.conf;
+        if ($starrp_admin_away) {
+            return 301 https://${NGINX_API_HOST}$starrp_https_port$request_uri;
+        }
         location = /admin/login/ {
             include /etc/nginx/snippets/admin-access.conf;
+            if ($starrp_admin_away) {
+                return 301 https://${NGINX_API_HOST}$starrp_https_port$request_uri;
+            }
             limit_req zone=starrp_login burst=5 nodelay;
             include /etc/nginx/snippets/proxy-backend.conf;
             proxy_pass http://starrp_backend;
@@ -154,6 +179,11 @@ server {
 
     # O app (Vue): o container do frontend já manda o cache certo (assets 1 ano, index.html sem cache).
     location / {
+        # Domínio só da API: a raiz vai para o admin e as rotas do app não existem aqui.
+        if ($starrp_api_only) {
+            rewrite ^/$ /admin/ redirect;
+            return 404;
+        }
         proxy_http_version 1.1;
         proxy_set_header Connection "";
         proxy_set_header Host $host;
