@@ -154,6 +154,13 @@ async function runCheck() {
   }
 }
 
+/* Marketplaces sem código de autorização: o teste devolve o link (do próprio serviço) para o lojista autorizar o app
+   dele e copiar o code= de volta. Só abre https. */
+const authorizeUrl = computed(() => {
+  const url = check.value?.data?.authorize_url;
+  return typeof url === "string" && url.startsWith("https://") ? url : null;
+});
+
 /* Webhook: o endereço só existe depois de criada (leva o id). Criou um tipo com webhook: o assistente não fecha,
    vai para a etapa "Webhook" com o endereço para colar no serviço. */
 const created = ref<Integration | null>(null);
@@ -258,10 +265,12 @@ async function save() {
                          :context="values" :error="errors[f.name]" />
             </div>
             <WebhookSetup v-if="editing?.webhook_url" :kind="kind" :url="editing.webhook_url" :ready="editing.webhook_ready" />
-            <p v-else-if="!editing && ['asaas', 'stripe', 'shopify'].includes(kind)" class="muted">
+            <p v-else-if="!editing && type?.webhooks" class="muted">
               <i class="pi pi-bolt" /> O endereço do webhook aparece logo depois de clicar em "Criar integração".</p>
             <div v-if="check" class="iw__check" :class="check.ok ? 'ok' : 'bad'">
               <i :class="check.ok ? 'pi pi-check-circle' : 'pi pi-times-circle'" /> {{ check.message }}
+              <a v-if="authorizeUrl" :href="authorizeUrl" target="_blank" rel="noopener noreferrer">
+                Abrir a autorização no {{ type?.label }} <i class="pi pi-external-link" /></a>
             </div>
           </div>
           <div class="iw__foot">
@@ -311,8 +320,8 @@ async function save() {
         <!-- 4. Webhook (logo depois de criar) -->
         <StepPanel v-if="created" value="4">
           <div class="iw__body">
-            <p class="muted"><strong>{{ created.name }}</strong> criada. Cadastre este endereço no {{ type?.label }} para os avisos
-              de pagamento darem a baixa sozinhos. Ele também fica em Editar e no botão de webhook da lista.</p>
+            <p class="muted"><strong>{{ created.name }}</strong> criada. Cadastre este endereço no {{ type?.label }} para receber
+              os avisos do serviço. Ele também fica em Editar e no botão de webhook da lista.</p>
             <WebhookSetup :kind="created.kind" :url="created.webhook_url!" :ready="created.webhook_ready" />
           </div>
           <div class="iw__foot">

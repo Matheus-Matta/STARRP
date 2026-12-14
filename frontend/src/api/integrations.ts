@@ -22,6 +22,8 @@ export type RuleValues = Record<string, unknown>;
 export type IntegrationType = {
   key: string; label: string; description: string; category: string; icon: string; logo: string | null; docs_url: string;
   multiple: boolean; available: boolean; testable: boolean; fields: IntegrationField[]; purposes: IntegrationPurpose[];
+  /** Recebe avisos do serviço (webhook): o endereço aparece depois de criada. */
+  webhooks: boolean;
 };
 export type Integration = {
   id: string; kind: string; kind_label: string; name: string; is_active: boolean; is_default: boolean;

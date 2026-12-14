@@ -23,6 +23,27 @@ const HELP: Record<string, { where: string; steps: string[] }> = {
     "URL: o endereço acima, formato JSON.",
     "O segredo do app (client secret) vai no campo \"Segredo do app para webhooks\" daqui (Editar).",
   ] },
+  mercadolivre: { where: "Mercado Livre → DevCenter → Minhas aplicações → o seu app → Editar", steps: [
+    "URL de retornos de chamada de notificação: o endereço acima.",
+    "Tópicos: orders_v2 (vendas); items e shipments se for usar anúncios e envios.",
+    "Não há token para colar: o aviso só é aceito se vier do seu app e da conta vendedora conectada — por isso ele começa a valer depois do primeiro \"Testar\" com a integração salva.",
+  ] },
+  shopee: { where: "Shopee Open Platform → App Management → o seu app → Push Mechanism", steps: [
+    "Live Call Back URL: o endereço acima, exatamente igual (a Shopee assina o endereço junto com o aviso).",
+    "Avisos: Order Status Push e Order TrackingNo Push.",
+    "Não há token para colar: a Shopee assina com a Partner Key já guardada nesta integração.",
+  ] },
+  amazon: { where: "SP-API Notifications + AWS EventBridge", steps: [
+    "Na SP-API, crie o destino do tipo EventBridge e a assinatura ORDER_CHANGE (Notifications API).",
+    "No EventBridge → API destinations → Conexões: autorização \"API key\", nome X-Starrp-Token e o valor do campo \"Token do webhook\" daqui (Editar).",
+    "Crie o API destination com o endereço acima (POST) e uma regra que mande os eventos da SP-API (aws.partner/sellingpartnerapi.amazon/...) para ele.",
+  ] },
+};
+
+/** O que falta quando não está pronto (o padrão: o token/segredo). */
+const NOT_READY: Record<string, string> = {
+  mercadolivre: "conecte a conta (Testar) para conferir os avisos",
+  shopee: "falta a Partner Key",
 };
 
 async function copy() {
@@ -37,8 +58,8 @@ async function copy() {
 
 <template>
   <div class="wh">
-    <h5><i class="pi pi-bolt" /> Webhook (avisos de pagamento)
-      <span :class="ready ? 'ok' : 'bad'">{{ ready ? "token/segredo guardado" : "falta o token/segredo" }}</span></h5>
+    <h5><i class="pi pi-bolt" /> Webhook (avisos do serviço)
+      <span :class="ready ? 'ok' : 'bad'">{{ ready ? "pronto para receber" : NOT_READY[kind] ?? "falta o token/segredo" }}</span></h5>
     <div class="wh__url"><code>{{ url }}</code>
       <Button icon="pi pi-copy" label="Copiar" size="small" text @click="copy" /></div>
     <template v-if="HELP[kind]">
