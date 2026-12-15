@@ -47,7 +47,7 @@ def _money(value):
 
 
 def item_name(item):
-    return item.description or item.variant.display_name
+    return item.description or (item.variant.display_name if item.variant_id else "Item")
 
 
 def _items(option):
@@ -72,7 +72,8 @@ def lines(option, choices=None):
         if item.quantity_editable and "quantity" in choice:
             quantity = _quantity(choice.get("quantity"), item)
         total = _money(quantity * item.unit_price)
-        out.append({"item": str(item.pk), "variant": str(item.variant_id), "name": item_name(item), "details": item.details,
+        out.append({"item": str(item.pk), "variant": str(item.variant_id) if item.variant_id else None,
+                    "section": item.section, "name": item_name(item), "details": item.details,
                     "quantity": str(quantity), "unit_price": str(item.unit_price), "billing": item.billing,
                     "optional": item.optional, "total": str(total)})
         if item.billing == ProposalItem.Billing.MONTHLY:
@@ -275,11 +276,12 @@ def public_view(proposal):
         "options": [{
             "id": str(o.pk), "name": o.name, "description": o.description, "recommended": o.is_recommended,
             **option_totals(o),
-            "items": [{"id": str(i.pk), "name": item_name(i), "details": i.details, "quantity": str(i.quantity),
+            "items": [{"id": str(i.pk), "section": i.section, "name": item_name(i), "details": i.details,
+                       "quantity": str(i.quantity),
                        "unit_price": str(i.unit_price), "billing": i.billing, "optional": i.optional,
                        "selected": i.selected, "quantity_editable": i.quantity_editable,
                        "max_quantity": None if i.max_quantity is None else str(i.max_quantity),
-                       "unit": i.variant.unit, "image": _image(i)} for i in _items(o)],
+                       "unit": i.variant.unit if i.variant_id else "", "image": _image(i)} for i in _items(o)],
         } for o in options],
         "accepted": proposal.accepted_snapshot or None,
         "declined_at": proposal.declined_at,
@@ -287,6 +289,8 @@ def public_view(proposal):
 
 
 def _image(item):
+    if not item.variant_id:
+        return None
     try:
         return media.cover(item.variant.product)
     except Exception:  # noqa: BLE001 — foto é enfeite: sem ela o orçamento abre igual

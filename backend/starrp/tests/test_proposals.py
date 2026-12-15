@@ -377,3 +377,53 @@ def test_cancelado_nao_gera_link(ctx):
     data = _create(ctx, api)
     api.post(f"{P}{data['id']}/cancel/")
     assert api.post(f"{P}{data['id']}/send/", {}, format="json").status_code == 409
+
+
+def test_itens_livres_e_adicionais_por_secao(ctx):
+    """Item sem catálogo (nome e valor digitados) e adicionais em seções: o cliente marca e o servidor soma."""
+    _module(ctx)
+    api = ctx.client()
+    customer, pdv, _printer, _drawer = _setup(ctx)
+    r = api.post(P, {"title": "Sistema", "customer": str(customer.pk), "options": [{"name": "Completo", "items": [
+        {"variant": str(pdv.pk), "quantity": "1", "billing": "monthly"},
+        {"description": "Implantação", "quantity": "1", "unit_price": "500.00"},
+        {"section": "  Adicionais ", "description": "+1 mês de suporte", "quantity": "1", "unit_price": "200.00",
+         "optional": True, "selected": False},
+        {"section": "Adicionais", "description": "Módulo fiscal", "quantity": "1", "unit_price": "89.90",
+         "billing": "monthly", "optional": True, "selected": False},
+    ]}]}, format="json")
+    assert r.status_code == 201, r.json()
+    items = r.json()["options"][0]["items"]
+    assert [(i["section"], i["variant"]) for i in items] == [
+        ("", str(pdv.pk)), ("", None), ("Adicionais", None), ("Adicionais", None)]
+    assert r.json()["options"][0]["once_total"] == "500.00"  # adicionais desmarcados não entram
+
+    _sent, token, anon, opened = _open(r.json()["id"], api)
+    view = opened.json()
+    option = view["options"][0]
+    free = option["items"][1]
+    support, fiscal = option["items"][2:]
+    assert free["name"] == "Implantação" and free["image"] is None and free["unit"] == ""
+    assert support["section"] == "Adicionais"
+    accepted = anon.post(f"{PUB}{token}/", {
+        "action": "accept", "access": view["access"], "option": option["id"], "name": "Carlos Souza",
+        "choices": {support["id"]: {"selected": True}, fiscal["id"]: {"selected": True}},
+    }, format="json")
+    assert accepted.status_code == 200, accepted.json()
+    snap = accepted.json()["accepted"]
+    assert snap["once_total"] == "700.00" and snap["monthly_total"] == "239.80"
+    assert [i["section"] for i in snap["items"]] == ["", "", "Adicionais", "Adicionais"]
+
+
+def test_item_livre_exige_nome_e_valor(ctx):
+    _module(ctx)
+    customer, *_rest = _setup(ctx)
+    api = ctx.client()
+
+    def post(item):
+        return api.post(P, {"title": "X", "customer": str(customer.pk),
+                            "options": [{"name": "A", "items": [{"quantity": "1", **item}]}]}, format="json")
+
+    assert post({"unit_price": "10.00"}).status_code == 400
+    assert post({"description": "Suporte"}).status_code == 400
+    assert post({"description": "Suporte", "unit_price": "0"}).status_code == 201

@@ -35,7 +35,8 @@ MAX_ITEMS = 60
 
 class ProposalItemInput(WholeRow, serializers.Serializer):
     id = serializers.UUIDField(required=False, allow_null=True)
-    variant = TenantPrimaryKeyField(ProductVariant)
+    variant = TenantPrimaryKeyField(ProductVariant, required=False, allow_null=True, default=None)
+    section = serializers.CharField(max_length=80, required=False, allow_blank=True, default="")
     description = serializers.CharField(max_length=180, required=False, allow_blank=True, default="")
     details = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
     quantity = serializers.DecimalField(max_digits=14, decimal_places=3, min_value=Decimal("0.001"))
@@ -49,6 +50,12 @@ class ProposalItemInput(WholeRow, serializers.Serializer):
                                             allow_null=True, default=None)
 
     def validate(self, attrs):
+        attrs["section"] = " ".join(attrs.get("section", "").split())
+        if attrs.get("variant") is None:  # item livre: o nome e o valor vêm daqui
+            if not attrs.get("description", "").strip():
+                raise serializers.ValidationError({"description": "Item livre precisa de um nome."})
+            if attrs.get("unit_price") is None:
+                raise serializers.ValidationError({"unit_price": "Item livre precisa de um valor."})
         if attrs.get("max_quantity") is not None and attrs["max_quantity"] < attrs["quantity"]:
             raise serializers.ValidationError({"max_quantity": "O máximo é menor que a quantidade."})
         return attrs
@@ -111,8 +118,10 @@ class ProposalSerializer(TenantSerializer):
         data["options"] = [{
             "id": str(o.pk), "name": o.name, "description": o.description, "is_recommended": o.is_recommended,
             **proposals.option_totals(o),
-            "items": [{"id": str(i.pk), "variant": str(i.variant_id), "variant_name": i.variant.display_name,
-                       "product_type": i.variant.product.type, "description": i.description, "details": i.details,
+            "items": [{"id": str(i.pk), "variant": str(i.variant_id) if i.variant_id else None,
+                       "variant_name": i.variant.display_name if i.variant_id else None,
+                       "product_type": i.variant.product.type if i.variant_id else None, "section": i.section,
+                       "description": i.description, "details": i.details,
                        "quantity": str(i.quantity), "unit_price": str(i.unit_price), "billing": i.billing,
                        "optional": i.optional, "selected": i.selected, "quantity_editable": i.quantity_editable,
                        "max_quantity": None if i.max_quantity is None else str(i.max_quantity)}

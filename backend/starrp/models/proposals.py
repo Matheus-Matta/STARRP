@@ -1,9 +1,10 @@
 """Orçamentos (propostas) com planos para o cliente escolher.
 
 Um orçamento é para UM cliente e tem uma ou mais OPÇÕES (planos): "PDV + equipamentos", "Só o PDV",
-"Só os equipamentos". Cada opção tem ITENS do catálogo (produto ou serviço), cobrados uma vez (equipamento,
-implantação) ou todo mês (mensalidade do sistema). Um item pode ser OPCIONAL: o cliente marca no checkbox
-se quer levar; e pode deixar o cliente mudar a QUANTIDADE (até um máximo).
+"Só os equipamentos". Cada opção tem ITENS, do catálogo (produto ou serviço) ou LIVRES (só descrição e valor:
+"+1 mês de suporte", "Módulo fiscal"), cobrados uma vez (equipamento, implantação) ou todo mês (mensalidade). Um item
+pode ser OPCIONAL: o cliente marca no checkbox se quer levar; e pode deixar o cliente mudar a QUANTIDADE (até um
+máximo). Os itens se agrupam em SEÇÕES ("Adicionais", "Suporte"...): vazio = os itens principais da opção.
 
 O cliente abre por um link com senha (`token` + `password_hash`, sem login), escolhe a opção, personaliza e
 aceita. O aceite grava uma FOTO do que foi escolhido (`accepted_snapshot`, com os preços conferidos no servidor):
@@ -97,7 +98,9 @@ class ProposalItem(TenantModel):
     store_lookup = "option__proposal__store"
 
     option = models.ForeignKey(ProposalOption, related_name="items", on_delete=models.CASCADE)
-    variant = models.ForeignKey("starrp.ProductVariant", related_name="+", on_delete=models.PROTECT)
+    # Vazio = item livre (sem catálogo): o nome é a descrição e o preço é o digitado.
+    variant = models.ForeignKey("starrp.ProductVariant", null=True, blank=True, related_name="+", on_delete=models.PROTECT)
+    section = models.CharField(max_length=80, blank=True, help_text="Grupo do item (\"Adicionais\"). Vazio = principais.")
     description = models.CharField(max_length=180, blank=True, help_text="Vazio = o nome do produto/serviço.")
     details = models.CharField(max_length=500, blank=True, help_text="Detalhe para o cliente (o que inclui).")
     quantity = QuantityField(default=1)
@@ -113,4 +116,4 @@ class ProposalItem(TenantModel):
         ordering = ["position", "created_at"]
 
     def __str__(self):
-        return self.description or str(self.variant_id)
+        return self.description or str(self.variant_id or "")
