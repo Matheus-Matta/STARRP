@@ -144,3 +144,18 @@ def test_usuario_sem_loja_nenhuma_e_barrado(ctx):
 
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "no_store_access"
+
+
+def test_lista_de_filiais_mostra_todas_mesmo_com_uma_ativa(ctx, branches):
+    """A filial ativa do seletor não esconde as outras na lista de filiais (admin ou `all_stores`)."""
+    store_a, store_b = branches
+    everywhere = ctx.user("todas", "manager", all_stores=True)
+    only_a = ctx.user("so_a", "manager", stores=[store_a])
+    expected = {str(store_a.pk), str(store_b.pk)}
+
+    def ids(user, store):
+        return {row["id"] for row in ctx.client(user, store=store).get("/api/v1/stores/").json()["results"]}
+
+    assert ids(ctx.admin, store_a) == expected
+    assert ids(everywhere, store_b) == expected
+    assert ids(only_a, store_a) == {str(store_a.pk)}

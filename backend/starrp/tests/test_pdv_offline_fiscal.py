@@ -184,20 +184,25 @@ def test_venda_montada_no_pc_guardada_vira_pedido_da_loja(ctx):
 
 
 def test_turno_inteiro_feito_sem_servidor_chega_em_ordem(ctx):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
     from starrp.models import CashSession
 
+    day = (timezone.now() - timedelta(days=1)).date().isoformat()  # data fixa venceria pelo limite de dias offline
     variant = ctx.product(name="Pote", price="10.00", track_stock=False)
     ctx.require_cash()
     api = ctx.client()
     api.post("/api/v1/pdv/bootstrap/", {"installation_id": "pc-1"}, format="json")
     events = [
         {"event": "open", "offline_id": "t1", "register": str(ctx.register.pk), "opening_amount": "100.00",
-         "installation_id": "pc-1", "opened_at": "2026-11-14T08:00:00-03:00"},
+         "installation_id": "pc-1", "opened_at": f"{day}T08:00:00-03:00"},
         None,  # a venda
         {"event": "movement", "offline_id": "m1", "session": "off:t1", "kind": "withdrawal", "amount": "50.00",
          "reason": "Cofre"},
         {"event": "close", "offline_id": "c1", "session": "off:t1", "counted_amount": "60.00",
-         "closed_at": "2026-11-14T18:00:00-03:00"},
+         "closed_at": f"{day}T18:00:00-03:00"},
     ]
     for event in events:
         if event is None:

@@ -115,6 +115,12 @@ class StoreViewSet(TenantViewSet):
     # Hierarquia: a lista abre a matriz e mostra quem responde a ela (`?root=1` / `?parent=`).
     tree_parent = "parent"
 
+    def _scope_store(self, qs):
+        # A filial ativa do seletor recorta os DADOS, não o cadastro de filiais: com uma escolhida, a tela
+        # "Filiais" e os campos que escolhem filial continuam listando todas as permitidas (o manager já
+        # tira as que a pessoa não acessa).
+        return qs
+
     def perform_create(self, serializer):
         from starrp.services.provisioning import create_store
 
