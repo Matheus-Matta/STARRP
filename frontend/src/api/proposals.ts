@@ -9,12 +9,12 @@ export type ProposalBilling = "once" | "monthly";
 export type ProposalSent = { url: string; password: string; text: string; phone: string; email: string; valid_until: string; status?: string; accepted_at?: string | null;
   sent_at: string | null; viewed_at: string | null };
 
-export type AcceptedLine = { item: string; name: string; details: string; quantity: string; unit_price: string;
+export type AcceptedLine = { item: string; section?: string; name: string; details: string; quantity: string; unit_price: string;
   billing: ProposalBilling; optional: boolean; total: string };
 export type AcceptedSnapshot = { option: { id: string; name: string }; items: AcceptedLine[]; once_total: string;
   monthly_total: string; name: string; accepted_at: string };
 
-export type PublicItem = { id: string; name: string; details: string; quantity: string; unit_price: string;
+export type PublicItem = { id: string; section?: string; name: string; details: string; quantity: string; unit_price: string;
   billing: ProposalBilling; optional: boolean; selected: boolean; quantity_editable: boolean; max_quantity: string | null;
   unit: string; image: string | null };
 export type PublicOption = { id: string; name: string; description: string; recommended: boolean; once_total: string;

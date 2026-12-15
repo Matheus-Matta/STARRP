@@ -97,6 +97,13 @@ const totalsOf = (optionId: string) => {
   const o = view.value?.options.find((x) => x.id === optionId);
   return o ? optionTotals(o, mine(optionId)) : { once: 0, monthly: 0 };
 };
+/** Itens em seções: os principais primeiro (sem título), depois "Adicionais", "Suporte"... na ordem da loja. */
+function sectionsOf(items: PublicItem[]) {
+  const names = ["", ...new Set(items.map((i) => (i.section ?? "").trim()).filter(Boolean))];
+  return names.map((name) => ({ name, items: items.filter((i) => (i.section ?? "").trim() === name),
+                                choose: items.some((i) => (i.section ?? "").trim() === name && i.optional) }))
+    .filter((g) => g.items.length);
+}
 const lineTotal = (optionId: string, item: PublicItem) => qtyOf(optionId, item) * Number(item.unit_price);
 /** As condições de pagamento do orçamento, em uma frase ("em 3x de R$ 100,00, 1º vencimento 10 dias após o aceite"). */
 function paymentText(once: number, monthly: number) {
@@ -161,7 +168,7 @@ const decline = () => run(() => proposalsApi.decline(token, access.value, reason
         <p>{{ view.accepted.name }} aceitou <b>{{ view.accepted.option.name }}</b>. A loja já foi avisada e entra em contato.</p>
         <ul class="pp__lines">
           <li v-for="row in view.accepted.items" :key="row.item">
-            <span>{{ quantity(row.quantity) }}× {{ row.name }}</span>
+            <span>{{ quantity(row.quantity) }}× {{ row.name }}<small v-if="row.section" class="pp__muted"> · {{ row.section }}</small></span>
             <b>{{ money(row.total) }}{{ row.billing === "monthly" ? "/mês" : "" }}</b>
           </li>
         </ul>
@@ -200,7 +207,9 @@ const decline = () => run(() => proposalsApi.decline(token, access.value, reason
 
         <section v-if="option" class="pp__items">
           <h3>O que vem em “{{ option.name }}”</h3>
-          <div v-for="item in option.items" :key="item.id" class="it" :class="{ 'it--off': !isOn(option.id, item) }">
+          <template v-for="g in sectionsOf(option.items)" :key="g.name">
+          <h4 v-if="g.name" class="pp__section">{{ g.name }}<small v-if="g.choose">Marque o que quiser adicionar</small></h4>
+          <div v-for="item in g.items" :key="item.id" class="it" :class="{ 'it--off': !isOn(option.id, item) }">
             <Checkbox v-if="item.optional" :model-value="isOn(option.id, item)" binary :input-id="`it-${item.id}`"
                       @update:model-value="toggle(option.id, item, $event)" />
             <i v-else class="pi pi-check it__fixed" aria-label="Incluído" />
@@ -218,6 +227,7 @@ const decline = () => run(() => proposalsApi.decline(token, access.value, reason
             <span v-else class="it__q">{{ quantity(item.quantity) }} {{ item.unit.toLowerCase() }}</span>
             <b class="it__total">{{ money(lineTotal(option.id, item)) }}<small v-if="item.billing === 'monthly'">/mês</small></b>
           </div>
+          </template>
           <div class="pp__totals">
             <div v-if="totalsOf(option.id).once"><span>Pagamento único</span><b>{{ money(totalsOf(option.id).once) }}</b></div>
             <div v-if="totalsOf(option.id).monthly"><span>Mensalidade</span><b>{{ money(totalsOf(option.id).monthly) }}/mês</b></div>
@@ -285,6 +295,9 @@ const decline = () => run(() => proposalsApi.decline(token, access.value, reason
 .opt__price--sub { font-size: 14px; font-weight: 700; color: var(--text-brand); }
 .opt small { font-size: 12.5px; color: var(--text-muted); line-height: 1.4; }
 .pp__items h3, .pp__terms h3 { margin: 0 0 8px; font: 700 14px var(--font-sans); color: var(--text-strong); }
+.pp__section { margin: 18px 0 2px; display: flex; flex-direction: column; gap: 2px; font: 700 13.5px var(--font-sans);
+               color: var(--text-strong); }
+.pp__section small { font-weight: 400; font-size: 12.5px; color: var(--text-muted); }
 .it { display: grid; grid-template-columns: 22px 40px minmax(0, 1fr) auto 100px; gap: 10px; align-items: center; padding: 10px 0;
       border-bottom: 1px solid var(--border-subtle); }
 .it--off .it__body, .it--off .it__total { opacity: 0.5; }

@@ -71,7 +71,7 @@ const TABLES: Record<string, { columns: ColumnDef[]; rows: (v: Row[]) => Row[] }
   },
   "proposal-options": {
     columns: [
-      { key: "option", label: "Opção" }, { key: "name", label: "Item", title: true }, { key: "quantity", label: "Qtd.", type: "quantity" },
+      { key: "option", label: "Opção" }, { key: "section", label: "Seção" }, { key: "name", label: "Item", title: true }, { key: "quantity", label: "Qtd.", type: "quantity" },
       { key: "unit_price", label: "Preço", type: "money" }, { key: "how", label: "Cobrança" }, { key: "kind", label: "Tipo" },
     ],
     rows: (v) => v.flatMap((o) => (o.items ?? []).map((i: Row) => ({

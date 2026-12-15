@@ -42,7 +42,7 @@ const steps = computed(() => [
       <table>
         <tbody>
           <tr v-for="row in snap.items" :key="row.item">
-            <td>{{ row.name }}<small v-if="row.details"> · {{ row.details }}</small></td>
+            <td>{{ row.name }}<small v-if="row.section"> · {{ row.section }}</small><small v-if="row.details"> · {{ row.details }}</small></td>
             <td class="r">{{ quantity(row.quantity) }} × {{ money(row.unit_price) }}</td>
             <td class="r"><b>{{ money(row.total) }}</b>{{ row.billing === "monthly" ? "/mês" : "" }}</td>
           </tr>

@@ -3,8 +3,9 @@
  * Opções (planos) do orçamento, dentro do próprio orçamento: um cartão por opção ("PDV + equipamentos",
  * "Só o PDV"...). Em cada cartão, de cima para baixo:
  * 1. a opção: nome, "Recomendar" e as ferramentas (subir, descer, duplicar, excluir);
- * 2. os itens do catálogo: o essencial numa linha (produto, quantidade, preço, uma vez/mensal, total) e, embaixo,
- *    o que o cliente pode mudar (opcional, quantidade) e o texto que ele vê;
+ * 2. os itens, em SEÇÕES (os principais e, se quiser, "Adicionais", "Suporte"...): cada um do catálogo ou LIVRE
+ *    (nome e valor digitados, sem produto: "+1 mês de suporte"). O essencial numa linha (item, quantidade, preço,
+ *    uma vez/mensal, total) e, embaixo, o que o cliente pode mudar (opcional, quantidade) e o texto que ele vê;
  * 3. quanto fica. Os totais são prévia: quem calcula o valor é o servidor.
  */
 import Button from "primevue/button";
@@ -21,7 +22,9 @@ import RelationSelect from "@/components/resource/RelationSelect.vue";
 import { money } from "@/utils/format";
 
 export type DraftItem = {
-  id?: string; variant: string | null; variant_name?: string; product_type?: string; description: string; details: string;
+  /** `free`: item livre (sem catálogo). Só da tela: o servidor ignora e decide pelo `variant` vazio. */
+  id?: string; variant: string | null; variant_name?: string; product_type?: string; free?: boolean; section?: string;
+  description: string; details: string;
   quantity: string; unit_price: string | null; billing: ProposalBilling; optional: boolean; selected: boolean;
   quantity_editable: boolean; max_quantity: string | null;
 };
@@ -40,15 +43,31 @@ function toggleText(i: number, j: number, it: DraftItem) {
   texts.value = { ...texts.value, [textKey(i, j)]: !textOpen(i, j, it) };
 }
 
-const blankItem = (): DraftItem => ({
-  variant: null, description: "", details: "", quantity: "1.000", unit_price: null, billing: "once", optional: false,
-  selected: true, quantity_editable: false, max_quantity: null,
+const blankItem = (section = "", free = false): DraftItem => ({
+  variant: null, free, section, description: "", details: "", quantity: "1.000", unit_price: null, billing: "once",
+  optional: Boolean(section), selected: !section, quantity_editable: false, max_quantity: null,
 });
+/** Item salvo sem produto é livre. */
+const isFree = (it: DraftItem) => it.free ?? (!it.variant && Boolean(it.id));
+const sectionOf = (it: DraftItem) => (it.section ?? "").trim();
+
+/** Seções da opção, na ordem: os principais (sem seção) primeiro, depois as outras na ordem em que aparecem. */
+function groups(option: DraftOption) {
+  const names = ["", ...new Set(option.items.map(sectionOf).filter(Boolean))];
+  return names.map((name) => ({ name, rows: option.items.map((it, j) => ({ it, j })).filter(({ it }) => sectionOf(it) === name) }))
+    .filter((g) => g.name || g.rows.length);
+}
+/** Deixa os itens de cada seção juntos (a ordem que o cliente vê). */
+function ordered(items: DraftItem[]) {
+  const names = ["", ...new Set(items.map(sectionOf).filter(Boolean))];
+  return names.flatMap((name) => items.filter((it) => sectionOf(it) === name));
+}
 
 function set(next: DraftOption[]) {
   model.value = next;
 }
 function updateOption(i: number, patch: Partial<DraftOption>) {
+  if (patch.items) patch = { ...patch, items: ordered(patch.items) };
   set(model.value.map((o, k) => (k === i ? { ...o, ...patch } : o)));
 }
 function updateItem(i: number, j: number, patch: Partial<DraftItem>) {
@@ -79,8 +98,28 @@ function moveOption(i: number, by: number) {
 function recommend(i: number, on: boolean) {
   set(model.value.map((o, k) => ({ ...o, is_recommended: k === i ? on : on ? false : o.is_recommended })));
 }
-function addItem(i: number) {
-  updateOption(i, { items: [...model.value[i]!.items, blankItem()] });
+function addItem(i: number, section = "", free = false) {
+  updateOption(i, { items: [...model.value[i]!.items, blankItem(section, free)] });
+}
+/** Seção nova ("Adicionais"), já com um item livre opcional para preencher. */
+function addSection(i: number) {
+  const taken = new Set(model.value[i]!.items.map(sectionOf));
+  let name = "Adicionais";
+  for (let n = 2; taken.has(name); n++) name = `Seção ${n}`;
+  addItem(i, name, true);
+}
+function renameSection(i: number, from: string, to: string) {
+  const name = to.trim().replace(/\s+/g, " ").slice(0, 80);
+  if (!name || name === from) return;
+  updateOption(i, { items: model.value[i]!.items.map((it) => (sectionOf(it) === from ? { ...it, section: name } : it)) });
+}
+function removeSection(i: number, name: string) {
+  updateOption(i, { items: model.value[i]!.items.filter((it) => sectionOf(it) !== name) });
+}
+/** Troca entre catálogo e livre: o livre fica com o nome do produto como ponto de partida. */
+function switchKind(i: number, j: number, it: DraftItem) {
+  if (isFree(it)) updateItem(i, j, { free: false });
+  else updateItem(i, j, { free: true, variant: null, description: it.description || it.variant_name || "" });
 }
 function removeItem(i: number, j: number) {
   updateOption(i, { items: model.value[i]!.items.filter((_, k) => k !== j) });
@@ -146,67 +185,93 @@ function totals(option: DraftOption) {
                 placeholder="Para quem é esta opção, em uma frase (o cliente lê)"
                 @update:model-value="updateOption(i, { description: String($event ?? '') })" />
 
-      <!-- 2. Os itens -->
+      <!-- 2. Os itens, por seção -->
       <div class="items">
         <div class="cols cols--head" aria-hidden="true">
-          <span>Produto ou serviço</span><span>Qtd.</span><span>Preço</span><span>Cobrança</span><span class="r">Total</span><span />
+          <span>Item</span><span>Qtd.</span><span>Preço</span><span>Cobrança</span><span class="r">Total</span><span />
         </div>
-        <div v-for="(it, j) in o.items" :key="it.id ?? j" class="item" :class="{ 'item--opt': it.optional }">
-          <div class="cols">
-            <RelationSelect :model-value="it.variant" :relation="variantRelation" placeholder="Buscar no catálogo"
-                            :disabled="disabled" @update:model-value="pickVariant(i, j, ($event ?? null) as string | null)" />
-            <InputNumber :model-value="num(it.quantity)" :min="0.001" :max-fraction-digits="3" locale="pt-BR" fluid
-                         aria-label="Quantidade" :disabled="disabled"
-                         @update:model-value="updateItem(i, j, { quantity: Number($event ?? 1).toFixed(3) })" />
-            <InputNumber :model-value="num(it.unit_price)" mode="currency" currency="BRL" locale="pt-BR" :min="0" fluid
-                         aria-label="Preço" placeholder="Do catálogo" :disabled="disabled"
-                         @update:model-value="updateItem(i, j, { unit_price: $event === null ? null : Number($event).toFixed(2) })" />
-            <SelectButton :model-value="it.billing" :options="BILLING" option-label="label" option-value="value" :allow-empty="false"
-                          size="small" :disabled="disabled" aria-label="Cobrança" class="billing"
-                          @update:model-value="updateItem(i, j, { billing: $event })" />
-            <span class="r total">{{ money(lineTotal(it)) }}<small v-if="it.billing === 'monthly'">/mês</small></span>
-            <Button icon="pi pi-times" text rounded size="small" severity="secondary" aria-label="Tirar item" title="Tirar item"
-                    :disabled="disabled" @click="removeItem(i, j)" />
-          </div>
+        <section v-for="(g, gi) in groups(o)" :key="gi" class="group" :class="{ 'group--extra': g.name }">
+          <header v-if="g.name" class="group__head">
+            <i class="pi pi-folder-open" />
+            <InputText :value="g.name" maxlength="80" class="group__name" aria-label="Nome da seção" :disabled="disabled"
+                       @change="renameSection(i, g.name, ($event.target as HTMLInputElement).value)" />
+            <small>{{ g.rows.length }} {{ g.rows.length === 1 ? "item" : "itens" }} · o cliente vê com este título</small>
+            <Button icon="pi pi-trash" text rounded size="small" severity="danger" aria-label="Excluir seção"
+                    title="Excluir a seção e os itens dela" :disabled="disabled" @click="removeSection(i, g.name)" />
+          </header>
+          <p v-else-if="groups(o).length > 1" class="group__main">Itens principais</p>
 
-          <div class="flags">
-            <label class="flag" :class="{ on: it.optional }">
-              <Checkbox :model-value="it.optional" binary :disabled="disabled" @update:model-value="updateItem(i, j, { optional: $event })" />
-              Opcional <small>o cliente marca se quer</small>
-            </label>
-            <label v-if="it.optional" class="flag" :class="{ on: it.selected }">
-              <Checkbox :model-value="it.selected" binary :disabled="disabled" @update:model-value="updateItem(i, j, { selected: $event })" />
-              Já vem marcado
-            </label>
-            <label class="flag" :class="{ on: it.quantity_editable }">
-              <Checkbox :model-value="it.quantity_editable" binary :disabled="disabled"
-                        @update:model-value="updateItem(i, j, { quantity_editable: $event })" />
-              Cliente escolhe a quantidade
-            </label>
-            <span v-if="it.quantity_editable" class="flag flag--max">até
-              <InputNumber :model-value="num(it.max_quantity)" :min="0.001" :max-fraction-digits="3" locale="pt-BR"
-                           placeholder="sem limite" :disabled="disabled" input-class="max__in" aria-label="Quantidade máxima"
-                           @update:model-value="updateItem(i, j, { max_quantity: $event === null ? null : Number($event).toFixed(3) })" />
-            </span>
-            <button type="button" class="link" @click="toggleText(i, j, it)">
-              <i :class="textOpen(i, j, it) ? 'pi pi-chevron-up' : 'pi pi-pencil'" /> Texto para o cliente
-            </button>
-          </div>
-
-          <div v-if="textOpen(i, j, it)" class="texts">
-            <label>Nome que o cliente vê
-              <InputText :model-value="it.description" maxlength="180" :disabled="disabled" fluid
-                         :placeholder="it.variant_name ?? 'O nome do catálogo'"
+          <div v-for="{ it, j } in g.rows" :key="it.id ?? j" class="item" :class="{ 'item--opt': it.optional }">
+            <div class="cols">
+              <InputText v-if="isFree(it)" :model-value="it.description" maxlength="180" fluid :disabled="disabled"
+                         placeholder="Ex.: +1 mês de suporte, Módulo fiscal"
                          @update:model-value="updateItem(i, j, { description: String($event ?? '') })" />
-            </label>
-            <label>Detalhe
-              <InputText :model-value="it.details" maxlength="500" :disabled="disabled" fluid
-                         placeholder="O que inclui, garantia, instalação…"
-                         @update:model-value="updateItem(i, j, { details: String($event ?? '') })" />
-            </label>
+              <RelationSelect v-else :model-value="it.variant" :relation="variantRelation" placeholder="Buscar no catálogo"
+                              :disabled="disabled" @update:model-value="pickVariant(i, j, ($event ?? null) as string | null)" />
+              <InputNumber :model-value="num(it.quantity)" :min="0.001" :max-fraction-digits="3" locale="pt-BR" fluid
+                           aria-label="Quantidade" :disabled="disabled"
+                           @update:model-value="updateItem(i, j, { quantity: Number($event ?? 1).toFixed(3) })" />
+              <InputNumber :model-value="num(it.unit_price)" mode="currency" currency="BRL" locale="pt-BR" :min="0" fluid
+                           aria-label="Preço" :placeholder="isFree(it) ? 'R$ 0,00' : 'Do catálogo'" :disabled="disabled"
+                           @update:model-value="updateItem(i, j, { unit_price: $event === null ? null : Number($event).toFixed(2) })" />
+              <SelectButton :model-value="it.billing" :options="BILLING" option-label="label" option-value="value" :allow-empty="false"
+                            size="small" :disabled="disabled" aria-label="Cobrança" class="billing"
+                            @update:model-value="updateItem(i, j, { billing: $event })" />
+              <span class="r total">{{ money(lineTotal(it)) }}<small v-if="it.billing === 'monthly'">/mês</small></span>
+              <Button icon="pi pi-times" text rounded size="small" severity="secondary" aria-label="Tirar item" title="Tirar item"
+                      :disabled="disabled" @click="removeItem(i, j)" />
+            </div>
+
+            <div class="flags">
+              <span class="kind" :title="isFree(it) ? 'Nome e valor digitados, sem produto do catálogo' : 'Produto ou serviço do catálogo'">
+                <i :class="isFree(it) ? 'pi pi-pencil' : 'pi pi-box'" /> {{ isFree(it) ? "Item livre" : "Catálogo" }}
+                <button type="button" class="link link--inline" :disabled="disabled" @click="switchKind(i, j, it)">
+                  {{ isFree(it) ? "usar do catálogo" : "digitar livre" }}</button>
+              </span>
+              <label class="flag" :class="{ on: it.optional }">
+                <Checkbox :model-value="it.optional" binary :disabled="disabled" @update:model-value="updateItem(i, j, { optional: $event })" />
+                Opcional <small>o cliente marca se quer</small>
+              </label>
+              <label v-if="it.optional" class="flag" :class="{ on: it.selected }">
+                <Checkbox :model-value="it.selected" binary :disabled="disabled" @update:model-value="updateItem(i, j, { selected: $event })" />
+                Já vem marcado
+              </label>
+              <label class="flag" :class="{ on: it.quantity_editable }">
+                <Checkbox :model-value="it.quantity_editable" binary :disabled="disabled"
+                          @update:model-value="updateItem(i, j, { quantity_editable: $event })" />
+                Cliente escolhe a quantidade
+              </label>
+              <span v-if="it.quantity_editable" class="flag flag--max">até
+                <InputNumber :model-value="num(it.max_quantity)" :min="0.001" :max-fraction-digits="3" locale="pt-BR"
+                             placeholder="sem limite" :disabled="disabled" input-class="max__in" aria-label="Quantidade máxima"
+                             @update:model-value="updateItem(i, j, { max_quantity: $event === null ? null : Number($event).toFixed(3) })" />
+              </span>
+              <button type="button" class="link" @click="toggleText(i, j, it)">
+                <i :class="textOpen(i, j, it) ? 'pi pi-chevron-up' : 'pi pi-pencil'" /> Texto para o cliente
+              </button>
+            </div>
+
+            <div v-if="textOpen(i, j, it)" class="texts" :class="{ 'texts--one': isFree(it) }">
+              <label v-if="!isFree(it)">Nome que o cliente vê
+                <InputText :model-value="it.description" maxlength="180" :disabled="disabled" fluid
+                           :placeholder="it.variant_name ?? 'O nome do catálogo'"
+                           @update:model-value="updateItem(i, j, { description: String($event ?? '') })" />
+              </label>
+              <label>Detalhe
+                <InputText :model-value="it.details" maxlength="500" :disabled="disabled" fluid
+                           placeholder="O que inclui, garantia, instalação…"
+                           @update:model-value="updateItem(i, j, { details: String($event ?? '') })" />
+              </label>
+            </div>
           </div>
-        </div>
-        <Button label="Adicionar item" icon="pi pi-plus" text size="small" class="items__add" :disabled="disabled" @click="addItem(i)" />
+          <div class="items__add">
+            <Button label="Do catálogo" icon="pi pi-box" text size="small" :disabled="disabled" @click="addItem(i, g.name)" />
+            <Button label="Item livre" icon="pi pi-pencil" text size="small" :disabled="disabled" @click="addItem(i, g.name, true)" />
+          </div>
+        </section>
+        <Button label="Adicionar seção" icon="pi pi-folder-plus" severity="secondary" outlined size="small" class="items__section"
+                title="Agrupe adicionais para o cliente marcar: suporte extra, módulos, instalação…" :disabled="disabled"
+                @click="addSection(i)" />
       </div>
 
       <!-- 3. Quanto fica -->
@@ -260,7 +325,19 @@ function totals(option: DraftOption) {
 .r { text-align: right; }
 .total { font-weight: 600; font-size: 13.5px; color: var(--text-strong); white-space: nowrap; }
 .total small { font-weight: 400; color: var(--text-muted); }
-.items__add { align-self: flex-start; }
+.items__add { display: flex; gap: 4px; }
+.items__section { align-self: flex-start; }
+.group { display: flex; flex-direction: column; gap: 10px; }
+.group--extra { padding: 12px; border-radius: 12px; border: 1px dashed var(--border); }
+.group__head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.group__head > i { color: var(--text-brand); }
+.group__name { font-weight: 600; font-size: 13.5px; width: 240px; }
+.group__head small { color: var(--text-muted); font-size: 12px; margin-right: auto; }
+.group__main { margin: 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+.kind { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); }
+.kind i { font-size: 12px; }
+.link--inline { margin-left: 2px; }
+.texts--one { grid-template-columns: 1fr; }
 .opt__foot { display: flex; gap: 20px; align-items: baseline; justify-content: flex-end; flex-wrap: wrap; padding-top: 12px;
              border-top: 1px solid var(--border-subtle); font-size: 13px; color: var(--text-muted); }
 .opt__foot b { color: var(--text-strong); font-size: 15px; margin-left: 4px; }
