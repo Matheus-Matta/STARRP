@@ -220,6 +220,7 @@ from starrp.models.hr import (  # noqa: F401
 )
 from starrp.models.boards import Board, BoardColumn, Task, TaskComment  # noqa: F401
 from starrp.models.agenda import CalendarEvent  # noqa: F401
+from starrp.models.messaging import IntegrationContact, OutboundMessage  # noqa: F401
 from starrp.models.sync_records import (  # noqa: F401
     SyncRun,
     SyncConflict,

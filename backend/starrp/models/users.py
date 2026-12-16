@@ -73,6 +73,13 @@ class UserProfile(TenantModel):
     phone = models.CharField(max_length=32, blank=True)
     # Senha trocada/redefinida: todo token emitido antes disto deixa de valer na hora (S-12), não só o refresh.
     sessions_revoked_at = models.DateTimeField(null=True, blank=True, editable=False)
+    class EmailAlerts(models.TextChoices):
+        OFF = "off", "Não receber"
+        IMPORTANT = "important", "Só os importantes (atenção e erro)"
+        ALL = "all", "Todos os avisos"
+
+    # Avisos do sistema (o sino) também por e-mail, pelo SMTP da plataforma (.env). A própria pessoa escolhe.
+    email_alerts = models.CharField(max_length=10, choices=EmailAlerts.choices, default=EmailAlerts.IMPORTANT)
     cosmos_enabled = models.BooleanField(
         default=False,
         help_text="Exibe a assistente Cosmos para este usuário. Administradores da conta sempre têm acesso.",

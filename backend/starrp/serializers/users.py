@@ -355,5 +355,7 @@ class MeSerializer(serializers.Serializer):
             # Loja principal do usuário: o PDV entra nela quando a retaguarda está em "todas as lojas".
             "default_store_id": str(profile.default_store_id) if profile and profile.default_store_id else None,
             "is_seller": bool(profile and profile.is_seller),
+            # Avisos do sino também por e-mail (a própria pessoa escolhe no menu do usuário).
+            "email_alerts": profile.email_alerts if profile else "off",
             "permissions": sorted(user_permission_codes(user)),
         }

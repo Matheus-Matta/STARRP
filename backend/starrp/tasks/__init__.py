@@ -11,3 +11,4 @@ from starrp.tasks.finance import recurring_titles  # noqa: F401
 from starrp.tasks.housekeeping import housekeeping_task, integration_tokens_task  # noqa: F401
 from starrp.tasks.hr import hr_daily_task  # noqa: F401
 from starrp.tasks.agenda import agenda_reminders_task  # noqa: F401
+from starrp.tasks.messaging import charge_messages, customer_reminders, notification_emails  # noqa: F401

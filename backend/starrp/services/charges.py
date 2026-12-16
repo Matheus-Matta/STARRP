@@ -121,7 +121,18 @@ def _create(installment, user, integration_pk=None):
     except Exception as error:  # noqa: BLE001 — nada de "erro interno" calado: o motivo vai para a tela e o log
         raise unexpected(integration.name, error) from error
     _attach_document(charge, user)
+    transaction.on_commit(lambda: _queue_messages(charge.pk))
     return charge
+
+
+def _queue_messages(charge_id):
+    """Cobrança gerada: o cliente recebe por e-mail/WhatsApp (as integrações com "Enviar a cobrança"), pela fila."""
+    from starrp.tasks.messaging import charge_messages
+
+    try:
+        charge_messages.delay(str(charge_id))
+    except Exception:  # noqa: BLE001 — sem fila a cobrança vale igual; "Enviar ao cliente" manda depois
+        logger.warning("Fila indisponível: cobrança %s sem mensagem ao cliente", charge_id)
 
 
 def unexpected(name, error):

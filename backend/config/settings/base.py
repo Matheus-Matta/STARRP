@@ -147,6 +147,8 @@ CELERY_BEAT_SCHEDULE = {
     "hr-daily": {"task": "starrp.hr_daily", "schedule": crontab(hour=0, minute=15)},
     # Agenda: lembrete dos eventos e o aviso de prazo das tarefas (services/agenda.py, services/boards.py).
     "agenda-reminders": {"task": "starrp.agenda_reminders", "schedule": crontab(minute="*/5")},
+    # Lembretes de vencimento e avisos de atraso ao cliente (E-mail SMTP / StarChats): services/customer_messages.py.
+    "customer-reminders": {"task": "starrp.customer_reminders", "schedule": crontab(hour=9, minute=0)},
 }
 # Dias que a resposta de uma escrita com Idempotency-Key fica guardada (a fila offline do PDV reenvia dentro disso).
 IDEMPOTENCY_KEEP_DAYS = config("IDEMPOTENCY_KEEP_DAYS", default=30, cast=int)
@@ -334,6 +336,8 @@ EMAIL_TIMEOUT = config("EMAIL_TIMEOUT", default=20, cast=int)
 EMAIL_BACKEND = config("DJANGO_EMAIL_BACKEND", default=(
     f"django.core.mail.backends.{'smtp' if EMAIL_HOST else 'console'}.EmailBackend"))
 DEFAULT_FROM_EMAIL = config("DJANGO_DEFAULT_FROM_EMAIL", default="Starrp <no-reply@localhost>")
+# SMTP da CONTA (Integrações → E-mail (SMTP)): cobranças e avisos ao cliente. Os testes trocam por memória.
+ACCOUNT_EMAIL_BACKEND = config("ACCOUNT_EMAIL_BACKEND", default="django.core.mail.backends.smtp.EmailBackend")
 PASSWORD_RESET_TIMEOUT_MINUTES = 30
 
 LOGGING = {

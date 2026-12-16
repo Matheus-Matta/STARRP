@@ -111,6 +111,18 @@ class MeView(APIView):
     def get(self, request):
         return Response(MeSerializer().to_representation(request))
 
+    def patch(self, request):
+        """Preferências da própria pessoa (sem mexer em acesso): {"email_alerts": "off"|"important"|"all"}."""
+        from starrp.models import UserProfile
+
+        profile = getattr(request, "profile", None)
+        choice = request.data.get("email_alerts") if isinstance(request.data, dict) else None
+        if profile is None or choice not in UserProfile.EmailAlerts.values:
+            raise serializers.ValidationError({"email_alerts": "Escolha: off, important ou all."})
+        UserProfile.all_objects.filter(pk=profile.pk).update(email_alerts=choice)
+        profile.email_alerts = choice
+        return Response(MeSerializer().to_representation(request))
+
 
 class PasswordResetRequestView(APIView):
     permission_classes = [AllowAny]

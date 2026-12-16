@@ -222,6 +222,9 @@ def activity(title):
                        "label": f"{att.get_kind_display()} anexado — {where}", "tone": "brand", "icon": "pi pi-paperclip",
                        "at": att.created_at.isoformat(), "by": _user(att.created_by), "note": att.note,
                        "attachments": [serialize(att)]})
+    from starrp.services import customer_messages
+
+    events.extend(customer_messages.timeline(title))
     events.sort(key=lambda e: e["at"], reverse=True)
     return {"attachments": [serialize(a) for a in atts], "events": events,
             "assignee": str(title.assignee_id) if title.assignee_id else None,

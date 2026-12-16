@@ -31,7 +31,7 @@ from starrp.models import (
 )
 from starrp.models.platform import Module
 from starrp.serializers import finance as s
-from starrp.services import attachments, cash_flow, charges, dre, finance, ledger, recurring
+from starrp.services import attachments, cash_flow, charges, customer_messages, dre, finance, ledger, recurring
 
 
 class FinanceView:
@@ -292,6 +292,20 @@ class InstallmentViewSet(FinanceView, TenantViewSet):
         self.check_writable(installment.title)
         charges.redo(installment, request.user)
         return Response(self.get_serializer(self.get_queryset().get(pk=installment.pk)).data)
+
+    @action(detail=False, methods=["get"], url_path="message-options")
+    def message_options(self, request):
+        """Integrações que mandam mensagem ao cliente (E-mail SMTP, StarChats): vazio, o botão não aparece."""
+        return Response(customer_messages.options(request.account))
+
+    @action(detail=True, methods=["post"])
+    def notify(self, request, pk=None):
+        """"Enviar ao cliente": a cobrança (ou o aviso de atraso) agora, por e-mail/WhatsApp: {"integration"?}."""
+        installment = self.get_object()
+        self.check_writable(installment.title)
+        rows = customer_messages.send_manual(installment, request.user, request.data.get("integration") or None)
+        return Response([{"integration": str(r.integration_id), "channel": r.channel, "status": r.status, "to": r.to,
+                          "error": r.error} for r in rows if r is not None])
 
     @action(detail=True, methods=["post"], url_path="charge-document")
     def charge_document(self, request, pk=None):

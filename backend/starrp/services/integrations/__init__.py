@@ -8,7 +8,7 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
-from . import amazon, asaas, mercadolivre, shopee, shopify, stripe  # noqa: F401 — registram os tipos
+from . import amazon, asaas, mercadolivre, shopee, shopify, smtp, starchats, stripe  # noqa: F401 — registram os tipos
 from .base import (MASK, REGISTRY, CheckResult, Field, IntegrationType, Purpose, RenewableToken, get_type, kind_choices,
                    register)
 

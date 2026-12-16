@@ -13,6 +13,8 @@ várias do mesmo tipo (duas contas do Asaas, duas lojas Shopify), cada uma com o
 
 Para criar um tipo novo: uma subclasse com `@register` num módulo deste pacote, importado em `__init__.py`.
 """
+import ipaddress
+import socket
 import time
 from dataclasses import dataclass, field as dc_field
 from decimal import Decimal, InvalidOperation
@@ -112,6 +114,8 @@ class IntegrationType:
     webhook_secret_field = ""
     #: Gera cobrança das parcelas a receber (implementa `create_charge`/`cancel_charge`/`charge_event`).
     charges = False
+    #: Manda mensagens ao cliente (implementa `deliver`): "email" ou "whatsapp". Vazio = não manda.
+    messaging = ""
     #: Valores que o SISTEMA grava em `fields` (token de acesso renovado, validade, id da loja conectada): não
     #: aparecem no formulário nem voltam para a tela, e o salvar da tela os mantém.
     state_fields: tuple[str, ...] = ()
@@ -172,7 +176,7 @@ class IntegrationType:
     def describe(cls):
         return {"key": cls.key, "label": cls.label, "description": cls.description, "category": cls.category,
                 "icon": cls.icon, "logo": cls.logo or None, "docs_url": cls.docs_url, "multiple": cls.multiple, "available": cls.available,
-                "testable": cls.test is not IntegrationType.test, "charges": cls.charges,
+                "testable": cls.test is not IntegrationType.test, "charges": cls.charges, "messaging": cls.messaging or None,
                 "webhooks": cls.supports_webhooks,
                 "fields": [f.as_dict() for f in cls.fields], "purposes": [p.as_dict() for p in cls.purposes]}
 
@@ -265,6 +269,16 @@ class IntegrationType:
         """O que a entrega do webhook diz da cobrança: {"external_id", "status": "paid"|"cancelled", "amount",
         "date"} ou None quando o evento não é de cobrança."""
         return None
+
+    # --- mensagens ao cliente (tipos com `messaging`) -----------------------------------------------
+    def recipient(self, customer):
+        """Para onde vai a mensagem deste cliente (e-mail ou telefone). Vazio = não dá para mandar."""
+        return ""
+
+    def deliver(self, message) -> str:
+        """Manda a mensagem (`services.customer_messages.Message`). Devolve o id no serviço (ou "").
+        Falha: `BusinessError` com o motivo (vai para o registro do envio)."""
+        raise NotImplementedError
 
 
 class RenewableToken:
@@ -359,6 +373,29 @@ def fetch_document(url, domains, label, max_redirects=3):
             raise BusinessError(f"{label}: o PDF da cobrança respondeu {response.status_code}.", code="charge_document")
         return response.content
     raise BusinessError(f"{label}: redirecionamentos demais no PDF da cobrança.", code="charge_document")
+
+
+#: Portas de SMTP aceitas: só as de envio de e-mail (outra porta num host público ainda seria varredura).
+SMTP_PORTS = {25, 465, 587, 2525}
+
+
+def public_host(host, label):
+    """O host resolve SÓ para endereços públicos da internet: o servidor conecta nele com a senha/token da conta, e
+    um endereço interno (Redis, banco, metadados da nuvem, a própria máquina) seria SSRF. Falha: `BusinessError`.
+    Confere na hora de conectar (não só ao salvar): o DNS pode mudar depois."""
+    host = str(host or "").strip().lower().rstrip(".")
+    if not host or any(ch in host for ch in "/@ :") or len(host) > 253:
+        raise BusinessError(f"{label}: endereço inválido.", code="integration_host")
+    try:
+        found = {info[4][0] for info in socket.getaddrinfo(host, None)}
+    except (socket.gaierror, UnicodeError, OSError):
+        raise BusinessError(f"{label}: o endereço {host} não foi encontrado.", code="integration_host") from None
+    for raw in found:
+        address = ipaddress.ip_address(raw.split("%")[0])
+        if not address.is_global:
+            raise BusinessError(f"{label}: {host} aponta para um endereço interno — use o endereço público do serviço.",
+                                code="integration_host")
+    return host
 
 
 def billing_address(customer):
