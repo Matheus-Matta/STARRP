@@ -11,6 +11,9 @@
  * os dados da tela (a lista abre pronta).
  */
 import { useQueryClient } from "@tanstack/vue-query";
+
+import { authApi } from "@/api/auth";
+import type { EmailAlerts } from "@/api/types";
 import TieredMenu from "primevue/tieredmenu";
 import Tooltip from "primevue/tooltip";
 import { computed, ref, watch } from "vue";
@@ -105,6 +108,21 @@ const cosmosAlerts = computed(() => cosmos.status?.open_alerts ?? 0);
 const initials = computed(() => (session.me?.name ?? "?").split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase());
 const roleName = computed(() => (session.me?.roles ?? []).map((r) => r.name).join(" + ") || session.me?.role?.name || "");
 
+const EMAIL_ALERTS: { value: EmailAlerts; label: string }[] = [
+  { value: "important", label: "Só os importantes" }, { value: "all", label: "Todos os avisos" },
+  { value: "off", label: "Não receber" },
+];
+async function saveEmailAlerts(choice: EmailAlerts) {
+  try {
+    await authApi.saveEmailAlerts(choice);
+    await session.load();
+    notify.success("Avisos por e-mail", choice === "off" ? "Você não recebe mais avisos por e-mail."
+      : `Chegam no seu e-mail${session.me?.email ? ` (${session.me.email})` : ""}: ${choice === "all" ? "todos os avisos" : "atenção e erro"}.`);
+  } catch (error) {
+    notify.error(error, "Não foi possível salvar");
+  }
+}
+
 const userItems = computed(() => [
   { label: session.me?.name ?? "Usuário", icon: "pi pi-user", disabled: true },
   { separator: true },
@@ -113,6 +131,10 @@ const userItems = computed(() => [
   { label: "Cor do sistema", icon: "pi pi-palette", items: BRANDS.map((b) => ({
     label: b.label, icon: theme.brand.value === b.value ? "pi pi-check" : "pi pi-circle-fill", swatch: b.swatch,
     command: () => theme.setBrand(b.value),
+  })) },
+  { label: "Avisos por e-mail", icon: "pi pi-envelope", items: EMAIL_ALERTS.map((o) => ({
+    label: o.label, icon: (session.me?.email_alerts ?? "important") === o.value ? "pi pi-check" : "pi pi-circle",
+    command: () => saveEmailAlerts(o.value),
   })) },
   { label: "Abrir o PDV", icon: "pi pi-shopping-cart", command: () => router.push("/pdv") },
   { separator: true },

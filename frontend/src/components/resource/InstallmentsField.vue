@@ -138,6 +138,30 @@ onMounted(() => {
   if (receivable.value) void financeApi.chargeOptions().then((r) => { chargeOptions.value = r.filter((o) => !o.pending); }).catch(() => undefined);
 });
 const openRow = (row: Installment) => ["open", "partial"].includes(row.status);
+/* "Enviar ao cliente" por e-mail/WhatsApp (integrações E-mail SMTP e StarChats). */
+const messageChannels = ref<string[]>([]);
+onMounted(() => {
+  if (receivable.value) void financeApi.messageOptions().then((r) => { messageChannels.value = r.map((o) => o.channel); }).catch(() => undefined);
+});
+const canNotify = (row: Installment) => receivable.value && messageChannels.value.length > 0 && openRow(row)
+  && Boolean(props.context?.customer);
+const notifying = ref<string | null>(null);
+async function notifyCustomer(row: Installment) {
+  notifying.value = row.id;
+  try {
+    const results = await financeApi.notifyCustomer(row.id);
+    const how = (c: string) => (c === "email" ? "e-mail" : "WhatsApp");
+    const ok = results.filter((r) => r.status === "sent");
+    const bad = results.filter((r) => r.status !== "sent");
+    if (ok.length) notify.success("Enviado ao cliente", ok.map((r) => `${how(r.channel)}: ${r.to}`).join(" · "));
+    if (bad.length) notify.error(new Error(bad.map((r) => `${how(r.channel)}: ${r.error || "não enviado"}`).join(" · ")), "Não foi enviado");
+    emit("changed");
+  } catch (error) {
+    notify.error(error, "Não foi possível enviar ao cliente");
+  } finally {
+    notifying.value = null;
+  }
+}
 const pendingCharge = (row: Installment) => row.charges?.find((c) => c.status === "pending");
 const lastCharge = (row: Installment) => pendingCharge(row) ?? row.charges?.find((c) => c.status === "paid");
 /* Só integração conectada (ativa, com as regras salvas) gera boleto: sem ela, nada de boleto na parcela. */
@@ -263,7 +287,7 @@ async function settle() {
         <span v-else class="paid muted"><small>{{ row.paid_at ? date(row.paid_at) : "" }}</small></span>
         <Button v-if="Number(row.paid_amount) > 0" class="undo" label="Desfazer baixa" icon="pi pi-undo" size="small" severity="danger"
                 text @click="undoing = row; reason = ''" />
-        <div v-if="lastCharge(row) || canCharge(row)" class="charge">
+        <div v-if="lastCharge(row) || canCharge(row) || canNotify(row)" class="charge">
           <template v-for="c in [lastCharge(row)]" :key="c?.id ?? 'none'">
             <template v-if="c">
               <span class="pill" :class="c.status === 'paid' ? 'pill--success' : 'pill--info'">
@@ -289,6 +313,10 @@ async function settle() {
           </template>
           <Button v-if="canCharge(row)" label="Gerar cobrança" icon="pi pi-send" size="small" severity="secondary" outlined
                   :loading="charging === row.id" @click="startCharge(row)" />
+          <Button v-if="canNotify(row)" label="Enviar ao cliente" size="small" text :loading="notifying === row.id"
+                  :icon="messageChannels.includes('whatsapp') ? 'pi pi-whatsapp' : 'pi pi-envelope'"
+                  :title="`Manda agora a cobrança${overdue(row) ? ' (aviso de atraso)' : ''} por ${messageChannels.map((c) => c === 'email' ? 'e-mail' : 'WhatsApp').join(' e ')}`"
+                  @click="notifyCustomer(row)" />
         </div>
       </div>
     </div>

@@ -155,6 +155,12 @@ export const financeApi = {
   /** Anexa (de novo) o PDF do boleto/fatura da cobrança ao título. */
   attachChargeDocument: (installment: string, charge: string) =>
     data(http.post(`/finance/installments/${installment}/charge-document/`, { charge })),
+  /** Integrações que mandam mensagem ao cliente (E-mail SMTP, StarChats) — vazio: sem "Enviar ao cliente". */
+  messageOptions: () => data(http.get<{ id: string; name: string; kind: string; channel: "email" | "whatsapp" }[]>(
+    "/finance/installments/message-options/")),
+  /** Manda agora a cobrança (ou o aviso de atraso) ao cliente por cada integração de mensagem. */
+  notifyCustomer: (installment: string) => data(http.post<{ integration: string; channel: "email" | "whatsapp";
+    status: "sent" | "failed" | "skipped"; to: string; error: string }[]>(`/finance/installments/${installment}/notify/`, {})),
   cancelCharge: (installment: string, charge: string) =>
     data(http.post(`/finance/installments/${installment}/cancel-charge/`, { charge })),
   /** Painel do título: linha do tempo (pagamentos com comprovantes, cobranças, anexos), responsável e tags. */

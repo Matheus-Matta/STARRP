@@ -7,6 +7,9 @@ import type { components } from "./schema";
 
 type S = components["schemas"];
 
+/** Avisos do sino também por e-mail (SMTP da plataforma). */
+export type EmailAlerts = "off" | "important" | "all";
+
 export type Product = S["Product"];
 /** Variante: o item que se vende (PDV) e se estoca. `current_price` já vem com a promoção vigente. */
 export type Variant = S["VariantList"] & { current_price?: string };
@@ -45,6 +48,8 @@ export type Me = {
   /** Loja principal do usuário (o PDV entra nela quando está em "todas as lojas"). */
   default_store_id: string | null;
   is_seller: boolean;
+  /** Avisos do sino também por e-mail: nenhum, só os importantes (atenção e erro) ou todos. */
+  email_alerts?: EmailAlerts;
   permissions: string[];
 };
 
