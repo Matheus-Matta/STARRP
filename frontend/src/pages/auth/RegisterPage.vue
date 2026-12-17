@@ -18,7 +18,7 @@ import { useSession } from "@/stores/session";
 const session = useSession();
 const router = useRouter();
 const theme = useTheme();
-const form = reactive({ company: "", document: "", phone: "", name: "", email: "", username: "", password: "", website: "" });
+const form = reactive({ company: "", document: "", phone: "", name: "", email: "", password: "", website: "" });
 const confirm = ref("");
 const error = ref("");
 const fields = ref<Record<string, string>>({});
@@ -26,7 +26,7 @@ const loading = ref(false);
 
 const mismatch = computed(() => Boolean(confirm.value) && confirm.value !== form.password);
 const ready = computed(() => form.company.trim().length >= 2 && form.name.trim().length >= 2 && form.email.includes("@")
-  && form.username.trim().length >= 3 && form.password.length >= 8 && confirm.value === form.password);
+  && form.password.length >= 8 && confirm.value === form.password);
 
 async function submit() {
   if (!ready.value) return;
@@ -34,8 +34,9 @@ async function submit() {
   fields.value = {};
   loading.value = true;
   try {
-    await authApi.register({ ...form, username: form.username.trim() });
-    const me = await session.login(form.username.trim(), form.password);
+    // Sem usuário: o servidor cria um a partir do e-mail, e a pessoa entra pelo e-mail.
+    await authApi.register({ ...form, email: form.email.trim() });
+    const me = await session.login(form.email.trim(), form.password);
     router.replace(me ? "/" : "/login");
   } catch (e) {
     const apiError = toApiError(e);
@@ -89,13 +90,9 @@ async function submit() {
             <label class="field"><span>Seu nome</span>
               <InputText v-model="form.name" maxlength="150" autocomplete="name" :invalid="!!fields.name" fluid /></label>
             <label class="field"><span>E-mail</span>
-              <InputText v-model="form.email" type="email" maxlength="254" autocomplete="email" :invalid="!!fields.email" fluid />
-              <small :class="fields.email ? 'err' : 'hint'">{{ fields.email || "Você também entra com este e-mail." }}</small></label>
+              <InputText v-model="form.email" type="email" maxlength="254" autocomplete="username" :invalid="!!fields.email" fluid />
+              <small :class="fields.email ? 'err' : 'hint'">{{ fields.email || "Você entra com este e-mail." }}</small></label>
           </div>
-          <label class="field"><span>Usuário para entrar</span>
-            <InputText v-model="form.username" maxlength="150" autocomplete="username" placeholder="ex.: joao.silva"
-                       :invalid="!!fields.username" fluid />
-            <small :class="fields.username ? 'err' : 'hint'">{{ fields.username || "Para entrar: este usuário ou o seu e-mail." }}</small></label>
           <div class="row">
             <label class="field"><span>Senha</span>
               <Password v-model="form.password" :feedback="false" toggle-mask fluid :invalid="!!fields.password"

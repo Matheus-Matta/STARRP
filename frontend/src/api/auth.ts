@@ -2,7 +2,7 @@ import type { EmailAlerts, Me } from "./types";
 import { http } from "./http";
 
 export type RegisterInput = { company: string; document: string; phone: string; name: string; email: string;
-                              username: string; password: string; website: string };
+                              username?: string; password: string; website: string };
 
 export const authApi = {
   login: (username: string, password: string) => http.post("/auth/login/", { username, password }),
