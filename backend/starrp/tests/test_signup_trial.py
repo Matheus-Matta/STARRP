@@ -115,6 +115,19 @@ def test_conta_nova_entra_pelo_usuario_ou_pelo_email(db):
     assert wrong.status_code == 401
 
 
+def test_cadastro_sem_usuario_gera_pelo_email_e_entra_pelo_email(db, ctx):
+    """O site não pede mais usuário: nasce da parte antes do @, com número se já existir, e o login é pelo e-mail."""
+    ctx.admin.username = "maria"
+    ctx.admin.save(update_fields=["username"])
+    no_user = {k: v for k, v in SIGNUP.items() if k != "username"}
+    r = APIClient().post(REGISTER, {**no_user, "email": "Maria@Example.com"}, format="json")
+
+    assert r.status_code == 201, r.content
+    assert r.json()["username"] == "maria2"
+    me = _login("maria@example.com", SIGNUP["password"]).get("/api/v1/me/").json()
+    assert me["username"] == "maria2"
+
+
 def test_cadastro_recusa_email_que_ja_tem_login(db, ctx):
     ctx.admin.email = "dono@example.com"
     ctx.admin.save(update_fields=["email"])

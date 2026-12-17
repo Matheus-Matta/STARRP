@@ -169,7 +169,8 @@ class RegisterInput(serializers.Serializer):
     phone = serializers.CharField(max_length=20, required=False, allow_blank=True)
     name = serializers.CharField(max_length=150, min_length=2)
     email = serializers.EmailField(max_length=254)
-    username = serializers.RegexField(r"^[\w.@+-]{3,150}$", error_messages={
+    # Opcional: o site não pede mais; sem ele, nasce do e-mail (signup.username_from_email) e a pessoa entra pelo e-mail.
+    username = serializers.RegexField(r"^[\w.@+-]{3,150}$", required=False, error_messages={
         "invalid": "De 3 a 150 caracteres: letras, números e . @ + - _ (sem espaço)."})
     password = serializers.CharField(max_length=128, trim_whitespace=False)
     website = serializers.CharField(required=False, allow_blank=True)  # isca para robôs: pessoa não vê o campo
@@ -194,6 +195,10 @@ class RegisterInput(serializers.Serializer):
     def validate(self, data):
         if data.get("website"):
             raise serializers.ValidationError("Cadastro recusado.")
+        if not data.get("username"):
+            from starrp.services.signup import username_from_email
+
+            data["username"] = username_from_email(data["email"])
         user = User(username=data["username"], email=data["email"], first_name=data["name"][:150])
         try:
             validate_password(data["password"], user=user)

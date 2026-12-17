@@ -1,12 +1,16 @@
 """Cadastro pelo site: a conta nasce pronta para vender (como `create_account`) e no plano de teste grátis."""
+import re
 from datetime import timedelta
 
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
 from starrp.models import Plan, Subscription
 from starrp.models.platform import TRIAL_DAYS, TRIAL_PLAN
 from starrp.services.provisioning import create_account
+
+User = get_user_model()
 
 
 TRIAL = {
@@ -18,6 +22,18 @@ TRIAL = {
     "cosmos_daily_tokens": 0, "cosmos_weekly_tokens": 0, "cosmos_monthly_tokens": 200_000,
     "price_monthly_requests": 100, "seo_monthly_requests": 100, "is_active": True, "is_public": False, "sort_order": 0,
 }
+
+
+def username_from_email(email):
+    """O cadastro não pede usuário: nasce da parte antes do @ do e-mail (só os caracteres que o usuário aceita),
+    com número no fim se já existir. A pessoa entra pelo e-mail; o usuário fica para quem preferir."""
+    base = re.sub(r"[^\w.+-]", "", email.split("@", 1)[0].lower())[:140] or "admin"
+    base = base if len(base) >= 3 else f"{base}{'0' * (3 - len(base))}"
+    candidate, n = base, 1
+    while User.objects.filter(username__iexact=candidate).exists():
+        n += 1
+        candidate = f"{base}{n}"
+    return candidate
 
 
 def trial_plan():
