@@ -75,11 +75,17 @@
 			X-Frame-Options SAMEORIGIN
 			# Câmera (leitor de código de barras) e microfone (voz da Cosmos) só para o próprio app.
 			Permissions-Policy "camera=(self), microphone=(self), geolocation=(), payment=()"
-			# S-23: só script do próprio site (nada inline: o tema é /theme-boot.js e a impressão de etiquetas é
-			# chamada pelo app). Estilo inline fica (PrimeVue e Quill injetam <style>). Imagem de qualquer https
-			# (fotos de concorrentes, logos); CEP pelas APIs públicas.
-			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://viacep.com.br https://opencep.com https://cep.awesomeapi.com.br https://brasilapi.com.br; frame-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"
 		}
+		# S-23: só script do próprio site (nada inline: o tema é /theme-boot.js e a impressão de etiquetas é
+		# chamada pelo app). Estilo inline fica (PrimeVue e Quill injetam <style>). Imagem de qualquer https
+		# (fotos de concorrentes, logos); CEP pelas APIs públicas.
+		@app_csp not path /cadastro /cadastro/
+		header @app_csp Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://viacep.com.br https://opencep.com https://cep.awesomeapi.com.br https://brasilapi.com.br; frame-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"
+		# Exceção da S-23 só para o documento /cadastro (quem chega do site): o Google Analytics mede o
+		# `sign_up` com o aceite de cookies feito no site. Depois do cadastro o app recarrega em "/", que volta
+		# à política acima. Fontes do GA4: https://developers.google.com/tag-platform/security/guides/csp
+		@signup_csp path /cadastro /cadastro/
+		header @signup_csp Content-Security-Policy "default-src 'self'; script-src 'self' https://*.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.google-analytics.com https://*.googletagmanager.com; connect-src 'self' https://viacep.com.br https://opencep.com https://cep.awesomeapi.com.br https://brasilapi.com.br https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; frame-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"
 	}
 
 	log {

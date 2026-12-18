@@ -7,16 +7,18 @@ import Button from "primevue/button";
 import InputText from "primevue/inputtext";
 import Message from "primevue/message";
 import Password from "primevue/password";
-import { computed, reactive, ref } from "vue";
-import { useRouter } from "vue-router";
+import { computed, onMounted, reactive, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 
 import { authApi } from "@/api/auth";
 import { toApiError } from "@/api/errors";
 import { useTheme } from "@/composables/useTheme";
 import { useSession } from "@/stores/session";
+import { signupTrackingActive, startSignupTracking, trackSignUp } from "@/utils/signupTracking";
 
 const session = useSession();
 const router = useRouter();
+const route = useRoute();
 const theme = useTheme();
 const form = reactive({ company: "", document: "", phone: "", name: "", email: "", password: "", website: "" });
 const confirm = ref("");
@@ -36,8 +38,17 @@ async function submit() {
   try {
     // Sem usuário: o servidor cria um a partir do e-mail, e a pessoa entra pelo e-mail.
     await authApi.register({ ...form, email: form.email.trim() });
+    // A conta existe: conta a conversão mesmo que o login a seguir falhe.
+    const sent = trackSignUp(typeof route.query.plano === "string" ? route.query.plano : "");
     const me = await session.login(form.email.trim(), form.password);
-    router.replace(me ? "/" : "/login");
+    const next = me ? "/" : "/login";
+    if (signupTrackingActive()) {
+      // Recarga completa: o Google tag (e a CSP que o permite) fica só no documento /cadastro.
+      await sent;
+      window.location.replace(next);
+      return;
+    }
+    router.replace(next);
   } catch (e) {
     const apiError = toApiError(e);
     fields.value = apiError.fields;
@@ -46,6 +57,8 @@ async function submit() {
     loading.value = false;
   }
 }
+
+onMounted(() => startSignupTracking());
 </script>
 
 <template>
