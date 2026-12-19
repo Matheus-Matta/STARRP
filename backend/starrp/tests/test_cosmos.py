@@ -129,6 +129,31 @@ def test_proposta_invalida_volta_o_erro_e_nao_cria_acao(ctx):
     assert not Brand.all_objects.filter(account=ctx.account).exists()  # a validação foi desfeita
 
 
+def test_busca_de_endpoints_acha_contas_a_pagar_pelas_palavras_do_dia_a_dia(ctx):
+    """Antes exigia TODAS as palavras: "accounts payable expenses" voltava vazio e a Cosmos dizia que não havia
+    caminho para lançar a despesa."""
+    from starrp.services.cosmos import catalog
+
+    ctx.account.extra_modules = sorted({*(ctx.account.extra_modules or []), "finance"})
+    ctx.account.save(update_fields=["extra_modules"])
+    actor = _actor(ctx)
+    for query in ("accounts payable expenses", "payable", "despesa paga", "contas a pagar", "custo marketing pago"):
+        assert any(row.startswith("POST /finance/titles/") for row in catalog.search(actor, query)), query
+    assert any("/settle/" in row for row in catalog.search(actor, "pagar parcela baixa"))
+    first = catalog.search(actor, "finance titles")[0]
+    assert "/finance/titles/" in first  # quem casa com mais palavras vem primeiro
+
+
+def test_proposta_de_criacao_ignora_campo_null(ctx):
+    """O modelo mandava "store": null e a API recusava; omitido, vale a filial da tela."""
+    tool_ctx = _ctx(ctx)
+    out = tools.run(tool_ctx, "propor_alteracao", {"metodo": "POST", "caminho": "/catalog/brands/",
+                                                   "corpo": {"name": "Com null", "store": None, "notes": None},
+                                                   "titulo": "Cadastrar marca"})
+    assert out.startswith("Proposta"), out
+    assert CosmosAction.all_objects.get().body == {"name": "Com null"}
+
+
 def test_proposta_so_grava_quando_o_usuario_confirma(ctx, sent, model):
     tool_ctx = _ctx(ctx)
     tools.run(tool_ctx, "propor_alteracao", {"metodo": "POST", "caminho": "/catalog/brands/", "corpo": {"name": "Nova"},

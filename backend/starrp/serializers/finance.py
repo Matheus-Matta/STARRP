@@ -142,6 +142,10 @@ class FinancialTitleSerializer(TenantSerializer):
     # Parcelas editadas na criação (vencimento, valor e desconto de cada uma): no lugar da divisão igual.
     installment_plan = PlanRowSerializer(many=True, write_only=True, required=False, allow_null=True,
                                          max_length=finance.MAX_INSTALLMENTS)
+    # Já pago: cria e dá baixa em todas as parcelas, pelo valor cheio, saindo/entrando nesta conta (despesa que
+    # alguém já pagou, inclusive do bolso, pela conta de reembolso). Uma gravação só: a Cosmos propõe tudo junto.
+    paid_from = TenantPrimaryKeyField(FinancialAccount, write_only=True, required=False, allow_null=True)
+    paid_date = serializers.DateField(write_only=True, required=False, allow_null=True)
 
     class Meta:
         model = FinancialTitle
@@ -184,6 +188,12 @@ class FinancialTitleSerializer(TenantSerializer):
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
+        if self.instance is not None and ("paid_from" in attrs or "paid_date" in attrs):
+            raise serializers.ValidationError({"paid_from": "Só na criação; para pagar depois, dê baixa na parcela."})
+        if attrs.get("paid_date") and attrs["paid_date"] > timezone.localdate():
+            raise serializers.ValidationError({"paid_date": "O pagamento não pode ter data futura."})
+        if attrs.get("paid_date") and not attrs.get("paid_from"):
+            raise serializers.ValidationError({"paid_from": "Informe a conta de onde saiu o pagamento."})
         if attrs.get("due_day") is not None and not 1 <= attrs["due_day"] <= 31:
             raise serializers.ValidationError({"due_day": "Dia de 1 a 31."})
         if "total" in attrs and attrs["total"] <= 0:
@@ -213,11 +223,24 @@ class FinancialTitleSerializer(TenantSerializer):
         plan = validated_data.pop("installment_plan", None) or None
         if validated_data.pop("payment_mode", None) == "single":
             count = 1
-        return finance.create_title(
-            installments=count, first_due=first_due, user=validated_data.pop("created_by", None),
+        paid_from = validated_data.pop("paid_from", None)
+        paid_date = validated_data.pop("paid_date", None)
+        user = validated_data.pop("created_by", None)
+        title = finance.create_title(
+            installments=count, first_due=first_due, user=user,
             plan=[dict(row) for row in plan] if plan else None,
             **{k: v for k, v in validated_data.items() if k not in ("account", "updated_by")},
         )
+        if paid_from is not None:
+            from starrp.views.finance import check_network_account
+
+            request = self.context.get("request")
+            if request is not None:
+                check_network_account(request, paid_from)  # mesma regra da baixa pela tela (R4-10)
+            for part in title.installments.filter(deleted_at__isnull=True).order_by("number"):
+                finance.settle(part, paid_from, part.balance, user, date=paid_date)
+            title.refresh_from_db()
+        return title
 
 
 class SettleSerializer(serializers.Serializer):

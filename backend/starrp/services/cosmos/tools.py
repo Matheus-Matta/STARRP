@@ -507,6 +507,10 @@ def _propor(ctx, metodo, caminho, titulo, corpo=None, resumo="", campos=None):
         return _denied(f"A Cosmos não altera /{path}: acesso, permissões e dados sensíveis só pela tela de cadastro. "
                        "Explique ao usuário onde fazer.")
     body = corpo if isinstance(corpo, dict) else {}
+    if method == "POST":
+        # Criar com campo null = não informado. O modelo manda "store": null e a API recusava, quando omitido
+        # vale a filial da tela (e os outros campos, o padrão).
+        body = {key: value for key, value in body.items() if value is not None}
     if _leaves(body) > MAX_FIELDS * 3 or len(json.dumps(body, default=str)) > 4000 * 2:
         return _error("Proposta grande demais para o usuário conferir: divida em partes menores.")
     if len(body) > MAX_FIELDS:

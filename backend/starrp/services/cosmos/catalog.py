@@ -97,16 +97,57 @@ def _summary(op):
     return text[:140]
 
 
+# Palavra do dia a dia (pt ou en) → o pedaço do caminho que a API usa. O modelo pensa em "contas a pagar",
+# "despesa", "payable"; a API diz /finance/titles/. Sem isto a busca voltava vazia e a Cosmos desistia.
+SYNONYMS = {
+    "pagar": ["titles", "installments"], "payable": ["titles", "installments"], "payables": ["titles", "installments"],
+    "receber": ["titles", "installments"], "receivable": ["titles", "installments"], "titulo": ["titles"],
+    "título": ["titles"], "bill": ["titles"], "bills": ["titles"], "boleto": ["installments", "charge"],
+    "despesa": ["titles", "transactions"], "despesas": ["titles", "transactions"], "expense": ["titles", "transactions"],
+    "expenses": ["titles", "transactions"], "custo": ["titles", "transactions"], "cost": ["titles", "transactions"],
+    "gasto": ["titles", "transactions"], "pagamento": ["settle", "transactions"], "payment": ["settle", "transactions"],
+    "pago": ["settle"], "paid": ["settle"], "pay": ["settle"], "baixa": ["settle"], "quitar": ["settle"],
+    "lançamento": ["transactions"], "lancamento": ["transactions"], "entry": ["transactions"],
+    "transaction": ["transactions"], "saida": ["transactions"], "saída": ["transactions"], "entrada": ["transactions"],
+    "conta": ["finance/accounts"], "banco": ["finance/accounts"], "bank": ["finance/accounts"],
+    "reembolso": ["finance/accounts", "transfer"], "socio": ["finance/accounts"], "sócio": ["finance/accounts"],
+    "transferencia": ["transfer"], "transferência": ["transfer"], "categoria": ["categories"],
+    "category": ["categories"], "recorrente": ["recurring"], "fornecedor": ["suppliers"], "supplier": ["suppliers"],
+    "cliente": ["customers"], "produto": ["products"], "produtos": ["products"], "estoque": ["stock"],
+    "venda": ["sales"], "vendas": ["sales"], "pedido": ["sales", "orders"], "orçamento": ["proposals"],
+    "orcamento": ["proposals"], "caixa": ["cash"], "nota": ["invoices", "fiscal"], "funcionario": ["hr"],
+    "funcionário": ["hr"], "tarefa": ["boards"], "agenda": ["agenda"], "os": ["service-orders"],
+}
+STOPWORDS = {"a", "o", "e", "de", "da", "do", "das", "dos", "para", "por", "com", "em", "um", "uma", "the", "to",
+             "of", "and", "for", "create", "criar", "new", "novo", "nova", "add", "api", "endpoint", "endpoints"}
+
+
+def _terms(query):
+    """Cada palavra da busca vira um grupo (ela + os sinônimos): o endpoint pontua um por grupo que casar."""
+    groups = []
+    for word in re.split(r"[\s,;/]+", (query or "").lower()):
+        if len(word) < 2 or word in STOPWORDS:
+            continue
+        groups.append({word, word.rstrip("s"), *SYNONYMS.get(word, ())} - {""})
+    return groups
+
+
 def search(actor, query="", writes=True, limit=40):
-    """Endpoints que o usuário pode usar e que casam com `query` (palavras, em qualquer ordem)."""
-    words = [w for w in re.split(r"\s+", (query or "").lower()) if w]
-    rows = []
-    for method, path, op in operations():
+    """Endpoints que o usuário pode usar, dos que casam com MAIS palavras de `query` para os de menos (pt ou en,
+    em qualquer ordem). Casar com todas não é preciso: "accounts payable expenses" acha /finance/titles/."""
+    groups = _terms(query)
+    scored = []
+    for order, (method, path, op) in enumerate(operations()):
         if not writes and method != "GET":
             continue
         text = f"{method} {path} {_summary(op)} {op.get('operationId', '')}".lower()
-        if words and not all(w in text for w in words):
+        score = sum(1 for group in groups if any(term in text for term in group))
+        if groups and not score:
             continue
+        scored.append((-score, order, method, path, op))
+    scored.sort(key=lambda row: row[:2])
+    rows = []
+    for _score, _order, method, path, op in scored:
         if not allowed(actor, method, path):
             continue
         rows.append(f"{method} {path}" + (f" — {_summary(op)}" if _summary(op) else ""))

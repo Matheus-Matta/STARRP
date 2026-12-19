@@ -91,6 +91,7 @@ class FinancialCategoryViewSet(FinanceView, TenantViewSet):
     serializer_class = s.FinancialCategorySerializer
     tree_parent = "parent"
     filterset_fields = ["kind", "parent", "is_active"]
+    search_fields = ["name"]  # "marketing" → a categoria (a Cosmos e o seletor procuram pelo nome)
 
     def perform_destroy(self, instance):
         if instance.system_key:

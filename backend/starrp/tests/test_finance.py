@@ -193,3 +193,38 @@ def test_titulo_mostra_em_aberto_e_proximo_vencimento(fin):
 
     assert body["open_amount"] == "200.00" and body["next_due"] == "2026-12-10"
     assert body["installments"][0]["party_name"] == "" and body["installments"][0]["kind"] == "payable"
+
+
+def test_conta_a_pagar_ja_paga_cria_e_baixa_saindo_da_conta_de_reembolso(fin):
+    """"Registre como pago, saindo da conta do Matheus": uma gravação cria o título e baixa a parcela; na conta de
+    reembolso a saída deixa o saldo negativo (o que a empresa deve a ele)."""
+    api = fin.client()
+    partner = FinancialAccount.all_objects.create(account=fin.account, name="Matheus pag.", kind="partner")
+    today = timezone.localdate().isoformat()
+    r = api.post("/api/v1/finance/titles/", {"kind": "payable", "description": "Postagem do Instagram", "total": "329.00",
+                                              "payment_mode": "single", "paid_from": str(partner.pk), "paid_date": today},
+                 format="json")
+
+    assert r.status_code == 201, r.json()
+    body = r.json()
+    assert body["status"] == "paid" and body["paid_total"] == "329.00" and body["open_amount"] == "0"
+    assert _balance(partner) == Decimal("-329.00")
+
+
+@pytest.mark.parametrize("extra, field", [
+    ({"paid_date": "2099-01-01"}, "paid_date"),   # pagamento no futuro
+    ({"paid_from": None, "paid_date": "2026-01-05"}, "paid_from"),  # data sem conta
+])
+def test_conta_ja_paga_recusa_data_futura_e_data_sem_conta(fin, extra, field):
+    api = fin.client()
+    body = {"kind": "payable", "description": "X", "total": "10.00", "paid_from": str(fin.bank.pk), **extra}
+    r = api.post("/api/v1/finance/titles/", body, format="json")
+    assert r.status_code == 400 and field in str(r.json())
+
+
+def test_pago_na_criacao_nao_vale_ao_editar(fin):
+    api = fin.client()
+    title = api.post("/api/v1/finance/titles/", {"kind": "payable", "description": "Luz", "total": "50.00"},
+                     format="json").json()
+    r = api.patch(f"/api/v1/finance/titles/{title['id']}/", {"paid_from": str(fin.bank.pk)}, format="json")
+    assert r.status_code == 400 and "paid_from" in str(r.json())

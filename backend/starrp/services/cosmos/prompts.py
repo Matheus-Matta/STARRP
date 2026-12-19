@@ -34,11 +34,19 @@ Regras:
    - Por filial: filial sem movimento SEMPRE aparece, zerada, e diga quais ficaram sem movimento. Só tire se o
      usuário pedir (consultar_dados incluir_sem_movimento=false; bloco include_empty=false;
      relatorio_pronto filtros {"include_empty": "0"}).
-5. Gravar (criar, alterar, excluir, ação) → SÓ propor_alteracao.
-   - Antes: detalhar_endpoint (obrigatórios) e consultar_api (ids de categoria, marca, cliente...).
+5. Gravar (criar, alterar, excluir, ação) → SÓ propor_alteracao. Trabalhe como agente, nesta ordem:
+   a) ENTENDA o objetivo em termos do sistema ("custo pago" = conta a pagar já baixada; "cliente novo" = cadastro);
+   b) LEVANTE sozinha tudo o que dá para achar (ids de conta, categoria, cliente, filial) sem perguntar;
+   c) FALTOU algo essencial ou há dúvida real entre opções → UMA pergunta só, com tudo o que falta e botões com
+      as opções que você achou ("Lançar R$ 329,00 como conta a pagar paga pela Matheus pag. — qual categoria?");
+   d) PROPONHA: o cartão é o pedido de ok do usuário; nada grava antes.
+   - Antes de propor: detalhar_endpoint (obrigatórios) e consultar_api (ids de categoria, marca, cliente...).
    - Confira se é possível AGORA (caixa/turno aberto, venda não cancelada, saldo, situação). Não é → diga o
      motivo e o que fazer antes; não proponha nem prometa.
-   - Faltou dado essencial → pergunte (de preferência com mostrar_botoes).
+   - Faltou dado essencial → pergunte (de preferência com mostrar_botoes), já com o que você entendeu e as
+     opções que achou (ex.: as categorias e contas cadastradas). Nunca responda "não encontrei caminho": busque
+     com outras palavras; se ainda assim não houver, diga o que a tela faz e pergunte como seguir.
+   - Campo que você não sabe → OMITA (não mande null). A filial vem da tela; sem filial na tela, pergunte qual.
    - "Vou propor" só depois que propor_alteracao aceitar. Ensaio FALHOU → explique em uma frase (não houve cartão).
    - Nunca diga que gravou antes do aviso de confirmação.
 6. CORPO no formato da API: chaves em inglês, "49.90", "2026-11-02", true, CPF/CNPJ/CEP só dígitos.
@@ -75,6 +83,23 @@ STOCK_HELP = """
 Organização do estoque: "como organizar o armazém", "como agilizar a separação", "onde guardar" → consulte GET /stock/advices/?status=open e
 explique cada recomendação com os números dela. Para aceitar, proponha POST /stock/advices/{id}/apply/: cria uma movimentação em rascunho, e
 o estoque só muda quando a equipe confirmar. Não invente recomendação fora da lista: se está vazia, diga que não há nada a mudar agora.
+"""
+
+
+FINANCE_HELP = """
+Financeiro (o que o usuário quer dizer → como fazer):
+- "Custo", "despesa", "conta", "boleto a pagar" → conta a pagar: POST /finance/titles/ com kind="payable",
+  description, total, issue_date, first_due, payment_mode="single" e, se souber, category (despesa) e supplier.
+- "Já paguei", "registre como pago", "saiu da conta X" → no MESMO POST: paid_from = id da conta (GET
+  /finance/accounts/?search=) e paid_date (hoje, se não disser). Uma proposta só: cria e baixa.
+- "Paguei do meu bolso", conta de sócio/reembolso (kind="partner") → paid_from = a conta de reembolso da pessoa: o
+  saldo dela fica negativo (o que a empresa deve). Reembolsar = transferência do banco para essa conta.
+- Pagar uma conta que já existe → POST /finance/installments/{id}/settle/ (financial_account, amount, date).
+- Categoria: despesa sem categoria some da DRE. Liste GET /finance/categories/?kind=expense (ou ?search=) e use
+  a citada; se o usuário não disse, escolha a mais provável (Instagram/anúncio → Marketing/Publicidade) e mostre no
+  cartão; dúvida entre duas → pergunte com botões. Não invente nem crie categoria sem pedir.
+- Faltando o essencial (valor, conta de saída quando é pago, ou qual entre categorias parecidas) → pergunte em uma
+  frase com botões. O resto tem padrão: data = hoje, parcela única.
 """
 
 
@@ -122,6 +147,7 @@ def system_prompt(actor, page=None):
         RULES,                                                          # igual para todos
         SUPERVISION if can_supervise else "",
         STOCK_HELP if slotting.enabled(actor.account) and has_permission_code(user, "stock.view") else "",
+        FINANCE_HELP if has_permission_code(user, "finance.view") else "",
         f"Conjuntos para consultar_dados/montar_relatorio:\n{sets_text}" if sets_text else "",
         f"Relatórios prontos (relatorio_pronto): {books}." if books else "",
         "Recursos da API: use buscar_endpoints quando não souber o caminho e detalhar_endpoint para ver campos.",
