@@ -688,7 +688,7 @@ Widget no canto inferior direito da retaguarda: lista de conversas anteriores, "
 e (para quem supervisiona) os alertas da equipe. A conversa corre por WebSocket
 (`/api/v1/ws/cosmos/`, autenticado pelo mesmo cookie JWT); o resto é REST em `/api/v1/cosmos/`.
 
-Configuração no `.env`: `OPENAI_API_KEY` (vazio = desligada) e `OPENAI_MODEL` (padrão `gpt-5-mini`).
+Configuração no `.env`: `OPENAI_API_KEY` (vazio = desligada) e `OPENAI_MODEL` (padrão `gpt-5.4-mini`).
 
 **Limites por conta (só no admin do Django, em Contas):** "Cosmos ligada" e três tetos de tokens
 independentes — por dia, por semana (segunda a domingo) e por mês civil; 0 = sem limite naquele
@@ -748,7 +748,7 @@ relatório continuam por HTTP (arquivo).
 
 Economia de tokens:
 - **Roteamento** (`services/cosmos/router.py`): saudação, comentar o resultado de uma confirmação e
-  resumir histórico vão ao `OPENAI_MODEL_LIGHT` (padrão `gpt-5-nano`, raciocínio mínimo); planilha e
+  resumir histórico vão ao `OPENAI_MODEL_LIGHT` (padrão `gpt-5.4-nano`, sem raciocínio); planilha e
   lote ao `OPENAI_MODEL_HEAVY` (vazio = o padrão); o resto ao `OPENAI_MODEL`. Se o leve pedir
   ferramenta, a rodada sobe para o padrão. "sim"/"pode" ficam no padrão (continuam uma tarefa).
 - **Cache de prompt**: o texto de sistema vai do fixo (regras, iguais para todos) ao que muda (hora,
