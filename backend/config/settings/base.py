@@ -282,14 +282,15 @@ SYNC_ENVIRONMENT = config("SYNC_ENVIRONMENT", default="development")
 # Cosmos (assistente de IA): OpenAI pela API. Sem a chave, o widget avisa que está desligada.
 OPENAI_API_KEY = config("OPENAI_API_KEY", default="")
 OPENAI_BASE_URL = config("OPENAI_BASE_URL", default="") or None
-OPENAI_MODEL = config("OPENAI_MODEL", default="") or "gpt-5-mini"  # vazio no .env também vale o padrão
+OPENAI_MODEL = config("OPENAI_MODEL", default="") or "gpt-5.4-mini"  # vazio no .env também vale o padrão
 OPENAI_TRANSCRIBE_MODEL = config("OPENAI_TRANSCRIBE_MODEL", default="gpt-4o-mini-transcribe")
 OPENAI_TIMEOUT = config("OPENAI_TIMEOUT", default=90, cast=int)
 # Roteamento por custo (services/cosmos/router.py): turno simples (saudação, comentar o resultado de uma
 # confirmação, resumir o histórico) vai ao modelo leve; planilha/lote vai ao forte (vazio = OPENAI_MODEL).
-OPENAI_MODEL_LIGHT = config("OPENAI_MODEL_LIGHT", default="gpt-5-nano")
+OPENAI_MODEL_LIGHT = config("OPENAI_MODEL_LIGHT", default="gpt-5.4-nano")
 OPENAI_MODEL_HEAVY = config("OPENAI_MODEL_HEAVY", default="")
-# Modelos de raciocínio (gpt-5, o-series): minimal | low | medium | high. "low" = mais rápido e barato.
+# Modelos de raciocínio (gpt-5.x, o-series): none | low | medium | high. "low" = mais rápido e barato. Com
+# ferramentas, os gpt-5.1+ vão sempre em "none" (exigência da API de chat): router.options.
 OPENAI_REASONING_EFFORT = config("OPENAI_REASONING_EFFORT", default="low")
 # Voltas modelo ⇄ ferramentas por mensagem (cada consulta à API é uma volta).
 COSMOS_MAX_STEPS = config("COSMOS_MAX_STEPS", default=12, cast=int)

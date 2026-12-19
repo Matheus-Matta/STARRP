@@ -158,7 +158,7 @@ def _history(conversation):
 def _complete(turn, system, definitions, level=router.DEFAULT, history=None):
     """Uma chamada ao modelo (o do nível da rodada), com o texto indo ao widget enquanto chega."""
     model = router.model_for(level)
-    options = router.options(model, level)
+    options = router.options(model, level, tools=True)
     if not settings.OPENAI_BASE_URL:
         # Cache de prompt da OpenAI: o começo do texto de sistema é igual entre as chamadas da mesma
         # pessoa; a chave mantém essas chamadas no mesmo servidor de cache (entrada com desconto).

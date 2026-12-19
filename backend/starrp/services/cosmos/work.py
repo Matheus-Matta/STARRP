@@ -358,7 +358,7 @@ def _run_step(task, run, step):
     messages = [{"role": "system", "content": system}, {"role": "user", "content": _context(task, run, step)}]
     level = router.DEFAULT
     model = router.model_for(level)
-    options = router.options(model, level)
+    options = router.options(model, level, tools=True)
     try:
         for _turn in range(settings.COSMOS_MAX_STEPS):
             limit = usage.blocked(actor.account)

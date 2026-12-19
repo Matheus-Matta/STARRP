@@ -338,6 +338,10 @@ def test_websocket_recusa_quem_nao_esta_logado():
     async def connect(origin):
         communicator = WebsocketCommunicator(application, "/api/v1/ws/cosmos/", headers=[(b"origin", origin)])
         connected, code = await communicator.connect()
+        if connected:  # recusa com código: aceita e fecha na hora (o navegador recebe o 4401/4403)
+            closed = await communicator.receive_output()
+            assert closed["type"] == "websocket.close"
+            connected, code = False, closed.get("code")
         await communicator.disconnect()
         return connected, code
 
@@ -853,6 +857,22 @@ def test_roteador_escolhe_o_modelo_mais_barato_que_resolve(settings):
     assert router.model_for(router.HEAVY) == "gpt-5-mini"          # sem modelo forte configurado: o padrão
     assert router.options("gpt-5-nano", router.LIGHT)["reasoning_effort"] == "minimal"
     assert router.options("gpt-5-mini", router.DEFAULT)["max_completion_tokens"] == settings.COSMOS_MAX_OUTPUT_TOKENS
+
+
+def test_roteador_respeita_o_raciocinio_dos_modelos_novos(settings):
+    """gpt-5.1+ (o gpt-5-mini/nano foram desativados pela OpenAI, 404): sem "minimal" e, com ferramentas na API de
+    chat, só raciocínio "none" — senão a OpenAI recusa com 400 e a Cosmos para de responder."""
+    from starrp.services.cosmos import router
+
+    settings.OPENAI_REASONING_EFFORT = "low"
+    assert router.options("gpt-5.4-mini", router.DEFAULT, tools=True)["reasoning_effort"] == "none"
+    assert router.options("gpt-5.4-mini", router.DEFAULT)["reasoning_effort"] == "low"      # sem ferramentas: o do .env
+    assert router.options("gpt-5.4-nano", router.LIGHT)["reasoning_effort"] == "none"       # sem "minimal"
+    assert router.options("gpt-6-sol", router.HEAVY, tools=True)["reasoning_effort"] == "none"
+    assert router.options("gpt-5-mini", router.DEFAULT, tools=True)["reasoning_effort"] == "low"  # o antigo aceitava
+    settings.OPENAI_REASONING_EFFORT = "minimal"
+    assert router.options("gpt-5.4-mini", router.DEFAULT)["reasoning_effort"] == "none"
+    assert "reasoning_effort" not in router.options("gpt-4.1-mini", router.DEFAULT, tools=True)
 
 
 def test_saudacao_responde_localmente_sem_gastar_tokens(ctx, sent, model, settings):

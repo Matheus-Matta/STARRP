@@ -14,6 +14,10 @@ import re
 
 from django.conf import settings
 
+# Modelos da geração 5.1 em diante (gpt-5.4-mini, gpt-6…): não têm o raciocínio "minimal" (o mais baixo é "none")
+# e, em /v1/chat/completions, não aceitam ferramentas com raciocínio ligado. O gpt-5 original aceitava os dois.
+NEW_REASONING = re.compile(r"^gpt-(5\.\d|[6-9])")
+
 LIGHT, DEFAULT, HEAVY = "light", "default", "heavy"
 
 CHITCHAT = re.compile(
@@ -55,15 +59,22 @@ def max_output(level):
     return settings.COSMOS_MAX_OUTPUT_TOKENS // 3 if level == LIGHT else settings.COSMOS_MAX_OUTPUT_TOKENS
 
 
-def options(model, level):
-    """Parâmetros por modelo: raciocínio enxuto nos de raciocínio; teto de saída sempre."""
+def options(model, level, tools=False):
+    """Parâmetros por modelo: raciocínio enxuto nos de raciocínio; teto de saída sempre.
+
+    `tools`: a chamada leva ferramentas (a conversa da Cosmos e as tarefas em segundo plano)."""
     out = {"max_completion_tokens": max_output(level)}
     # Não precisamos guardar respostas do ERP no provedor. Proxies OpenAI-compatíveis podem não
     # conhecer este parâmetro, então ele só vai para a API oficial.
     if not settings.OPENAI_BASE_URL:
         out["store"] = False
-    if settings.OPENAI_REASONING_EFFORT and model.startswith(("gpt-5", "o1", "o3", "o4")):
-        # No leve, o mínimo: comentar um resultado não precisa pensar.
-        out["reasoning_effort"] = "minimal" if level == LIGHT and model.startswith("gpt-5") \
-            else settings.OPENAI_REASONING_EFFORT
+    if settings.OPENAI_REASONING_EFFORT and model.startswith(("gpt-5", "o1", "o3", "o4", "gpt-6", "gpt-7")):
+        if NEW_REASONING.match(model):
+            # Com ferramentas só vale "none"; no leve, "none" também (comentar um resultado não precisa pensar).
+            effort = "none" if tools or level == LIGHT else settings.OPENAI_REASONING_EFFORT
+            out["reasoning_effort"] = "none" if effort == "minimal" else effort
+        else:
+            # No leve, o mínimo: comentar um resultado não precisa pensar.
+            out["reasoning_effort"] = "minimal" if level == LIGHT and model.startswith("gpt-5") \
+                else settings.OPENAI_REASONING_EFFORT
     return out
