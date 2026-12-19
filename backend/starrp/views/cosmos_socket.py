@@ -70,16 +70,23 @@ def _in_thread(fn):
 
 
 class CosmosConsumer(AsyncJsonWebsocketConsumer):
+    async def _refuse(self, code):
+        """Recusa com o código que o widget entende (4401 = renove o login e volte; 4403 = sem acesso, pare).
+        Fechar ANTES de aceitar vira um 403 no handshake e o navegador só vê 1006: o widget não renovava o
+        cookie e ficava reconectando com o token vencido. Aceitar e fechar na hora não entrega nada."""
+        await self.accept()
+        await self.close(code=code)
+
     async def connect(self):
         user = self.scope.get("user")
         if user is None or not user.is_authenticated:
-            await self.close(code=CLOSE_UNAUTHENTICATED)
+            await self._refuse(CLOSE_UNAUTHENTICATED)
             return
         if await _revoked(user.pk, self.scope.get("token_iat")):
-            await self.close(code=CLOSE_UNAUTHENTICATED)
+            await self._refuse(CLOSE_UNAUTHENTICATED)
             return
         if not await _can_use(user):
-            await self.close(code=CLOSE_FORBIDDEN)
+            await self._refuse(CLOSE_FORBIDDEN)
             return
         self.user_id = user.pk
         self.checked_at = time.monotonic()

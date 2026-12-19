@@ -110,6 +110,10 @@ def test_websocket_com_token_de_antes_da_troca_de_senha_e_recusado(settings):
         communicator = WebsocketCommunicator(application, "/api/v1/ws/cosmos/", headers=[
             (b"origin", b"http://localhost"), (b"cookie", f"{settings.JWT_AUTH_COOKIE}={token}".encode())])
         connected, code = await communicator.connect()
+        if connected:  # recusa com código: aceita e fecha na hora (o navegador recebe o 4401/4403)
+            closed = await communicator.receive_output()
+            assert closed["type"] == "websocket.close"
+            connected, code = False, closed.get("code")
         await communicator.disconnect()
         return connected, code
 
