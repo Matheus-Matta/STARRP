@@ -6,11 +6,13 @@
  */
 import { useQuery } from "@tanstack/vue-query";
 import Button from "primevue/button";
+import Dialog from "primevue/dialog";
 import InputText from "primevue/inputtext";
 import { computed, ref } from "vue";
 
 import { http } from "@/api/http";
 import { resourceApi } from "@/api/resource";
+import SendReceiptDialog from "@/components/loyalty/SendReceiptDialog.vue";
 import RecordView from "@/components/resource/RecordView.vue";
 import { useNotify } from "@/composables/useNotify";
 import { useSession } from "@/stores/session";
@@ -44,6 +46,7 @@ const nextSteps = computed(() => NEXT.filter((n) => FULFILLMENT_FLOW.indexOf(n.t
 const moving = ref(false);
 const backing = ref(false);
 const reason = ref("");
+const sending = ref(false);
 async function move(to: string, note = "") {
   moving.value = true;
   try {
@@ -100,6 +103,7 @@ function printDanfe(invoiceId: string, model: string) {
                 :loading="busy" @click="emit('resume', id)" />
         <Button v-if="status === 'completed'" label="Imprimir" icon="pi pi-print" severity="secondary" outlined
                 @click="emit('print', id)" />
+        <Button v-if="status === 'completed'" label="Enviar" icon="pi pi-whatsapp" severity="secondary" outlined @click="sending = true" />
         <Button v-if="valid" :label="`DANFE ${valid.label}`" icon="pi pi-file" severity="secondary" outlined
                 @click="printDanfe(valid.id, valid.document_model)" />
         <Button v-if="canEmit" label="Emitir NFC-e" icon="pi pi-receipt" :loading="emitting" @click="emitInvoice('65')" />
@@ -107,6 +111,9 @@ function printDanfe(invoiceId: string, model: string) {
                 @click="emitInvoice('55')" />
       </div>
     </header>
+    <Dialog v-model:visible="sending" modal :header="`Comprovante do pedido ${sale?.number ?? ''}`" :style="{ width: 'min(600px, calc(100vw - 24px))' }">
+      <SendReceiptDialog :ctx="ctx" />
+    </Dialog>
     <div v-if="delivers" class="flow" role="group" aria-label="Entrega">
       <span class="flow__now"><i class="pi pi-truck" /> Entrega: <b>{{ fulfillmentStatus.map[String(sale?.fulfillment_status)] }}</b></span>
       <Button v-for="n in canMove ? nextSteps : []" :key="n.to" :label="n.label" :icon="n.icon" size="small" :loading="moving"

@@ -55,7 +55,7 @@ const balanceOf = (row: Installment) => Number(row.balance ?? Number(row.amount)
 
 const settling = ref<Installment | null>(null);
 const form = ref({ financial_account: null as string | null, amount: 0, interest: 0, fine: 0, discount: 0, date: new Date(),
-                   useCredit: false, allowExcess: false });
+                   useCredit: false, allowExcess: false, excessToNext: true });
 const saving = ref(false);
 const credit = ref(0);
 const total = computed(() => form.value.amount);
@@ -65,6 +65,17 @@ const due = computed(() => {
   const owed = balanceOf(settling.value) + form.value.interest + form.value.fine - form.value.discount;
   return Math.max(owed - (form.value.useCredit ? Math.min(credit.value, owed) : 0), 0);
 });
+/** Pagou a mais: o que passa abate as próximas parcelas em aberto (sem boleto esperando pagamento), na ordem. */
+const nextRows = computed(() => rows.value.filter((r) => settling.value && r.number > settling.value.number && openRow(r) && !pendingCharge(r)));
+const excess = computed(() => Math.max(Number((form.value.amount - due.value).toFixed(2)), 0));
+const spread = computed(() => {
+  let left = excess.value;
+  return nextRows.value.flatMap((row) => {
+    const part = Math.min(left, balanceOf(row));
+    left = Number((left - part).toFixed(2));
+    return part > 0 ? [`${row.number}ª: ${money(part)}`] : [];
+  });
+});
 const hasParty = computed(() => Boolean(props.context?.customer || props.context?.supplier));
 
 function open(row: Installment) {
@@ -72,7 +83,7 @@ function open(row: Installment) {
   const fine = Number(row.late?.fine ?? 0);
   const interest = Number(row.late?.interest ?? 0);
   form.value = { financial_account: form.value.financial_account, amount: balanceOf(row) + fine + interest, interest, fine,
-                 discount: 0, date: new Date(), useCredit: false, allowExcess: false };
+                 discount: 0, date: new Date(), useCredit: false, allowExcess: false, excessToNext: true };
   credit.value = 0;
   if (hasParty.value) {
     void financeApi.credit(row.id).then((r) => { credit.value = Number(r.credit); }).catch(() => undefined);
@@ -249,7 +260,7 @@ async function settle() {
       financial_account: form.value.financial_account, amount: form.value.amount.toFixed(2),
       interest: form.value.interest.toFixed(2), fine: form.value.fine.toFixed(2), discount: form.value.discount.toFixed(2),
       date: form.value.date.toLocaleDateString("sv-SE"), use_credit: form.value.useCredit,
-      allow_excess: form.value.allowExcess,
+      allow_excess: form.value.allowExcess, excess_to_next: form.value.excessToNext && nextRows.value.length > 0,
     });
     notify.success(receivable.value ? "Recebimento registrado" : "Pagamento registrado");
     settling.value = null;
@@ -336,11 +347,14 @@ async function settle() {
         <div class="field"><label>Multa</label><InputNumber v-model="form.fine" mode="currency" currency="BRL" locale="pt-BR" :min="0" highlight-on-focus placeholder="R$ 0,00" fluid /></div>
         <div class="field"><label>Desconto</label><InputNumber v-model="form.discount" mode="currency" currency="BRL" locale="pt-BR" :min="0" highlight-on-focus placeholder="R$ 0,00" fluid /></div>
       </div>
-      <div v-if="hasParty" class="options">
+      <div v-if="hasParty || nextRows.length" class="options">
+        <label v-if="nextRows.length" class="check"><Checkbox v-model="form.excessToNext" binary />
+          Valor acima do saldo abate as próximas parcelas</label>
+        <p v-if="form.excessToNext && spread.length" class="spread">Vai abater {{ spread.join(" · ") }}</p>
         <label v-if="credit > 0" class="check"><Checkbox v-model="form.useCredit" binary @change="toggleCredit" />
           Usar o crédito de {{ money(credit) }} (pago a mais antes)</label>
-        <label class="check"><Checkbox v-model="form.allowExcess" binary />
-          Valor acima do saldo vira crédito {{ receivable ? "do cliente" : "com o fornecedor" }}</label>
+        <label v-if="hasParty" class="check"><Checkbox v-model="form.allowExcess" binary />
+          {{ nextRows.length ? "O que sobrar das parcelas" : "Valor acima do saldo" }} vira crédito {{ receivable ? "do cliente" : "com o fornecedor" }}</label>
       </div>
       <p class="hint muted">
         Saldo da parcela: {{ settling ? money(balanceOf(settling)) : "" }}
@@ -421,6 +435,7 @@ async function settle() {
 .right { text-align: right; }
 .num { font-weight: 600; color: var(--text-strong); }
 .hint { margin-top: 0.75rem; font-size: 12px; }
+.spread { margin: 0 0 0 26px; color: var(--text-brand); font-weight: 600; }
 .options { display: flex; flex-direction: column; gap: 6px; margin-top: 0.75rem; font-size: 13px; }
 .check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 @media (max-width: 760px) { .table { overflow-x: auto; } .row { min-width: 640px; } }

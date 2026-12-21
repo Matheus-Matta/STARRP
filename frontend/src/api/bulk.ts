@@ -37,11 +37,12 @@ export const bulkApi = {
   run: (endpoint: string, action: string, target: BulkTarget, params: Record<string, unknown> = {}) =>
     http.post<BulkResult>(`${endpoint}bulk/`, body(action, target, params), { params: query(target) }).then((r) => r.data),
 
-  /** Exporta CSV e dispara o download no navegador. */
-  async download(endpoint: string, target: BulkTarget, params: Record<string, unknown>, fallbackName: string) {
+  /** Exporta em planilha (`params.format`) e dispara o download no navegador. `fileName`: o nome que a tela dá (o do
+   *  servidor é o nome técnico do cadastro, e fica só para quem não passa). */
+  async download(endpoint: string, target: BulkTarget, params: Record<string, unknown>, fileName = "") {
     const response = await http.post<Blob>(`${endpoint}bulk/`, body("export", target, params),
       { params: query(target), responseType: "blob", timeout: 120_000 });
-    const name = /filename="([^"]+)"/.exec(String(response.headers["content-disposition"] ?? ""))?.[1] ?? fallbackName;
+    const name = fileName || (/filename="([^"]+)"/.exec(String(response.headers["content-disposition"] ?? ""))?.[1] ?? "lista");
     const url = URL.createObjectURL(response.data);
     const link = Object.assign(document.createElement("a"), { href: url, download: name });
     link.click();

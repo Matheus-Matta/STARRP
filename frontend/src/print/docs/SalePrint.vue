@@ -9,7 +9,7 @@ import { computed, ref } from "vue";
 
 import { resourceApi } from "@/api/resource";
 import type { ColumnDef } from "@/resources/types";
-import { dateTime, money, quantity } from "@/utils/format";
+import { date, dateTime, money, quantity } from "@/utils/format";
 
 import PrintMeta from "../PrintMeta.vue";
 import PrintShell, { type PrintFormat } from "../PrintShell.vue";
@@ -30,6 +30,7 @@ const items = computed(() => {
   ]);
 });
 const payments = computed(() => (sale.value?.payments ?? []).filter((p: Sale) => p.status === "approved"));
+const loyalty = computed(() => (sale.value?.receipt?.show_loyalty === false ? null : sale.value?.loyalty ?? null));
 const STATUS: Record<string, string> = { open: "Aberta", draft: "Pedido guardado", completed: "Concluída", cancelled: "Cancelada" };
 const columns: ColumnDef[] = [
   { key: "description", label: "Produto" }, { key: "sku", label: "Código" }, { key: "quantity", label: "Qtd.", type: "quantity" },
@@ -43,6 +44,7 @@ const columns: ColumnDef[] = [
               :store-id="sale?.store" :filename="`venda-${sale?.number ?? id}`"
               :subtitle="sale ? `${STATUS[sale.status] ?? sale.status} · ${dateTime(sale.completed_at ?? sale.created_at)}` : ''">
     <template v-if="sale" #default="{ thermal }">
+      <p v-if="sale.receipt?.header" class="doc-note center lines">{{ sale.receipt.header }}</p>
       <PrintMeta :columns="3" :items="[
         ['Cliente', sale.customer_name || 'Consumidor'],
         ['CPF/CNPJ', sale.customer_document],
@@ -78,7 +80,16 @@ const columns: ColumnDef[] = [
         <p v-if="!payments.length" class="doc-note">Sem pagamento registrado.</p>
       </section>
 
-      <p class="doc-note center">Comprovante sem valor fiscal. Obrigado pela preferência!</p>
+      <section v-if="loyalty" class="doc-section">
+        <h2>Fidelidade</h2>
+        <div v-if="Number(loyalty.cashback) > 0" class="pay"><span>Cashback desta compra</span><b>{{ money(loyalty.cashback) }}</b></div>
+        <div v-if="Number(loyalty.cashback) > 0 && loyalty.cashback_expires_at" class="pay"><span>Use até</span><span>{{ date(loyalty.cashback_expires_at) }}</span></div>
+        <div class="pay"><span>Saldo de crédito</span><span>{{ money(loyalty.credit_balance) }}</span></div>
+        <div v-if="loyalty.points_enabled" class="pay"><span>Pontos desta compra · saldo</span><span>{{ loyalty.points }} · {{ loyalty.points_balance }}</span></div>
+      </section>
+
+      <p v-if="sale.receipt?.footer" class="doc-note center lines">{{ sale.receipt.footer }}</p>
+      <p class="doc-note center">Comprovante sem valor fiscal.<template v-if="!sale.receipt?.footer"> Obrigado pela preferência!</template></p>
       <p v-if="sale.status === 'cancelled'" class="cancelled">VENDA CANCELADA<span v-if="sale.cancel_reason"> — {{ sale.cancel_reason }}</span></p>
     </template>
   </PrintShell>
@@ -91,5 +102,6 @@ const columns: ColumnDef[] = [
 .receipt__line { display: flex; justify-content: space-between; font-size: 8pt; }
 .pay { display: flex; justify-content: space-between; padding: 2px 0; font-size: 9pt; }
 .center { text-align: center; }
+.lines { white-space: pre-line; }
 .cancelled { margin: 0; padding: 6px; border: 2px solid #b91c1c; color: #b91c1c; font-weight: 700; text-align: center; }
 </style>

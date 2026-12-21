@@ -15,8 +15,6 @@ import { pricingApi } from "@/api/pricing";
 import { choices, defineResource, linkTo, rowsOf } from "./types";
 
 const ApprovePriceDialog = defineAsyncComponent(() => import("@/components/pricing/ApprovePriceDialog.vue"));
-const ImportCompetitorPricesDialog = defineAsyncComponent(
-  () => import("@/components/pricing/ImportCompetitorPricesDialog.vue"));
 const PriceStanding = defineAsyncComponent(() => import("@/components/pricing/PriceStanding.vue"));
 const PriceRulesDialog = defineAsyncComponent(() => import("@/components/pricing/PriceRulesDialog.vue"));
 
@@ -230,8 +228,5 @@ export const competitorPrices = defineResource({
     { name: "url", label: "Link", type: "text", section: "Preço", span: 6 },
     { name: "notes", label: "Observação", type: "text", maxLength: 200, section: "Preço", span: 6 },
   ],
-  listActions: [
-    { label: "Importar planilha", icon: "pi pi-upload", severity: "secondary", permission: "pricing.full",
-      dialog: ImportCompetitorPricesDialog },
-  ],
+  importable: "competitor_prices",
 });

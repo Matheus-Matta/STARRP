@@ -18,10 +18,11 @@ import Button from "primevue/button";
 import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
 import Select from "primevue/select";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 
 import type { PaymentInput } from "@/api/sales";
 import type { PaymentMethod, Sale, SaleItem, Seller } from "@/api/types";
+import CustomerWallet from "@/components/loyalty/CustomerWallet.vue";
 import { money, quantity } from "@/utils/format";
 
 export type PaymentLine = PaymentInput & { name: string; kind: string };
@@ -33,7 +34,7 @@ const props = defineProps<{
 const lines = defineModel<PaymentLine[]>("lines", { required: true });
 const emit = defineEmits<{
   back: []; finish: [payments: PaymentInput[]]; customer: []; delivery: []; discount: []; coupon: [];
-  seller: [id: number | null];
+  seller: [id: number | null]; wallet: [];
 }>();
 
 const ICONS: Record<string, string> = {
@@ -191,7 +192,7 @@ function removeLine(index: number) {
 
 /** F10 / "Concluir": com valor no visor e saldo aberto, lança antes de concluir — pagamento
  *  único no valor exato sai num toque só. */
-function finish() {
+async function finish() {
   if (props.requireSeller && !props.sale.seller) {
     error.value = "Esta filial exige vendedor: escolha o vendedor na conferência ao lado.";
     return;
@@ -200,7 +201,10 @@ function finish() {
     error.value = "Escolha se é entrega ou retirada na loja (F11) antes de concluir.";
     return;
   }
-  if (amount.value > 0 && remaining.value > 0.001 && !add()) return;
+  if (amount.value > 0 && remaining.value > 0.001) {
+    if (!add()) return;
+    await nextTick();  // a lista mora no PdvPage: só depois de ele atualizar o saldo conta o que acabou de entrar
+  }
   if (over.value) {
     error.value = "Os pagamentos passam do total (o desconto ou o cupom mudou). Remova um pagamento.";
     return;
@@ -259,6 +263,8 @@ onMounted(() => {
         <span><small>Operador</small><strong>{{ operator || "—" }}</strong></span>
       </div>
     </div>
+
+    <CustomerWallet v-if="sale.customer" :customer="String(sale.customer)" compact @changed="emit('wallet')" />
 
     <div class="items">
       <div class="items__head"><span>Itens</span><small>{{ items.length }} {{ items.length === 1 ? "linha" : "linhas" }} ·

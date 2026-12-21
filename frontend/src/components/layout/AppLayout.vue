@@ -8,7 +8,7 @@
  * telas principais baixado quando o navegador fica ocioso. A barra de
  * progresso só aparece se a rota demorar mais de 150 ms.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 
 import CalendarOverlay from "@/components/agenda/CalendarOverlay.vue";
@@ -16,10 +16,14 @@ import CosmosWidget from "@/components/cosmos/CosmosWidget.vue";
 import { usePrefetch } from "@/composables/usePrefetch";
 import { findResource } from "@/resources";
 import { useAgenda } from "@/stores/agenda";
+import { useImports } from "@/stores/imports";
 import { useSession } from "@/stores/session";
 
 import AppSidebar from "./AppSidebar.vue";
 import CommandPalette from "./CommandPalette.vue";
+
+/** Só baixa quando a primeira importação abre. */
+const ImportOverlay = defineAsyncComponent(() => import("@/components/imports/ImportOverlay.vue"));
 
 /** Secundária encolhida (só a principal à vista), guardada por navegador. */
 const KEY = "starrp.nav.secondary";
@@ -46,6 +50,17 @@ watch(() => route.query.agenda, (day) => {
   delete rest.agenda;
   router.replace({ query: rest });
 }, { immediate: true });
+/** Link do aviso de importação (`?importar=<id>`): abre a conferência por cima da tela. */
+const imports = useImports();
+watch(() => route.query.importar, (id) => {
+  if (typeof id !== "string" || !id) return;
+  imports.show(id);
+  const rest = { ...route.query };
+  delete rest.importar;
+  router.replace({ query: rest });
+}, { immediate: true });
+const importSeen = ref(false);
+watch(() => imports.openId, (id) => id && (importSeen.value = true), { immediate: true });
 /** Dias que faltam do teste grátis (null fora do teste). O bloqueio de verdade é no backend. */
 const trialDays = computed(() => {
   const ends = session.me?.account?.trial_ends_at;
@@ -72,6 +87,7 @@ onMounted(() => {
   usePrefetch().warmPages();
 });
 onBeforeUnmount(() => {
+  void imports.close(true); // saiu da retaguarda (PDV, login): a planilha aberta não passa para a próxima pessoa
   stopBefore();
   stopAfter();
   window.removeEventListener("keydown", onKey);
@@ -118,6 +134,7 @@ const title = computed(() => {
     </div>
     <CommandPalette v-model:open="paletteOpen" />
     <CalendarOverlay />
+    <ImportOverlay v-if="importSeen" />
     <!-- Cosmos: administrador sempre vê; os demais dependem da opção no cadastro do usuário. -->
     <CosmosWidget v-if="!route.meta.hideCosmos && session.me?.can_use_cosmos" />
   </div>

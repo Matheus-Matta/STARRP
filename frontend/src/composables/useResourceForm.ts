@@ -69,7 +69,7 @@ export function useResourceForm(resource: Ref<ResourceDef>, id: Ref<string | nul
       if (!(field.name in values.value)) continue;
       const value = values.value[field.name];
       if (field.type === "password" && !value) continue;
-      if (field.type === "seo-preview" || field.type === "leave-balance") continue;  // prévias: não são dado
+      if (field.type === "seo-preview" || field.type === "leave-balance" || field.type === "barcode-lookup") continue;  // não são dado
       // Campo escondido e vazio (ex.: comissão depois de desmarcar "É vendedor") não vai: o servidor recusaria um
       // campo que a pessoa nem vê. Escondido COM valor segue indo (o cadastro pode precisar dele).
       if ((value === null || value === undefined) && field.visible && !field.visible(values.value)) continue;

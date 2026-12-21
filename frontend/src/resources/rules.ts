@@ -24,6 +24,46 @@ const ruleFields: FieldDef[] = [
   { name: "description", label: "Descrição", type: "textarea", section: RULE, full: true },
 ];
 
+/** Comprovante e crediário: os mesmos campos aqui e em Configurações da conta (que edita a regra padrão). */
+export const receiptFields: FieldDef[] = [
+  { name: "receipt_header", label: "Texto do topo", type: "textarea", rows: 2, maxLength: 200, span: 3,
+    placeholder: "Ex.: Instagram @sualoja" },
+  { name: "receipt_footer", label: "Texto do rodapé", type: "textarea", rows: 2, maxLength: 600, span: 3,
+    placeholder: "Ex.: Trocas em até 7 dias com este comprovante" },
+  { name: "receipt_show_loyalty", label: "Mostrar cashback e pontos", type: "boolean", default: true, full: true,
+    hint: "O que a compra deu, a validade e o saldo do cliente" },
+];
+export const creditFields: FieldDef[] = [
+  { name: "credit_first_due_days", label: "1ª parcela vence em (dias)", type: "number", default: 0, min: 0, max: 365, span: 2,
+    hint: "0 = um mês depois da venda. As seguintes, mês a mês" },
+  { name: "credit_fine_percent", label: "Multa por atraso", type: "percent", default: "0.00", span: 2, hint: "Uma vez, sobre a parcela" },
+  { name: "credit_interest_percent", label: "Juros por atraso ao mês", type: "percent", default: "0.00", span: 2, hint: "Proporcional aos dias" },
+  { name: "credit_block_overdue", label: "Bloquear quem está em atraso", type: "boolean", default: false, full: true,
+    hint: "Cliente com parcela vencida não compra de novo no crediário" },
+];
+
+/** E-mails ao cliente desta filial (pelo SMTP da conta; sem ele, pelo e-mail do sistema com o nome da loja). */
+export const emailFields: FieldDef[] = [
+  { name: "email_send_charge", label: "Cobrança gerada", type: "boolean", default: false, span: 3,
+    hint: "Boleto/fatura da parcela, com o link e o PDF" },
+  { name: "email_sale_receipt", label: "Comprovante da compra", type: "boolean", default: false, span: 3,
+    hint: "Ao concluir a venda com cliente identificado" },
+  { name: "email_due_reminder", label: "Lembrete de vencimento", type: "boolean", default: false, span: 3,
+    hint: "Parcela em aberto perto de vencer" },
+  { name: "email_remind_days", label: "Lembrar quantos dias antes", type: "number", default: 3, min: 0, max: 60, span: 3,
+    hint: "0 = no dia do vencimento", visible: (v) => v.email_due_reminder === true },
+  { name: "email_overdue_notice", label: "Aviso de atraso", type: "boolean", default: false, span: 3,
+    hint: "Parcela vencida sem pagamento" },
+  { name: "email_overdue_days", label: "Avisar quantos dias depois", type: "number", default: 1, min: 1, max: 60, span: 3,
+    visible: (v) => v.email_overdue_notice === true },
+  { name: "email_cashback_earned", label: "Cashback da compra", type: "boolean", default: false, span: 3,
+    hint: "Quanto ganhou e o saldo (só quem aceita receber ofertas)" },
+  { name: "email_cashback_expiring", label: "Crédito a vencer", type: "boolean", default: false, span: 3,
+    hint: "Nos dias escolhidos em Fidelidade" },
+  { name: "email_winback", label: "Convite para voltar", type: "boolean", default: false, span: 3,
+    hint: "Quem ficou sem comprar os dias de Fidelidade" },
+];
+
 /** PDV, caixa e venda de cada filial. */
 export const storeRules = defineResource({
   name: "regras-das-filiais",
@@ -41,6 +81,11 @@ export const storeRules = defineResource({
     ...ruleSection,
     Caixa: { icon: "pi pi-wallet", description: "Abertura, fechamento e bloqueio da tela do caixa." },
     Venda: { icon: "pi pi-shopping-cart", description: "O que o PDV pede e imprime na venda." },
+    Comprovante: { icon: "pi pi-receipt", description: "O cupom não fiscal que sai na impressora térmica e em A4." },
+    Crediário: { icon: "pi pi-calendar", description: "A venda parcelada pela própria loja. O limite de cada cliente fica no cadastro dele." },
+    "E-mails ao cliente": { icon: "pi pi-envelope", description: "Quais e-mails saem desta filial. Vão pela integração "
+      + "E-mail (SMTP) da conta; sem ela, pelo e-mail do sistema, com o nome da loja. O texto de cada um fica em "
+      + "Modelos de mensagem; o WhatsApp liga os dele na integração StarChats." },
   },
   fields: [
     ...ruleFields,
@@ -66,6 +111,9 @@ export const storeRules = defineResource({
       options: [{ label: "Não usa", value: "" }, { label: "Traz o preço", value: "price" }, { label: "Traz o peso", value: "weight" }] },
     { name: "scale_barcode_prefix", label: "Prefixo da etiqueta", type: "text", format: "digits2", default: "2", section: "Venda",
       span: 3, visible: (v) => Boolean(v.scale_barcode_mode) },
+    ...receiptFields.map((f) => ({ ...f, section: "Comprovante" })),
+    ...creditFields.map((f) => ({ ...f, section: "Crediário" })),
+    ...emailFields.map((f) => ({ ...f, section: "E-mails ao cliente" })),
   ],
 });
 

@@ -121,6 +121,8 @@ export type Charge = {
 export type SettleInput = {
   financial_account: string | null; amount: string; interest?: string; fine?: string; discount?: string; date?: string;
   use_credit?: boolean; allow_excess?: boolean;
+  /** O que passar do saldo abate as próximas parcelas do mesmo título. */
+  excess_to_next?: boolean;
 };
 
 const report = <T>(name: string, params: ListParams = {}) =>

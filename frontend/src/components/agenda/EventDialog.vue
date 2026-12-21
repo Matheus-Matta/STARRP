@@ -33,6 +33,7 @@ const session = useSession();
 type Form = { title: string; category: EventCategory; all_day: boolean; startDay: Date | null; startTime: string;
               endDay: Date | null; endTime: string; location: string; attendees: number[]; remind_minutes: number | null;
               employee: string | null; description: string };
+const toDate = (day: string) => new Date(`${day}T00:00:00`);
 const form = ref<Form>(blank());
 const event = ref<CalendarEvent | null>(null);
 const errors = ref<Record<string, string>>({});
@@ -40,7 +41,6 @@ const saving = ref(false);
 const loading = ref(false);
 const readOnly = computed(() => Boolean(event.value && !event.value.mine));
 const canHr = computed(() => session.hasModule("hr") && session.can("hr.view"));
-const toDate = (day: string) => new Date(`${day}T00:00:00`);
 const dayOf = (d: Date | null) => (d ? d.toLocaleDateString("sv-SE") : "");
 const timeOfIso = (value: string) => new Date(value).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 

@@ -3,10 +3,6 @@ import { http } from "./http";
 
 const data = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data);
 
-export type CompetitorImport = {
-  imported: number; products: number; error_count: number; errors: { linha: number; erro: string }[];
-};
-
 /** Quais produtos a leitura pega. Nada marcado = todos. */
 export type PriceRules = {
   categories: string[]; brands: string[]; products: string[]; exclude_products: string[];
@@ -23,11 +19,6 @@ export const pricingApi = {
   approve: (id: string, price?: string) => data(http.post(`/price-checks/${id}/approve/`, price ? { price } : {})),
   reject: (id: string) => data(http.post(`/price-checks/${id}/reject/`, {})),
   refresh: (id: string) => data(http.post(`/price-checks/${id}/refresh/`, {})),
-  importCompetitors: (file: File) => {
-    const form = new FormData();
-    form.append("file", file);
-    return data(http.post<CompetitorImport>("/competitor-prices/import/", form, { timeout: 120_000 }));
-  },
   /** Começa a rodada no worker: tudo o que está na vez nas regras, em lotes. */
   run: () => data(http.post<{ checked: number }>("/price-checks/run/", {})),
   runStatus: () => data(http.get<{ running: boolean; done: number; total: number; task: string | null }>("/price-checks/run-status/")),

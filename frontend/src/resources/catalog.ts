@@ -30,6 +30,7 @@ const seedField = { section: "Estoque", createOnly: true, visible: seedsStock, p
 
 export const products = defineResource({
   name: "produtos",
+  importable: "products",
   tagScope: "product",
   views: [
     { name: "estoque", label: "Estoque", icon: "pi pi-chart-bar", permission: "stock.view", module: "stock",
@@ -99,6 +100,8 @@ export const products = defineResource({
       + "Com lote ou série, o saldo inicial entra por uma entrada de estoque." },
   },
   fields: [
+    { name: "barcode_lookup", label: "Preencher pelo código de barras", type: "barcode-lookup", section: "Identificação", full: true,
+      createOnly: true, visible: (v) => v.type !== "service" },
     { name: "name", label: "Nome", type: "text", required: true, section: "Identificação", maxLength: 180, span: 4,
       placeholder: "Ex.: Camiseta Básica Algodão" },
     { name: "reference", label: "Referência", type: "text", maxLength: 60, section: "Identificação", span: 2,
@@ -174,6 +177,7 @@ export const products = defineResource({
 
 export const categories = defineResource({
   name: "categorias",
+  importable: "categories",
   tree: { parent: "parent" },
   views: [
     { name: "produtos", label: "Produtos", icon: "pi pi-box",
@@ -224,6 +228,7 @@ export const categories = defineResource({
 
 export const brands = defineResource({
   name: "marcas",
+  importable: "brands",
   views: [
     { name: "produtos", label: "Produtos", icon: "pi pi-box",
       list: { endpoint: "/catalog/products/", params: (id) => ({ brand: id }), ordering: "name",

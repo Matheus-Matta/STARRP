@@ -59,6 +59,12 @@ function fill(patch: Record<string, string>) {
   values.value = { ...values.value, ...Object.fromEntries(Object.entries(patch).filter(([k, v]) => names.has(k) && v)) };
 }
 
+/** Valores que um campo mudou (a busca pelo código de barras). */
+function patch(changes: Record<string, unknown>) {
+  const names = new Set(resource.value.fields.map((f) => f.name));
+  values.value = { ...values.value, ...Object.fromEntries(Object.entries(changes).filter(([k]) => names.has(k))) };
+}
+
 async function submit() {
   if (saving.value) return;
   (document.activeElement as HTMLElement | null)?.blur();  // número só entrega o valor ao perder o foco
@@ -89,7 +95,7 @@ async function submit() {
           {{ name }}</h3>
         <div class="grid-form">
           <FormField v-for="field in fields" :key="field.name" v-model="values[field.name]" :field="field"
-                     :error="errors[field.name]" :context="values" @fill="fill" @check="check(field.name)" />
+                     :error="errors[field.name]" :context="values" @fill="fill" @patch="patch" @check="check(field.name)" />
         </div>
       </section>
       <div class="qc__foot">

@@ -144,6 +144,11 @@ export function usePdv() {
     remember(await salesApi.setCustomer((await ensureSale()).id, body));
   });
 
+  /** Relê a venda (o saldo da carteira mudou: trocou pontos por crédito). */
+  const refresh = () => run(async () => {
+    if (sale.value) remember(await salesApi.get(sale.value.id));
+  });
+
   const setDelivery = (address: string, table: string) => run(async () => {
     remember(await salesApi.delivery(sale.value!.id, address, table));
   });
@@ -218,7 +223,7 @@ export function usePdv() {
       message: "A gaveta não bateu com o esperado. O gerente confere e aprova o fechamento.",
     }));
 
-  return { boot, session, sale, items, busy, needsCash, mode, isSeller, locked, init, setUser, scan, addVariant, setQuantity,
+  return { boot, session, sale, items, busy, needsCash, mode, isSeller, locked, init, setUser, scan, refresh, addVariant, setQuantity,
     removeItem, pendingOpening, approveOpening, setCustomer, setDelivery, clearDelivery, discount, coupon, checkout, cancel, park, resume, lock, unlock, openCash, closeCash, cashMovement, cashChanged, approveClosing };
 }
 

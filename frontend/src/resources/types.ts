@@ -27,6 +27,8 @@ export type FieldType =
   | "date" | "datetime" | "time" | "document" | "barcodes"
   // CEP com máscara que preenche o endereço; texto rico (editor); prévia do Google (SEO).
   | "cep" | "richtext" | "seo-preview"
+  // Produto novo: lê o código de barras e preenche o cadastro (não é dado: não vai no salvar).
+  | "barcode-lookup"
   // Produto: variantes (SKU/preço/códigos), caixas da variante e eixos da grade.
   | "variants" | "volumes" | "grid"
   // Estoque: itens do documento. Financeiro: parcelas do título (com baixa) e o plano editável na criação.
@@ -368,6 +370,11 @@ export type ResourceDef = {
   /** Botões no topo da lista (ex.: "Buscar na SEFAZ", "Importar XML"): mesmo formato
    *  das ações do formulário, com `ctx.id` vazio e `reload` recarregando a lista. */
   listActions?: FormAction[];
+  /** Aceita planilha: o cadastro no backend (services/imports: "products", "customers"...). "any": a própria lista de
+   *  importações, onde a pessoa escolhe o cadastro. Mostra o botão "Importar" para quem pode criar. */
+  importable?: string;
+  /** Clicar na linha abre uma janela por cima da lista, no lugar do registro ("import": a planilha em conferência). */
+  rowOverlay?: "import";
   /** Painel do registro, acima dos campos e fora do formulário (props `{ ctx }`):
    *  para telas com interação própria, como o vínculo dos itens da NF-e. */
   summary?: Component;

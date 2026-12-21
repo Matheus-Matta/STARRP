@@ -72,7 +72,7 @@ const formBlocks = computed<Block[]>(() => {
     if (hidden.has(field.name) || (field.type === "password" && !(`has_${field.name}` in values.value))) continue;
     if (field.visible && !field.visible(values.value)) continue;
     if (field.createOnly) continue;  // só existe ao criar: a API não devolve
-    if (field.type === "seo-preview" || field.type === "leave-balance") continue;  // prévias: só para quem está editando
+    if (field.type === "seo-preview" || field.type === "leave-balance" || field.type === "barcode-lookup") continue;  // prévias: só para quem está editando
     const name = field.section ?? "Dados";
     groups.set(name, [...(groups.get(name) ?? []), field]);
   }

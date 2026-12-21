@@ -15,6 +15,7 @@ import SectionCard from "@/components/common/SectionCard.vue";
 import FormField from "@/components/resource/FormField.vue";
 import { useNotify } from "@/composables/useNotify";
 import { useSession } from "@/stores/session";
+import { creditFields, receiptFields } from "@/resources/rules";
 import { choices, type FieldDef } from "@/resources/types";
 import { validate, validateField, withError } from "@/utils/validation";
 
@@ -38,7 +39,10 @@ const saving = ref(false);
 
 /* Logo: o servidor recorta o centro e deixa em 1080×1080 (quadrado, PNG). */
 const session = useSession();
-const logoInput = ref<HTMLInputElement>();
+/* O campo de arquivo fica dentro do laço das seções: lá o `ref` do template vira uma LISTA e o botão não abria nada.
+   Guardado por função, é sempre o elemento. */
+let logoInput: HTMLInputElement | null = null;
+const keepLogoInput = (el: unknown) => (logoInput = el instanceof HTMLInputElement ? el : logoInput);
 const logoBusy = ref(false);
 const logoUrl = computed(() => (query.data.value?.account.logo_url as string | null) ?? null);
 async function sendLogo(event: Event) {
@@ -55,7 +59,7 @@ async function sendLogo(event: Event) {
     notify.error(error, "Logo não enviado");
   } finally {
     logoBusy.value = false;
-    if (logoInput.value) logoInput.value.value = "";
+    if (logoInput) logoInput.value = "";
   }
 }
 async function removeLogo() {
@@ -117,6 +121,10 @@ const SECTIONS: SettingsSection[] = [
       { name: "allow_store_credit_refund", label: "Permitir reembolso em crédito na loja", type: "boolean", span: 3,
         hint: "A devolução entra na carteira do cliente e pode abater compras futuras" },
     ] },
+  { id: "receipt", key: "pdv", title: "Comprovante", icon: "pi pi-receipt",
+    description: "O cupom não fiscal que sai na impressora térmica e em A4.", fields: receiptFields },
+  { id: "credit", key: "pdv", title: "Crediário", icon: "pi pi-calendar",
+    description: "A venda parcelada pela própria loja. O limite de cada cliente fica no cadastro dele.", fields: creditFields },
   { id: "stock", key: "stock", title: "Estoque", icon: "pi pi-box",
     description: "Edita a regra de estoque PADRÃO. Filial diferente usa outra (Estoque › Regras de estoque).", fields: [
       { name: "picking_strategy", label: "Ordem de saída", type: "select", options: picking.options, span: 3 },
@@ -233,7 +241,7 @@ const MODULES: Record<string, string> = {
               <Button v-if="logoUrl" label="Remover" icon="pi pi-trash" size="small" severity="danger" text :disabled="logoBusy"
                       @click="removeLogo" />
             </span>
-            <input ref="logoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="sendLogo" />
+            <input :ref="keepLogoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="sendLogo" />
           </div>
         </div>
         <div class="grid-form">

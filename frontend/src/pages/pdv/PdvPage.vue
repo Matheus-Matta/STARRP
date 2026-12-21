@@ -27,6 +27,7 @@ import type { OrderAddresses, PaymentInput } from "@/api/sales";
 import { salesApi } from "@/api/sales";
 import type { PdvProductView, SaleItem } from "@/api/types";
 import PromptDialog, { type PromptAnswer, type PromptSpec } from "@/components/common/PromptDialog.vue";
+import SendReceiptDialog from "@/components/loyalty/SendReceiptDialog.vue";
 import PdvCashDialog, { type CashMode } from "@/components/pdv/PdvCashDialog.vue";
 import PdvAddressConfirm from "@/components/pdv/PdvAddressConfirm.vue";
 import PdvCashPanel, { type CashAction } from "@/components/pdv/PdvCashPanel.vue";
@@ -223,6 +224,10 @@ function addressConfirmed(addresses: OrderAddresses) {
 
 /** Sequência do PDV desktop do StarChef: concluiu, a tela JÁ é a próxima venda (sem modal
  *  no meio da fila); o recibo sai sozinho se a filial imprime ao concluir (senão, F2 → Pedidos). */
+/** Última venda com cliente: a faixa no topo oferece mandar o comprovante, até começar a próxima. */
+const lastSale = ref<{ id: string; number: string; name: string } | null>(null);
+const sendingReceipt = ref(false);
+watch(() => pdv.items.value.length, (count) => { if (count && !sendingReceipt.value) lastSale.value = null; });
 async function pay(payments: PaymentInput[]) {
   await guard(async () => {
     const done = await pdv.checkout(payments);
@@ -230,6 +235,7 @@ async function pay(payments: PaymentInput[]) {
     show("sale");
     const autoPrint = pdv.boot.value?.rules.auto_print_receipt !== false;
     const change = Number(done.change_amount ?? 0);
+    lastSale.value = done.customer ? { id: done.id, number: String(done.number), name: done.customer_name ?? "" } : null;
     notify.success(`Venda ${done.number} concluída · ${money(done.total)}`, change ? `Troco ${money(change)}.` : undefined);
     // Nota pelo comunicador ACBr do caixa (o mesmo do PDV desktop): o DANFE substitui o recibo.
     if (fiscalSettings.enabled && fiscalSettings.autoEmit) {
@@ -423,6 +429,16 @@ onBeforeUnmount(() => {
     <PdvStatusBar :store="session.activeStore?.name ?? 'Selecione uma filial na retaguarda'" :cash-open="!!pdv.session.value"
                   :operator="operator" :since="pdv.session.value?.opened_at ?? null" :seller="seller"
                   :terminal="pdv.boot.value?.terminal?.name ?? ''" @lock="pdv.lock()" @cash="closedAlert = true" />
+    <div v-if="lastSale" class="last" role="status">
+      <i class="pi pi-check-circle" />
+      <span>Venda {{ lastSale.number }} de <b>{{ lastSale.name }}</b> concluída</span>
+      <Button label="Enviar comprovante" icon="pi pi-whatsapp" size="small" severity="secondary" outlined @click="sendingReceipt = true" />
+      <Button icon="pi pi-times" text rounded size="small" severity="secondary" aria-label="Fechar aviso" @click="lastSale = null" />
+    </div>
+    <Dialog v-model:visible="sendingReceipt" modal :header="`Comprovante da venda ${lastSale?.number ?? ''}`"
+            :style="{ width: 'min(600px, calc(100vw - 24px))' }">
+      <SendReceiptDialog v-if="lastSale" :ctx="{ id: lastSale.id, values: {}, reload: async () => undefined }" />
+    </Dialog>
     <div class="body">
       <PdvRail :active="view === 'delivery' || view === 'address' || view === 'payment' ? 'sale' : view" :seller="seller" :exit-label="session.pdvFirst ? 'Sair' : 'Retaguarda'" @select="rail" />
 
@@ -432,7 +448,8 @@ onBeforeUnmount(() => {
                    :require-reference="!!pdv.boot.value?.rules.require_payment_reference"
                    :require-seller="!!pdv.boot.value?.rules.require_seller"
                    @finish="pay" @back="show('sale')" @customer="show('customer')" @delivery="show('delivery')"
-                   @discount="discount" @coupon="coupon" @seller="(id) => guard(() => pdv.setCustomer({ seller: id }))" />
+                   @discount="discount" @coupon="coupon" @seller="(id) => guard(() => pdv.setCustomer({ seller: id }))"
+                   @wallet="guard(() => pdv.refresh())" />
       <PdvOrders v-else-if="view === 'orders'" :seller="seller" :busy="pdv.busy.value" @resume="resume"
                  @receipt="(id) => printReceipt(id)" @back="show('sale')" />
       <PdvCustomers v-else-if="view === 'customer'" :busy="pdv.busy.value" @pick="pickCustomer" @back="show('sale')"
@@ -497,6 +514,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .pdv { height: 100%; display: flex; flex-direction: column; background: var(--surface-ground); }
+.last { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 14px; background: var(--success-subtle);
+  color: var(--success-text); font-size: 13px; }
+.last span { margin-right: auto; }
 .body { flex: 1; display: flex; min-height: 0; }
 .closed { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 4px 2px; text-align: center; }
 .closed__icon { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-size: 22px;

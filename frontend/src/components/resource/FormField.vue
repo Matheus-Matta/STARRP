@@ -21,6 +21,7 @@ import { formatOf } from "@/utils/formats";
 import { lookupCep, MASKS } from "@/utils/masks";
 
 import BarcodeListField from "./BarcodeListField.vue";
+import BarcodeLookupField from "./BarcodeLookupField.vue";
 import GridField from "./GridField.vue";
 import ImageGallery from "./ImageGallery.vue";
 import InstallmentsField from "./InstallmentsField.vue";
@@ -106,7 +107,7 @@ const suffix = computed(() => {
 const decimals = computed(() => ({ money: 2, percent: 2, quantity: 3, measure: 1, number: 0 })[props.field.type as string] ?? 0);
 const WIDE = ["textarea", "barcodes", "variants", "volumes", "grid", "stock-items", "installments", "installment-plan", "images", "richtext",
               "addresses", "zip-ranges", "metafields", "promotion-rules", "permission-matrix", "proposal-options",
-              "service-order-items", "pay-items", "form-builder", "leave-balance"];
+              "service-order-items", "pay-items", "form-builder", "leave-balance", "barcode-lookup"];
 /** Campos que já são um bloco com títulos próprios: sem o rótulo de cima. */
 const SELF_LABELED = ["variants", "stock-items", "installments", "installment-plan", "images", "addresses", "zip-ranges", "metafields",
                       "promotion-rules", "permission-matrix", "proposal-options", "service-order-items", "pay-items",
@@ -184,6 +185,7 @@ const color = computed({
         </span>
       </template>
     </Editor>
+    <BarcodeLookupField v-else-if="field.type === 'barcode-lookup'" :context="context" :disabled="disabled" @patch="emit('patch', $event)" />
     <div v-else-if="field.type === 'seo-preview'" class="seo" aria-label="Prévia no Google">
       <span class="seo__url">{{ seo.url }}</span>
       <strong class="seo__title" :class="{ long: seo.title.length > 70 }">{{ seo.title }}</strong>

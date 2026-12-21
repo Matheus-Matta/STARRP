@@ -9,6 +9,7 @@ import { fiscalConfigs, inboundNfes, invoices } from "./fiscal";
 import {
   absences, departments, employees, hrEvents, jobApplications, jobPositions, payrollCharges, recruitmentForms, vacations,
 } from "./hr";
+import { imports } from "./imports";
 import { customerGroups, customers, suppliers } from "./partners";
 import { competitorPrices, priceChecks } from "./pricing";
 import { proposals } from "./proposals";
@@ -54,7 +55,7 @@ export const resources: ResourceDef[] = [
   // RH
   employees, vacations, absences, hrEvents, jobPositions, departments, payrollCharges, recruitmentForms, jobApplications,
   // Configurações
-  stores, storeRules, users, roles, backgroundTasks, cosmosTasks,
+  stores, storeRules, users, roles, imports, backgroundTasks, cosmosTasks,
 ];
 
 const byName = new Map(resources.map((r) => [r.name, r]));

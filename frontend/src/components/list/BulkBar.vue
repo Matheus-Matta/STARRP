@@ -4,6 +4,7 @@
  * na mesma cor do cabeçalho da tabela.
  *
  * À esquerda: escolher a ação (as que o backend libera para o perfil de acesso) + Executar.
+ * Exportar (PDF, Excel ou CSV) tem botão próprio, ao lado.
  * À direita: "20 selecionados · Selecionar todos os 57 · Limpar".
  * Ação com parâmetro abre um diálogo com os campos; ação perigosa pede confirmação.
  */
@@ -16,6 +17,7 @@ import { computed, ref } from "vue";
 import { type BulkAction, type BulkTarget, bulkApi } from "@/api/bulk";
 import type { ListParams } from "@/api/http";
 import FormField from "@/components/resource/FormField.vue";
+import ExportMenu from "./ExportMenu.vue";
 import { useNotify } from "@/composables/useNotify";
 import type { ResourceDef } from "@/resources/types";
 
@@ -35,7 +37,9 @@ const actions = useQuery({
   queryFn: () => bulkApi.actions(props.resource.endpoint),
   staleTime: 5 * 60_000,
 });
-const list = computed(() => actions.data.value ?? []);
+const list = computed(() => (actions.data.value ?? []).filter((a) => a.name !== "export"));
+const canExport = computed(() => (actions.data.value ?? []).some((a) => a.name === "export"));
+const printQuery = () => Object.fromEntries(Object.entries(props.filters).map(([k, v]) => [k, v === null || v === undefined ? "" : String(v)]));
 
 const running = ref<string | null>(null);
 const chosen = ref<string | null>(null);
@@ -64,16 +68,9 @@ async function run(action: BulkAction) {
   running.value = action.name;
   const target = props.target(props.filters);
   try {
-    if (action.name === "export") {
-      // Rótulo e tradução ("simple" → "Simples") iguais aos da tela.
-      const columns = props.resource.columns.map((c) => ({ key: c.key, label: c.label, map: c.map }));
-      await bulkApi.download(props.resource.endpoint, target, { columns }, `${props.resource.name}.csv`);
-      notify.success("Exportação pronta", `${plural(props.count)} no arquivo CSV.`);
-    } else {
-      const result = await bulkApi.run(props.resource.endpoint, action.name, target, values.value);
-      report(action, result);
-      emit("done");
-    }
+    const result = await bulkApi.run(props.resource.endpoint, action.name, target, values.value);
+    report(action, result);
+    emit("done");
     dialog.value = null;
     chosen.value = null;
   } catch (error) {
@@ -114,6 +111,9 @@ const hasValue = (v: unknown) => v !== null && v !== undefined && v !== "" && !(
       <Button label="Executar" icon="pi pi-play" size="small" :severity="chosenAction?.danger ? 'danger' : 'contrast'"
               :disabled="!chosenAction || running !== null" :loading="running !== null"
               @click="chosenAction && start(chosenAction)" />
+      <ExportMenu v-if="canExport" :endpoint="resource.endpoint" :columns="resource.columns" :fields="resource.fields" :title="resource.title"
+                  :target="() => target(filters)" :filters="() => filters" :presets="resource.name"
+                  :print="{ resource: resource.name, query: printQuery }" />
     </div>
     <div class="bulk__count">
       <strong>{{ all ? `Todos os ${plural(total)}` : `${plural(count)} selecionado(s)` }}</strong>

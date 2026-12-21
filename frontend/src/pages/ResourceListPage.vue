@@ -36,9 +36,10 @@ import { resourceApi, type Row } from "@/api/resource";
 import { useNotify } from "@/composables/useNotify";
 import { listDrafts } from "@/utils/drafts";
 import { dateTime } from "@/utils/format";
-import { openPrint } from "@/utils/print";
 import EmptyState from "@/components/common/EmptyState.vue";
+import ImportDialog from "@/components/imports/ImportDialog.vue";
 import BulkBar from "@/components/list/BulkBar.vue";
+import ExportMenu from "@/components/list/ExportMenu.vue";
 import MobileCards from "@/components/list/MobileCards.vue";
 import CellValue from "@/components/resource/CellValue.vue";
 import FormActions from "@/components/resource/FormActions.vue";
@@ -50,6 +51,7 @@ import { useResourceList } from "@/composables/useResourceList";
 import { useViewport } from "@/composables/useViewport";
 import { findResource } from "@/resources";
 import { type ColumnDef, newLabel, type ResourceDef } from "@/resources/types";
+import { useImports } from "@/stores/imports";
 import { useSession } from "@/stores/session";
 import DateRangePicker from "@/components/common/DateRangePicker.vue";
 
@@ -57,6 +59,7 @@ const route = useRoute();
 const router = useRouter();
 const session = useSession();
 const prefetch = usePrefetch();
+const imports = useImports();
 const { isPhone } = useViewport();
 const filtersOpen = ref(false);
 const resource = computed(() => findResource(String(route.params.resource)) as ResourceDef);
@@ -129,6 +132,11 @@ const canCreate = computed(() => !resource.value.readOnly && writeAudience.value
   && session.can(`${resource.value.permission}.create`)
   && resource.value.creatable !== false && !locked.value);
 
+/** Importar planilha: quem cria registros neste cadastro. */
+const importing = ref(false);
+const canImport = computed(() => Boolean(resource.value.importable) && (resource.value.importable === "any" || writeAudience.value)
+  && session.can(`${resource.value.permission}.create`));
+
 /** Nome amigável dos filtros que chegam por link (o selo mostra "Filtrado: produto"). */
 const FILTER_NAMES: Record<string, string> = {
   variant: "produto", product: "produto", variant__product: "produto", financial_account: "conta", warehouse: "depósito", customer: "cliente",
@@ -139,7 +147,8 @@ const FILTER_NAMES: Record<string, string> = {
 
 /** Filtro vindo da URL (ex.: o saldo abre o kardex com `?variant=<id>`). */
 for (const [key, value] of Object.entries(route.query)) {
-  if (typeof value === "string" && value) state.filters[key] = value;
+  // `importar` e `agenda` abrem uma janela por cima da tela (AppLayout): não são filtro.
+  if (typeof value === "string" && value && key !== "importar" && key !== "agenda") state.filters[key] = value;
 }
 const declared = computed(() => new Set((resource.value.filters ?? []).flatMap((f) =>
   f.type === "daterange" ? [`${f.name}__gte`, `${f.name}__lte`] : [f.name])));
@@ -173,8 +182,10 @@ const searchBox = ref<{ $el: HTMLElement }>();
 /** Na árvore de `parent` os filhos são do mesmo cadastro: os abertos entram no "marcar a página". */
 const selectable = computed(() => [...rows.value, ...Object.values(childRows.value).flat().filter((row) => kindOf(row) === "same")]);
 const selection = useBulkSelection(selectable as Ref<{ id: string }[]>, total);
-/** Os mesmos filtros da tela: "selecionar todos" vale para o que a lista mostra. */
-const listFilters = computed(() => ({ search: state.search, ordering: state.ordering, ...state.filters }) as Record<string, string>);
+/** Os mesmos filtros da tela, com os fixos do cadastro (a pagar × a receber): "selecionar todos" e exportar valem só
+ *  para o que a lista mostra. */
+const listFilters = computed(() => ({ search: state.search, ordering: state.ordering || resource.value.ordering || "",
+                                      ...resource.value.params, ...state.filters }) as Record<string, string>);
 watch(() => [state.search, state.filters, resource.value.endpoint], selection.clear, { deep: true });
 const headerTitle = computed(() => ({
   none: "Marcar os itens desta página", partial: "Marcar os itens desta página",
@@ -298,14 +309,12 @@ function removeRow(row: Row) {
   });
 }
 
-/** Imprime a lista como está na tela (mesma busca, filtros e ordem). */
-function printList() {
-  const query = Object.fromEntries(Object.entries({ search: state.search, ordering: state.ordering, ...state.filters })
-    .map(([k, v]) => [k, v === null || v === undefined ? "" : String(v)]));
-  openPrint("lista", resource.value.name, query);
-}
+/** A lista em PDF: a página de impressão com a busca, os filtros e a ordem da tela (os fixos ela já põe). */
+const printQuery = () => Object.fromEntries(Object.entries({ search: state.search, ordering: state.ordering, ...state.filters })
+  .map(([k, v]) => [k, v === null || v === undefined ? "" : String(v)]));
 
 function openRow(row: Row) {
+  if (resource.value.rowOverlay === "import") return imports.show(String(row.id));
   const link = resource.value.rowLink?.(row);
   if (link) router.push(link);
   else open(String(row.id));
@@ -426,7 +435,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
               severity="warn" outlined size="small" :class="{ head__actions: !resource.listActions?.length }"
               aria-haspopup="true" @click="draftMenu?.toggle($event)" />
       <Menu ref="draftMenu" :model="draftItems" popup />
+      <Button v-if="canImport" label="Importar" icon="pi pi-upload" size="small" severity="secondary" outlined
+              :class="{ head__actions: !resource.listActions?.length && !drafts.length }" @click="importing = true" />
       <Button v-if="canCreate" icon="pi pi-plus" :label="newLabel(resource)" size="small" title="Atalho: N" @click="open()" />
+      <ImportDialog v-if="canImport" v-model:open="importing" :resource="resource.importable === 'any' ? undefined : resource.importable" />
     </header>
     <p v-if="progress?.running" class="list-progress" role="status">
       <i class="pi pi-spin pi-spinner" />
@@ -468,8 +480,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           <button type="button" aria-label="Tirar filtro" @click="dropFilter(key)"><i class="pi pi-times" /></button>
         </span>
         <div class="toolbar__end">
-          <Button icon="pi pi-print" text rounded size="small" severity="secondary" aria-label="Imprimir lista" title="Imprimir lista"
-                  @click="printList" />
+          <ExportMenu icon-only :endpoint="resource.endpoint" :columns="resource.columns" :fields="resource.fields" :title="resource.title"
+                      :target="() => ({ all: true, filters: listFilters })" :filters="() => listFilters" :presets="resource.name"
+                      :print="{ resource: resource.name, query: printQuery }"
+                      :disabled="!total" />
           <Button v-if="hasFilters" label="Limpar" icon="pi pi-filter-slash" text size="small" severity="secondary" @click="clearFilters" />
           <Button icon="pi pi-refresh" text rounded size="small" severity="secondary" aria-label="Atualizar" :loading="loading && !pending"
                   @click="refetch()" />

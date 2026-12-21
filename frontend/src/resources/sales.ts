@@ -14,6 +14,7 @@ import { money, quantity } from "@/utils/format";
 import { reviewColumns, reviewLink } from "./reviews";
 import { choices, type ColumnDef, defineResource, linkTo, rowsOf, type Tone } from "./types";
 
+const SendReceiptDialog = defineAsyncComponent(() => import("@/components/loyalty/SendReceiptDialog.vue"));
 const ReviewLinkDialog = defineAsyncComponent(() => import("@/components/reviews/ReviewLinkDialog.vue"));
 const OrderAddressesDialog = defineAsyncComponent(() => import("@/components/sales/OrderAddressesDialog.vue"));
 const OrderDeliveryDialog = defineAsyncComponent(() => import("@/components/sales/OrderDeliveryDialog.vue"));
@@ -328,6 +329,7 @@ export const sales = defineResource({
     { label: "Cancelar pedido", icon: "pi pi-times-circle", severity: "danger", dialog: CancelOrderDialog,
       visible: (v) => v.status !== "cancelled" && !["returned"].includes(String(v.fulfillment_status)) },
     { label: "Gerar link de avaliação", icon: "pi pi-star", visible: (v) => v.status === "completed", dialog: ReviewLinkDialog },
+    { label: "Enviar comprovante", icon: "pi pi-whatsapp", visible: (v) => v.status === "completed", dialog: SendReceiptDialog },
     { label: "Recibo (bobina)", icon: "pi pi-receipt", run: async ({ id }) => openPrint("venda", id, { formato: "80mm" }) },
     { label: "Imprimir A4", icon: "pi pi-print", run: async ({ id }) => openPrint("venda", id, { formato: "a4" }) },
   ],

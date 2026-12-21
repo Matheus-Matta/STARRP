@@ -106,6 +106,10 @@ export const useSession = defineStore("session", () => {
       "seo.manage": ["seo.full"],
       "tasks.view": ["catalog.view", "pricing.access", "pricing.full", "seo.access", "seo.full"],
       "tasks.manage": ["catalog.manage", "pricing.full", "seo.full"],
+      // Importar planilha: quem cria em algum dos cadastros que aceitam (o backend confere cada um).
+      "imports.view": ["catalog.create", "partners.create", "pricing.full"],
+      "imports.create": ["catalog.create", "partners.create", "pricing.full"],
+      "imports.manage": ["catalog.create", "partners.create", "pricing.full"],
       // Central "Trabalho da Cosmos": só quem gere as tarefas da equipe (o dono acompanha pelo cartão na conversa).
       "cosmos_tasks.view": ["cosmos.tasks"],
     };

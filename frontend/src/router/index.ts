@@ -51,6 +51,10 @@ export const router = createRouter({
           meta: { title: "Configurações da conta", permission: "account.admin", hideCosmos: true } },
         { path: "assinantes", component: () => import("@/pages/PlatformAccountsPage.vue"),
           meta: { title: "Assinantes", permission: "account.admin", module: "master" } },
+        { path: "fidelidade", component: () => import("@/pages/LoyaltyPage.vue"),
+          meta: { title: "Fidelidade e cashback", permission: "account.admin" } },
+        { path: "modelos-de-mensagem", component: () => import("@/pages/MessageTemplatesPage.vue"),
+          meta: { title: "Modelos de mensagem", permission: "account.admin" } },
         { path: "integracoes", component: () => import("@/pages/IntegrationsPage.vue"),
           meta: { title: "Integrações", permission: "account.admin" } },
         // Endereços antigos (Lojas → Filiais, documentos de estoque → entradas e saídas): links salvos continuam abrindo.

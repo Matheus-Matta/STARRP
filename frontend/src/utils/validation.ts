@@ -63,7 +63,7 @@ function fieldSchema(field: FieldDef): ZodType {
       if (message) ctx.addIssue({ code: "custom", message });
     });
   }
-  if (field.type === "grid" || field.type === "seo-preview" || field.type === "leave-balance") return z.any().optional();  // prévia não é dado (zod 4.6: z.any() sozinho recusa campo ausente)
+  if (field.type === "grid" || field.type === "seo-preview" || field.type === "leave-balance" || field.type === "barcode-lookup") return z.any().optional();  // prévia não é dado (zod 4.6: z.any() sozinho recusa campo ausente)
   if (field.type === "metafields") return z.record(z.string(), z.any()).optional().nullable();  // conferido no backend (definições)
   if (["multirelation", "barcodes", "volumes", "tags", "multiselect", "stock-items", "installments", "installment-plan",
        "images", "addresses", "zip-ranges", "promotion-rules", "proposal-options", "service-order-items"]

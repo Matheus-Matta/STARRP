@@ -1,11 +1,13 @@
 <script setup lang="ts">
 /** Concessão avulsa de saldo, independente de venda ou devolução. */
 import Button from "primevue/button";
+import DatePicker from "primevue/datepicker";
 import InputNumber from "primevue/inputnumber";
 import Textarea from "primevue/textarea";
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 
 import { http } from "@/api/http";
+import { loyaltyApi } from "@/api/loyalty";
 import { useNotify } from "@/composables/useNotify";
 import type { FormActionContext } from "@/resources/types";
 import { money } from "@/utils/format";
@@ -16,6 +18,13 @@ const notify = useNotify();
 const amount = ref<number | null>(null);
 const reason = ref("");
 const saving = ref(false);
+/** Validade: a padrão da conta (Fidelidade) já preenchida; vazia = não vence. */
+const expires = ref<Date | null>(null);
+const today = new Date();
+onMounted(async () => {
+  const days = (await loyaltyApi.wallet(props.ctx.id).catch(() => null))?.credit_days ?? 0;
+  if (days && !expires.value) expires.value = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
+});
 const ready = computed(() => Number(amount.value) > 0 && reason.value.trim().length >= 3);
 
 async function save() {
@@ -24,6 +33,7 @@ async function save() {
     await http.post(`/customers/${props.ctx.id}/grant-credit/`, {
       amount: Number(amount.value).toFixed(2),
       reason: reason.value.trim(),
+      expires_at: expires.value?.toLocaleDateString("sv-SE") ?? null,
     });
     notify.success("Crédito concedido", `${money(amount.value)} entrou na carteira do cliente.`);
     emit("done");
@@ -46,6 +56,11 @@ async function save() {
       <label for="ccd-amount">Valor <b>*</b></label>
       <InputNumber v-model="amount" input-id="ccd-amount" mode="currency" currency="BRL" locale="pt-BR"
                    :min="0.01" :min-fraction-digits="2" :max-fraction-digits="2" fluid autofocus />
+    </div>
+    <div class="field">
+      <label for="ccd-expires">Vale até</label>
+      <DatePicker v-model="expires" input-id="ccd-expires" date-format="dd/mm/yy" :min-date="today" show-icon show-button-bar fluid
+                  placeholder="Sem data: não vence" />
     </div>
     <div class="field">
       <label for="ccd-reason">Motivo <b>*</b></label>

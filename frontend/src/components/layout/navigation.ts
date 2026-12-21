@@ -44,8 +44,12 @@ export const reportHome = (slug: string, bookGroup: string) => REPORT_HOME[slug]
 
 /** Telas especiais que FECHAM o grupo (depois dos cadastros). `account.admin` só o administrador tem. */
 const FOOTERS: Record<string, NavItem[]> = {
+  Vendas: [
+    { label: "Fidelidade e cashback", icon: "pi pi-heart", to: "/fidelidade", permission: "account.admin" },
+  ],
   Configurações: [
     { label: "Integrações", icon: "pi pi-link", to: "/integracoes", permission: "account.admin" },
+    { label: "Modelos de mensagem", icon: "pi pi-envelope", to: "/modelos-de-mensagem", permission: "account.admin" },
     { label: "Configurações da conta", icon: "pi pi-cog", to: "/configuracoes", permission: "account.admin" },
     // Só na conta master (o "módulo" master vem só para ela): a gestão das contas que usam o sistema.
     { label: "Assinantes", icon: "pi pi-building", to: "/assinantes", permission: "account.admin", module: "master" },
