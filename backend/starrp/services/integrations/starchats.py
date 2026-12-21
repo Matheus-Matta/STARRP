@@ -20,17 +20,40 @@ from rest_framework.exceptions import ValidationError
 from starrp.core.errors import BusinessError
 
 from .base import CheckResult, Field, IntegrationType, digits, public_host, register
-from .messaging import DUE_REMINDER, OVERDUE_NOTICE, PURPOSES, SEND_CHARGE, WHEN_FIELDS
+from .messaging import (
+    CASHBACK_EARNED, CASHBACK_EXPIRING, DUE_REMINDER, OVERDUE_NOTICE, PURPOSES, SALE_RECEIPT, SEND_CHARGE, WHEN_FIELDS,
+    WINBACK,
+)
 
 logger = logging.getLogger(__name__)
 
-#: Variáveis que podem ir nos parâmetros do modelo.
-VARIABLES = ("cliente", "cliente_nome", "descricao", "parcela", "valor", "vencimento", "link", "loja", "documento")
+#: Parâmetros padrão de cada modelo, na ordem do {{1}}, {{2}}...
 DEFAULT_PARAMS = "cliente,descricao,valor,vencimento,link"
-PARAMS_HELP = ("Na ordem do {{1}}, {{2}}... do modelo, separadas por vírgula. Podem ser: " + ", ".join(VARIABLES) + ".")
+DEFAULTS = {CASHBACK_EARNED: "cliente,ganhou,saldo,validade", CASHBACK_EXPIRING: "cliente,valor,validade,dias",
+            WINBACK: "cliente,dias,saldo", SALE_RECEIPT: "cliente,numero,data,valor"}
+#: Convite e lembrete de crédito são "marketing" para a Meta; o resto é aviso de uma compra ou conta do cliente.
+MARKETING = {CASHBACK_EXPIRING, WINBACK}
+
+
+def _variables(purpose):
+    """Variáveis que podem ir nos parâmetros do modelo desta mensagem (as mesmas do texto)."""
+    from starrp.services.message_templates import SPECS
+
+    return SPECS[purpose].variables
+
+
+TITLE_PARAMS = ("cliente", "cliente_nome", "descricao", "parcela", "valor", "vencimento", "link", "loja", "documento")
+PARAMS_HELP = ("Na ordem do {{1}}, {{2}}... do modelo, separadas por vírgula. Podem ser: " + ", ".join(TITLE_PARAMS) + ".")
 TEMPLATE_FIELDS = {SEND_CHARGE: ("charge_template", "charge_params"),
                    DUE_REMINDER: ("reminder_template", "reminder_params"),
-                   OVERDUE_NOTICE: ("overdue_template", "overdue_params")}
+                   OVERDUE_NOTICE: ("overdue_template", "overdue_params"),
+                   CASHBACK_EARNED: ("cashback_template", "cashback_params"),
+                   CASHBACK_EXPIRING: ("expiring_template", "expiring_params"),
+                   WINBACK: ("winback_template", "winback_params"),
+                   SALE_RECEIPT: ("receipt_template", "receipt_params")}
+TEMPLATE_LABELS = {SEND_CHARGE: "cobrança", DUE_REMINDER: "lembrete", OVERDUE_NOTICE: "atraso",
+                   CASHBACK_EARNED: "cashback", CASHBACK_EXPIRING: "crédito a vencer", WINBACK: "convite para voltar",
+                   SALE_RECEIPT: "comprovante"}
 
 
 class StarChatsError(BusinessError):
@@ -55,7 +78,7 @@ def phone_number(value):
 class StarChats(IntegrationType):
     key = "starchats"
     label = "StarChats (WhatsApp)"
-    description = "Manda as cobranças, os lembretes de vencimento e os avisos de atraso pelo WhatsApp oficial."
+    description = "Manda cobranças, lembretes, cashback e comprovantes pelo WhatsApp oficial."
     category = "Comunicação"
     icon = "pi pi-whatsapp"
     logo = "/integrations/starchats.png"
@@ -79,6 +102,18 @@ class StarChats(IntegrationType):
         Field("reminder_params", "Parâmetros: lembrete", default=DEFAULT_PARAMS, help=PARAMS_HELP),
         Field("overdue_template", "Modelo: aviso de atraso", placeholder="aviso_atraso"),
         Field("overdue_params", "Parâmetros: atraso", default=DEFAULT_PARAMS, help=PARAMS_HELP),
+        Field("cashback_template", "Modelo: cashback da compra", placeholder="cashback_da_compra"),
+        Field("cashback_params", "Parâmetros: cashback", default=DEFAULTS[CASHBACK_EARNED],
+              help="Podem ser: cliente, ganhou, cashback, pontos, saldo, saldo_pontos, validade, numero, valor, loja."),
+        Field("expiring_template", "Modelo: crédito a vencer", placeholder="credito_a_vencer"),
+        Field("expiring_params", "Parâmetros: crédito a vencer", default=DEFAULTS[CASHBACK_EXPIRING],
+              help="Podem ser: cliente, valor, validade, dias, saldo, saldo_pontos, loja."),
+        Field("winback_template", "Modelo: convite para voltar", placeholder="sentimos_sua_falta"),
+        Field("winback_params", "Parâmetros: convite", default=DEFAULTS[WINBACK],
+              help="Podem ser: cliente, dias, ultima_compra, saldo, saldo_pontos, loja."),
+        Field("receipt_template", "Modelo: comprovante", placeholder="comprovante_da_compra"),
+        Field("receipt_params", "Parâmetros: comprovante", default=DEFAULTS[SALE_RECEIPT],
+              help="Podem ser: cliente, numero, data, valor, itens, pagamento, ganhou, saldo, validade, loja."),
         *WHEN_FIELDS,
     )
     purposes = PURPOSES
@@ -94,11 +129,12 @@ class StarChats(IntegrationType):
             if raw and not raw.isdigit():
                 raise ValidationError({name: "Só números."})
             values[name] = raw
-        for _template, params in TEMPLATE_FIELDS.values():
+        for purpose, (_template, params) in TEMPLATE_FIELDS.items():
+            allowed = _variables(purpose)
             names = [p.strip() for p in str(values.get(params) or "").split(",") if p.strip()]
-            wrong = [p for p in names if p not in VARIABLES]
+            wrong = [p for p in names if p not in allowed]
             if wrong:
-                raise ValidationError({params: f"Variável desconhecida: {', '.join(wrong)}. Use: {', '.join(VARIABLES)}."})
+                raise ValidationError({params: f"Variável desconhecida: {', '.join(wrong)}. Use: {', '.join(allowed)}."})
             values[params] = ",".join(names)
         return values
 
@@ -167,8 +203,7 @@ class StarChats(IntegrationType):
         chosen = str(self.get("inbox_id") or "")
         if chosen and chosen not in {b["id"] for b in boxes}:
             return CheckResult(False, f"A caixa {chosen} não é de WhatsApp nesta conta. Caixas: {listed}.")
-        missing = [label for purpose, label in ((SEND_CHARGE, "cobrança"), (DUE_REMINDER, "lembrete"),
-                                                (OVERDUE_NOTICE, "atraso"))
+        missing = [label for purpose, label in TEMPLATE_LABELS.items()
                    if purpose in (getattr(self.integration, "purposes", None) or [])
                    and not self.get(TEMPLATE_FIELDS[purpose][0])]
         warn = f" Falta o nome do modelo de: {', '.join(missing)}." if missing else ""
@@ -237,12 +272,15 @@ class StarChats(IntegrationType):
         if not template:
             raise BusinessError("Falta o nome do modelo aprovado desta mensagem na integração do StarChats.",
                                 code="starchats_template")
-        names = [p for p in str(self.get(params_field) or DEFAULT_PARAMS).split(",") if p]
-        params = {str(i): str(message.variables.get(name) or "-") for i, name in enumerate(names, start=1)}
+        names = [p for p in str(self.get(params_field) or DEFAULTS.get(message.purpose, DEFAULT_PARAMS)).split(",") if p]
+        # A Meta recusa quebra de linha e espaços em sequência num parâmetro: os itens do comprovante vão numa linha só.
+        params = {str(i): "; ".join(str(message.variables.get(name) or "-").split("\n"))
+                  for i, name in enumerate(names, start=1)}
         conversation = self._conversation(message.customer, message.to)
         body = self._object(self.request("POST", f"/conversations/{conversation}/messages", json={
             "content": message.text, "message_type": "outgoing", "private": False, "content_type": "text",
-            "template_params": {"name": template, "category": "UTILITY", "language": self.get("language") or "pt_BR",
+            "template_params": {"name": template, "category": "MARKETING" if message.purpose in MARKETING else "UTILITY",
+                                "language": self.get("language") or "pt_BR",
                                 "processed_params": {"body": params}},
         }))
         return str(body.get("id") or "")

@@ -16,7 +16,7 @@ from starrp.core.errors import BusinessError, StateConflict
 from starrp.core.permissions import has_permission_code
 from starrp.models import CashMovement, CustomerCredit, FinancialTitle, Payment, PaymentMethod, Sale
 from starrp.models.sales import FulfillmentStatus
-from starrp.services import cash, finance, ledger, sales
+from starrp.services import cash, finance, ledger, loyalty, sales
 from starrp.services.checkout import _lock_customer, _check_method, check_method_store
 
 Kind = PaymentMethod.Kind
@@ -125,4 +125,5 @@ def change_payment(payment, user, method, *, reason, installments=1, nsu="", aut
     sale.updated_by = user
     sale._change_reason = f"Pagamento {payment.method.name} → {method.name}: {reason}"
     sale.save(update_fields=["change_amount", "updated_by", "updated_at"])
+    loyalty.payment_changed(sale)  # cada forma tem o seu % de cashback
     return replacement

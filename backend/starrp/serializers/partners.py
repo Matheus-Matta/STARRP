@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 
 from starrp.core.serializers import TenantSerializer, tenant_serializer
@@ -14,6 +15,16 @@ CustomerGroupSerializer = tenant_serializer(CustomerGroup)
 class CustomerCreditGrantInput(serializers.Serializer):
     amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal("0.01"))
     reason = serializers.CharField(min_length=3, max_length=255, trim_whitespace=True)
+    expires_at = serializers.DateField(required=False, allow_null=True)
+
+    def validate_expires_at(self, value):
+        if value is not None and value < timezone.localdate():
+            raise serializers.ValidationError("A validade precisa ser de hoje em diante.")
+        return value
+
+
+class RedeemPointsInput(serializers.Serializer):
+    points = serializers.IntegerField(min_value=1, max_value=100_000_000, required=False)
 
 
 class CustomerAddressSerializer(TenantSerializer):
@@ -119,7 +130,7 @@ class CustomerSerializer(TaggedSerializerMixin, DocumentMixin, TenantSerializer)
         from starrp.services.checkout import credit_balance
         from starrp.services.sales import cents
 
-        if hasattr(obj, "credit_total"):  # anotado pela CustomerViewSet
+        if hasattr(obj, "credit_total"):  # a página inteira de uma vez, na CustomerViewSet
             return str(cents(obj.credit_total or 0))
         return str(credit_balance(obj))
 

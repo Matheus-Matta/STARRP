@@ -1,4 +1,4 @@
-"""Registros técnicos: auditoria, idempotência, notificações e importações."""
+"""Registros técnicos: auditoria, idempotência e notificações."""
 import hashlib
 import uuid
 
@@ -124,23 +124,3 @@ class Notification(TenantModel):
     @property
     def is_read(self):
         return self.read_at is not None
-
-
-class ImportJob(TenantModel):
-    """Importação de planilha processada em segundo plano."""
-
-    class Status(models.TextChoices):
-        QUEUED = "queued", "Na fila"
-        RUNNING = "running", "Processando"
-        DONE = "done", "Concluída"
-        FAILED = "failed", "Falhou"
-
-    resource = models.CharField(max_length=60, help_text="Ex.: products, customers.")
-    key_field = models.CharField(max_length=60, blank=True, help_text="Campo que identifica linha existente.")
-    rows = models.JSONField(default=list)
-    status = models.CharField(max_length=8, choices=Status.choices, default=Status.QUEUED, db_index=True)
-    total = models.PositiveIntegerField(default=0)
-    created_count = models.PositiveIntegerField(default=0)
-    updated_count = models.PositiveIntegerField(default=0)
-    errors = models.JSONField(default=list, blank=True)
-    finished_at = models.DateTimeField(null=True, blank=True)

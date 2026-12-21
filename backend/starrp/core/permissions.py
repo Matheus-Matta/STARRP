@@ -16,6 +16,9 @@ from rest_framework.permissions import SAFE_METHODS, BasePermission
 from starrp.models.platform import MODULE_BASE
 
 
+IMPORTERS = {"catalog.create", "partners.create", "pricing.full"}
+
+
 def profile_of(user):
     return getattr(user, "profile", None) if user and user.is_authenticated else None
 
@@ -55,6 +58,10 @@ def has_permission_code(user, code):
         "seo.manage": {"seo.full"},
         "tasks.view": {"catalog.view", "pricing.access", "pricing.full", "seo.access", "seo.full"},
         "tasks.manage": {"catalog.manage", "pricing.full", "seo.full"},
+        # Importar planilha: quem cria em algum dos cadastros que aceitam. Cada importação confere o seu cadastro.
+        "imports.view": IMPORTERS,
+        "imports.create": IMPORTERS,
+        "imports.manage": IMPORTERS,
     }
     if code == "cosmos.view":
         return can_use_cosmos(user)

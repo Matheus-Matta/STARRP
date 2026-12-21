@@ -7,7 +7,7 @@ turno aberto do operador, vendedores, impressoras e balanças do terminal.
 O catálogo NÃO vem aqui: o PDV o baixa paginado em /products/ e depois só o
 que mudou (`?updated_after=`).
 """
-from django.db.models import Q, Sum
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
@@ -20,9 +20,8 @@ from starrp.serializers import rules as rules_s
 from starrp.serializers import company, operations
 from starrp.serializers import misc as s
 from starrp.serializers import sales as sales_s
-from starrp.services import acbr_cloud, approvals, fiscal_emission, offline_cash, offline_sales
+from starrp.services import acbr_cloud, approvals, fiscal_emission, offline_cash, offline_sales, wallet
 from starrp.services.cash import active_session_for_user, sees_drawer
-from starrp.services.sales import cents
 from starrp.services.store_access import sellers_of
 
 
@@ -224,16 +223,17 @@ class PdvCatalogSnapshotView(APIView):
         categories = Category.all_objects.filter(account=request.account, deleted_at__isnull=True, is_active=True)
         # A carteira de clientes (CPF, telefone, e-mail) só para quem pode ver clientes (S-09, LGPD).
         customers = (Customer.all_objects.filter(account=request.account, deleted_at__isnull=True, is_active=True)
-                     .annotate(credit_total=Sum("credits__amount", filter=Q(credits__deleted_at__isnull=True)))
                      .order_by("-updated_at")[: self.MAX_CUSTOMERS]
                      if has_permission_code(request.user, "partners.view") else [])
+        customers = list(customers)
+        credits = wallet.credit_balances([c.pk for c in customers])  # sem o vencido: o caixa confia neste saldo
         return Response({
             "generated_at": timezone.now(),
             "products": [{**p, "description": ""} for p in products if p["variants"]],
             "categories": [{"id": str(c.pk), "name": c.name, "parent": str(c.parent_id) if c.parent_id else None}
                            for c in categories.order_by("name")],
             "customers": [{"id": str(c.pk), "name": c.name, "document": c.document, "phone": c.phone,
-                           "email": c.email, "credit_balance": str(cents(c.credit_total or 0))} for c in customers],
+                           "email": c.email, "credit_balance": str(credits[c.pk])} for c in customers],
         })
 
 

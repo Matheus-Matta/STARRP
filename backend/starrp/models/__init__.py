@@ -167,8 +167,8 @@ from starrp.models.system import (  # noqa: F401
     IdempotencyRecord,
     NumberSequence,
     Notification,
-    ImportJob,
 )
+from starrp.models.imports import ExportPreset, ImportJob, ImportRow  # noqa: F401
 from starrp.models.reviews import Review, ReviewLink  # noqa: F401
 from starrp.models.cosmos import (  # noqa: F401
     CosmosAction,
@@ -221,6 +221,7 @@ from starrp.models.hr import (  # noqa: F401
 from starrp.models.boards import Board, BoardColumn, Task, TaskComment  # noqa: F401
 from starrp.models.agenda import CalendarEvent  # noqa: F401
 from starrp.models.messaging import IntegrationContact, OutboundMessage  # noqa: F401
+from starrp.models.loyalty import CustomerPoints, LoyaltyProgram, MessageTemplate  # noqa: F401
 from starrp.models.sync_records import (  # noqa: F401
     SyncRun,
     SyncConflict,

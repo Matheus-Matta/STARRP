@@ -14,7 +14,7 @@ from starrp.models import (
 )
 from starrp.serializers import tags as tag_serializers
 from starrp.serializers import catalog as s
-from starrp.services import media, variant_grid
+from starrp.services import media, product_lookup, variant_grid
 
 VARIANT_PREFETCH = ("variants__barcodes", "variants__volumes", "variants__variant_values__value__attribute",
                     "variants__values",
@@ -79,6 +79,8 @@ class ProductViewSet(TenantViewSet):
     model = Product
     serializer_class = s.ProductSerializer
     permission_code = "catalog"
+    # A consulta gasta a cota das bases externas: só de quem cadastra.
+    action_permissions = {"lookup": "catalog.create", "lookup_image": "catalog.create"}
     select_related = ("category", "brand", "fiscal_profile")
     prefetch_related = (*VARIANT_PREFETCH, "tags")
     filterset_fields = {"type": ["exact", "in"], "purpose": ["exact"], "sale_method": ["exact"], "brand": ["exact"],
@@ -108,6 +110,17 @@ class ProductViewSet(TenantViewSet):
         qs = filter_by_tag(qs, self.request)
         # A busca por SKU/código passa pelas variantes: sem distinct, o produto se repetiria.
         return qs.distinct() if self.request.query_params.get("search") else qs
+
+    @action(detail=False, methods=["get"])
+    def lookup(self, request):
+        """Dados do produto pelo código de barras, numa base externa: ?code=7891234567895."""
+        return Response(product_lookup.lookup(request.account, request.query_params.get("code")))
+
+    @action(detail=False, methods=["post"], url_path="lookup-image")
+    def lookup_image(self, request):
+        """Baixa para o acervo a foto do produto achado: {"code"}."""
+        image = product_lookup.image(request.account, request.user, request.data.get("code"))
+        return Response(s.ImageSerializer(image, context=self.get_serializer_context()).data, status=201)
 
     @bulk_action("Definir categoria", icon="pi pi-sitemap", params=[
         {"name": "category", "label": "Categoria", "type": "relation", "required": True, "creatable": True,

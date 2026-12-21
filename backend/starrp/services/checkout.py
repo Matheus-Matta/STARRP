@@ -7,7 +7,6 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Sum
 from django.utils import timezone
 
 from starrp.core.errors import BusinessError, StateConflict
@@ -15,9 +14,10 @@ from starrp.models import (
     Commission, CouponRedemption, CustomerCredit, Payment, PaymentMethod, Sale, SaleChannel, SaleItem,
     StockMovement,
 )
-from starrp.services import cash, coupons, finance, ledger, service_orders, stock
+from starrp.services import cash, coupons, finance, ledger, loyalty, service_orders, stock
 from starrp.services.approvals import authorize
 from starrp.services.sales import cents, check_discounts, lock_open, net_total
+from starrp.services.wallet import credit_balance
 
 Kind = PaymentMethod.Kind
 
@@ -48,27 +48,6 @@ def check_method_store(method, sale):
         raise BusinessError("Esta forma de pagamento é de outra filial.", code="payment_method_other_store")
 
 
-def credit_balance(customer):
-    """Saldo do vale-troca. O crédito com validade vencida não vale (M-06): cada uso consome primeiro o crédito que
-    vence antes (entre os que ainda valiam no dia), e o que sobrou do vencido sai do saldo."""
-    rows = CustomerCredit.all_objects.filter(customer=customer, deleted_at__isnull=True)
-    if not rows.filter(expires_at__isnull=False).exists():
-        return cents(rows.aggregate(t=Sum("amount"))["t"] or 0)
-    lots, debt = [], Decimal("0")
-    for row in rows.order_by("created_at", "pk"):
-        if row.amount >= 0:
-            lots.append([row.expires_at, row.amount])
-            continue
-        left, day = -row.amount, timezone.localdate(row.created_at)
-        for lot in sorted((x for x in lots if x[0] is None or x[0] >= day), key=lambda x: (x[0] is None, x[0] or day)):
-            used = min(left, lot[1])
-            lot[1] -= used
-            left -= used
-        debt += left
-    today = timezone.localdate()
-    return cents(sum((v for expires, v in lots if expires is None or expires >= today), Decimal("0")) - debt)
-
-
 def _lock_customer(sale):
     """Trava o cliente até o fim da transação: dois caixas usando o MESMO vale-troca/limite de crediário
     ao mesmo tempo liam o mesmo saldo e os dois passavam (o saldo ficava negativo)."""
@@ -92,8 +71,17 @@ def _check_method(sale, method, amount, installments, fact=False):
         if sale.customer_id is None:
             raise BusinessError("Crediário exige o cliente na venda.", code="customer_required")
         customer = _lock_customer(sale)
+        if not fact:
+            _check_overdue(sale, customer)
         if finance.open_receivables(customer) + amount > customer.credit_limit and not fact:
             raise BusinessError("Limite de crediário do cliente excedido.", code="credit_limit_exceeded")
+
+
+def _check_overdue(sale, customer):
+    """Regra da filial "não vende no crediário a quem está em atraso"."""
+    if sale.store.rule.credit_block_overdue and (since := finance.overdue_since(customer)):
+        raise BusinessError(f"{customer.name} tem parcela vencida desde {since:%d/%m/%Y}: receba antes de vender no "
+                            "crediário.", code="credit_overdue")
 
 
 @transaction.atomic
@@ -208,6 +196,7 @@ def _check_credit_limit(sale):
     if sale.customer_id is None:
         raise BusinessError("Crediário exige o cliente na venda.", code="customer_required")
     customer = _lock_customer(sale)
+    _check_overdue(sale, customer)
     if finance.open_receivables(customer) + total > customer.credit_limit:
         raise BusinessError("Limite de crediário do cliente excedido.", code="credit_limit_exceeded")
 
@@ -252,6 +241,7 @@ def complete(sale, user, imported=False):
     sale.save(update_fields=["status", "seller", "completed_at", "updated_by", "updated_at"])
     ledger.sale_completed(sale, user)
     service_orders.from_sale(sale, user, imported=imported)
+    loyalty.sale_completed(sale)
     return sale
 
 
@@ -302,6 +292,7 @@ def cancel(sale, user, reason, approval=None):
         finance.cancel_titles_of_sale(sale)
         ledger.sale_cancelled(sale, user)
         service_orders.sale_cancelled(sale, user, reason)
+        loyalty.sale_cancelled(sale)
     for payment in sale.payments.filter(status=Payment.Status.APPROVED).select_related("method", "sale__store"):
         _undo_payment(payment, Payment.Status.REFUNDED if completed else Payment.Status.CANCELLED, user)
     sale.status, sale.cancelled_at, sale.cancelled_by = Sale.Status.CANCELLED, timezone.now(), user

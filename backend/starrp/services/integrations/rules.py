@@ -110,6 +110,10 @@ CATALOG = {r.key: r for r in (
 TITLE = ("stores", "min_amount", "max_amount", "require_customer", "require_document", "require_email",
          "person_types", "customer_groups", "categories", "title_tags")
 
+#: Regras das mensagens de fidelidade e do comprovante (a compra, não um título).
+SALE = ("stores", "min_amount", "max_amount", "person_types", "customer_groups")
+LOYALTY = ("stores", "person_types", "customer_groups")
+
 
 def rules_of(purpose):
     return [CATALOG[key] for key in purpose.rules if key in CATALOG]
@@ -194,6 +198,14 @@ def pending(integration):
     """Ações ligadas cujas regras ainda não foram salvas."""
     saved = integration.rules or {}
     return [p for p in integration.purposes or [] if p not in saved]
+
+
+def customer_context(customer, store_id, amount=None):
+    """Contexto de uma mensagem ao cliente (fidelidade, comprovante)."""
+    return {"store": str(store_id) if store_id else None, "amount": amount, "customer": True,
+            "customer_document": bool(customer.document), "customer_email": bool(customer.email),
+            "customer_person_type": customer.person_type,
+            "customer_groups": [str(pk) for pk in customer.groups.values_list("pk", flat=True)]}
 
 
 def title_context(title, amount):

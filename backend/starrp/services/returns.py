@@ -17,7 +17,7 @@ from starrp.core.errors import BusinessError, StateConflict
 from starrp.models import (
     CashMovement, CashSession, Commission, CustomerCredit, Sale, SaleItem, SaleReturn, SaleReturnItem, StockMovement,
 )
-from starrp.services import cash, ledger, numbering, service_orders, stock
+from starrp.services import cash, ledger, loyalty, numbering, service_orders, stock
 from starrp.services.approvals import authorize
 from starrp.services.sales import cents, header_discount, net_total, net_unit_price
 
@@ -111,6 +111,7 @@ def complete(sale_return, user):
     sale_return.status, sale_return.completed_at = SaleReturn.Status.COMPLETED, timezone.now()
     sale_return.save(update_fields=["status", "completed_at", "cash_session", "updated_at"])
     _mark_sale(sale_return.sale, sale_return, user)
+    loyalty.sale_returned(sale_return)  # o cashback e os pontos do que voltou
     service_orders.sale_returned(sale_return, user)  # serviço devolvido por inteiro: a OS dele é cancelada
     return sale_return
 
@@ -258,6 +259,7 @@ def _refund(sale_return, user):
         CustomerCredit.all_objects.create(
             account_id=sale_return.account_id, customer=sale_return.customer, kind=CustomerCredit.Kind.RETURN,
             amount=sale_return.total, sale_return=sale_return, notes=f"Devolução {sale_return.number}",
+            expires_at=loyalty.default_credit_expiry(sale_return.account_id),
         )
     elif sale_return.refund_method == Refund.CASH:
         if sale_return.total > cash_refundable(sale_return.sale, exclude=sale_return):

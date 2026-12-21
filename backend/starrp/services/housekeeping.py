@@ -5,6 +5,7 @@
 - Tokens JWT vencidos (`OutstandingToken` e o `BlacklistedToken` ligado a ele): um por login e por
   renovação (com rotação, cada renovação cria um e põe o anterior na lista negra).
 - Pedidos de redefinição de senha vencidos.
+- Planilhas importadas e nunca aprovadas: as linhas saem depois de 30 dias.
 """
 from datetime import timedelta
 
@@ -28,8 +29,10 @@ def run(now=None):
     from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
 
     from starrp.models import IdempotencyRecord, PasswordResetRequest
+    from starrp.services.imports import jobs as import_jobs
 
     now = now or timezone.now()
+    import_jobs.expire()  # a que parou no meio volta para a pessoa ou vira falha
     keep_days = getattr(settings, "IDEMPOTENCY_KEEP_DAYS", 30)
     return {
         "idempotency": _delete_in_batches(
@@ -38,4 +41,5 @@ def run(now=None):
         "jwt_tokens": _delete_in_batches(OutstandingToken.objects.filter(expires_at__lt=now)),
         "password_resets": _delete_in_batches(
             PasswordResetRequest.objects.filter(expires_at__lt=now - timedelta(days=7))),
+        "imports": import_jobs.purge(),
     }

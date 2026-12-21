@@ -147,7 +147,10 @@ CELERY_BEAT_SCHEDULE = {
     "hr-daily": {"task": "starrp.hr_daily", "schedule": crontab(hour=0, minute=15)},
     # Agenda: lembrete dos eventos e o aviso de prazo das tarefas (services/agenda.py, services/boards.py).
     "agenda-reminders": {"task": "starrp.agenda_reminders", "schedule": crontab(minute="*/5")},
-    # Lembretes de vencimento e avisos de atraso ao cliente (E-mail SMTP / StarChats): services/customer_messages.py.
+    # Fidelidade: escreve no extrato o crédito e os pontos que venceram (services/wallet.py).
+    "expire-loyalty": {"task": "starrp.expire_loyalty", "schedule": crontab(hour=0, minute=25)},
+    # Mensagens do dia ao cliente (E-mail SMTP / StarChats): lembretes de vencimento e avisos de atraso
+    # (services/customer_messages.py), crédito a vencer e convite para voltar (services/loyalty_messages.py).
     "customer-reminders": {"task": "starrp.customer_reminders", "schedule": crontab(hour=9, minute=0)},
 }
 # Dias que a resposta de uma escrita com Idempotency-Key fica guardada (a fila offline do PDV reenvia dentro disso).
@@ -189,6 +192,8 @@ REST_FRAMEWORK = {
         "careers": config("THROTTLE_RATE_CAREERS", default="10/hour"),
         # Formulários do site (leads e inscrições, POST /api/v1/public/leads/): por IP.
         "public_forms": config("THROTTLE_RATE_PUBLIC_FORMS", default="20/hour"),
+        # E-mail de teste dos modelos de mensagem (logado): por usuário.
+        "message_test": config("THROTTLE_RATE_MESSAGE_TEST", default="20/hour"),
     },
 }
 

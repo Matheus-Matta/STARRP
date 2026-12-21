@@ -1,5 +1,5 @@
 """Cadastros e configurações: views declarativas (CRUD + filtros)."""
-from django.db.models import Count, F, OuterRef, Q, Subquery, Sum
+from django.db.models import Count, F, Q, Sum
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework.decorators import action
@@ -15,11 +15,11 @@ from starrp.core.errors import BusinessError, StateConflict
 from starrp.core.parsers import ObjectJSONParser
 from starrp.core.viewsets import ReadOnlyTenantViewSet, TenantViewSet
 from starrp.models import (
-    Customer, CustomerAddress, CustomerCredit, CustomerGroup, Permission, Role, Store, Supplier, Tag, Terminal, UserProfile,
+    Customer, CustomerAddress, CustomerGroup, Permission, Role, Store, Supplier, Tag, Terminal, UserProfile,
 )
 from starrp.serializers import company, operations, partners, users
 from starrp.core.permissions import has_permission_code, is_account_admin
-from starrp.services import checkout, customer_credits, finance, fiscal_data, fiscal_emission
+from starrp.services import checkout, customer_credits, finance, fiscal_data, fiscal_emission, loyalty, wallet
 from starrp.services.store_access import sellers_of, visible_profiles
 from starrp.views.fiscal import check_fiscal_config
 
@@ -40,16 +40,23 @@ class CustomerViewSet(TenantViewSet):
     filterset_fields = ["person_type", "is_active", "groups"]
     search_fields = ["name", "legal_name", "document", "phone", "email"]
     ordering_annotations = {"credit_balance": Sum("credits__amount", filter=Q(credits__deleted_at__isnull=True))}
-    action_permissions = {"grant_credit": "partners.credit"}
+    # Trocar os pontos do cliente por crédito é de quem atende no balcão.
+    action_permissions = {"grant_credit": "partners.credit", "wallet": "partners.view", "redeem_points": "sales.manage"}
 
     def get_queryset(self):
-        # `credit_balance` do serializer numa subquery (antes: uma soma por cliente). Subquery, e não
-        # Sum com join, para o filtro por grupo/tag não multiplicar as linhas da soma.
-        credits = (CustomerCredit.all_objects.filter(customer=OuterRef("pk"), deleted_at__isnull=True)
-                   .order_by().values("customer").annotate(t=Sum("amount")).values("t"))
         from starrp.views.catalog import filter_by_tag
 
-        return filter_by_tag(super().get_queryset(), self.request).annotate(credit_total=Subquery(credits))
+        return filter_by_tag(super().get_queryset(), self.request)
+
+    def paginate_queryset(self, queryset):
+        # O saldo com validade sai da mesma conta do caixa (`services/wallet.py`), uma consulta para a página toda:
+        # a soma simples das linhas mostraria na lista um crédito vencido que o PDV recusa.
+        page = super().paginate_queryset(queryset)
+        if page:
+            totals = wallet.credit_balances([c.pk for c in page])
+            for customer in page:
+                customer.credit_total = totals[customer.pk]
+        return page
 
     def perform_destroy(self, instance):
         if finance.open_receivables(instance) > 0:
@@ -67,8 +74,26 @@ class CustomerViewSet(TenantViewSet):
             raise PermissionDenied("Somente administradores da conta e diretores podem conceder crédito.")
         body = partners.CustomerCreditGrantInput(data=request.data, context=self.get_serializer_context())
         body.is_valid(raise_exception=True)
-        credit = customer_credits.grant(self.get_object(), request.user, **body.validated_data)
+        data = dict(body.validated_data)
+        # Sem o campo: a validade padrão da conta. Com ele vazio: a pessoa escolheu que não vence.
+        data.setdefault("expires_at", loyalty.default_credit_expiry(request.account.pk))
+        credit = customer_credits.grant(self.get_object(), request.user, **data)
         return Response(operations.CustomerCreditSerializer(credit).data, status=201)
+
+    @action(detail=True, methods=["get"])
+    def wallet(self, request, pk=None):
+        """Saldo de crédito e de pontos, o que vence primeiro e quanto os pontos valem."""
+        rules = loyalty.existing(request.account.pk)
+        return Response({**loyalty.summary(self.get_object()), "credit_days": rules.credit_days if rules else 0})
+
+    @action(detail=True, methods=["post"], url_path="redeem-points")
+    def redeem_points(self, request, pk=None):
+        """Troca pontos por crédito na carteira: {"points"?} (vazio = tudo que dá)."""
+        body = partners.RedeemPointsInput(data=request.data)
+        body.is_valid(raise_exception=True)
+        customer = self.get_object()
+        loyalty.redeem(customer, request.user, body.validated_data.get("points"))
+        return Response(loyalty.summary(customer), status=201)
 
     @bulk_action("Adicionar a um grupo", icon="pi pi-bookmark", params=[
         {"name": "group", "label": "Grupo", "type": "relation", "required": True, "creatable": True,

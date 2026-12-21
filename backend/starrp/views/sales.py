@@ -31,7 +31,7 @@ from starrp.core.viewsets import TenantViewSet
 from starrp.models import CustomerAddress, FreightTable, Invoice, Payment, PaymentMethod, Sale, SaleItem
 from starrp.serializers import operations as ops
 from starrp.serializers import sales as s
-from starrp.services import checkout, danfe, fiscal_emission, invoice_cancel, returns, sale_addresses, sale_edits, sales
+from starrp.services import checkout, danfe, fiscal_emission, invoice_cancel, loyalty_messages, returns, sale_addresses, sale_edits, sales
 from starrp.services.barcodes import resolve_code
 from starrp.services.cash import session_for_user
 from starrp.services.store_access import scope_own_sales, sellers_of
@@ -67,7 +67,8 @@ class SaleViewSet(TenantViewSet):
                           "payment_detail": "cash.manage", "checkout_action": "cash.manage", "complete": "cash.manage",
                           "fulfillment": "logistics.manage", "edit_delivery": "sales.edit_delivery",
                           "change_payment": "sales.edit_payment", "danfe": "sales.view",
-                          "register_invoice": "cash.manage"}
+                          "register_invoice": "cash.manage", "receipt_message": "sales.view",
+                          "send_receipt": "sales.manage"}
 
     def get_queryset(self):
         # Vendedor (sem `sales.view_all`) vê e mexe só nas vendas dele.
@@ -328,6 +329,18 @@ class SaleViewSet(TenantViewSet):
         data = self._body(s.ReasonSerializer)
         return self._respond(invoice_cancel.cancel_sale_and_invoices(self.get_object(), request.user, data["reason"],
                                                                      data.get("approval")))
+
+    @action(detail=True, methods=["get"], url_path="receipt-message")
+    def receipt_message(self, request, pk=None):
+        """O comprovante em texto, para mandar pelo WhatsApp de quem atende ou pelas integrações."""
+        return Response(loyalty_messages.receipt(self.get_object()))
+
+    @action(detail=True, methods=["post"], url_path="send-receipt")
+    def send_receipt(self, request, pk=None):
+        """Manda o comprovante ao cliente por e-mail/WhatsApp (integrações): {"integration"?}."""
+        rows = loyalty_messages.send_receipt(self.get_object(), request.user, request.data.get("integration") or None)
+        return Response([{"integration": str(r.integration_id or "system"), "channel": r.channel, "status": r.status, "to": r.to,
+                          "error": r.error} for r in rows if r is not None])
 
     @action(detail=True, methods=["post"], url_path="returns")
     def returns(self, request, pk=None):

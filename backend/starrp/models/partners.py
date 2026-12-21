@@ -57,6 +57,8 @@ class Customer(PartyFields, TenantModel):
     # Cobrança no mesmo endereço da entrega (o padrão). Desligado: a cobrança vai para o
     # endereço marcado `is_billing`. O pedido herda as duas coisas ao vincular o cliente.
     billing_same_as_delivery = models.BooleanField(default=True)
+    accepts_marketing = models.BooleanField(
+        default=True, help_text="Recebe as mensagens de fidelidade (cashback, vencimento, convite para voltar).")
     metafields = models.JSONField(default=dict, blank=True, help_text="Metacampos {chave: valor}.")
 
     class Meta:

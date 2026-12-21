@@ -67,12 +67,16 @@ class CustomerCredit(TenantModel):
         USAGE = "usage", "Uso em venda"
         ADJUSTMENT = "adjustment", "Ajuste manual"
         EXPIRATION = "expiration", "Expiração"
+        CASHBACK = "cashback", "Cashback de compra"
+        POINTS = "points", "Troca de pontos"
 
     customer = models.ForeignKey("starrp.Customer", related_name="credits", on_delete=models.PROTECT)
     kind = models.CharField(max_length=12, choices=Kind.choices)
     amount = MoneyField(help_text="Positivo = crédito; negativo = uso.")
     sale_return = models.ForeignKey(SaleReturn, null=True, blank=True, related_name="credits", on_delete=models.PROTECT)
     payment = models.ForeignKey("starrp.Payment", null=True, blank=True, related_name="credits", on_delete=models.PROTECT)
+    # A compra que gerou o cashback (e o estorno dele, quando ela é cancelada ou devolvida).
+    sale = models.ForeignKey("starrp.Sale", null=True, blank=True, related_name="cashbacks", on_delete=models.PROTECT)
     expires_at = models.DateField(null=True, blank=True)
     notes = models.CharField(max_length=255, blank=True)
 

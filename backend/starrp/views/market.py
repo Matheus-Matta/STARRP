@@ -9,8 +9,7 @@ GET  /api/v1/price-checks/run-status/        quanto falta da rodada
 POST /api/v1/price-checks/product/           {"product"} cria o processo e manda ler este produto, fora das regras
 GET/POST /api/v1/price-checks/rules/         as regras: quais produtos a leitura pega
 GET  /api/v1/market-offers/?price_check=<id> as ofertas da última leitura
-CRUD /api/v1/competitor-prices/              preços de concorrentes informados pela equipe
-POST /api/v1/competitor-prices/import/       planilha (`file`): produto, concorrente, preço, data, link
+CRUD /api/v1/competitor-prices/              preços de concorrentes informados pela equipe (por planilha: /imports/)
 
 A leitura roda no worker: a resposta volta na hora, com `reading` verdadeiro, e a tela relê até terminar.
 Tudo pede o módulo `pricing`, liberado pela plataforma (plano ou admin do Django).
@@ -18,11 +17,9 @@ Ver pede `pricing.access`; decidir, cadastrar concorrente e reler pedem `pricing
 """
 from rest_framework import serializers
 from rest_framework.decorators import action
-from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
 from starrp.core.errors import BusinessError
-from starrp.core.parsers import ObjectJSONParser
 from starrp.core.viewsets import TenantViewSet
 from starrp.models import BackgroundTask, CompetitorPrice, MarketOffer, Module, PriceCheck
 from starrp.serializers.market import (
@@ -123,8 +120,6 @@ class CompetitorPriceViewSet(TenantViewSet):
     serializer_class = CompetitorPriceSerializer
     permission_code = "pricing"
     required_module = Module.PRICING
-    action_permissions = {"import_sheet": MANAGE}
-    parser_classes = [ObjectJSONParser, FormParser, MultiPartParser]
     select_related = ("variant__product",)
     filterset_fields = ("variant", "variant__product", "competitor")
     search_fields = ["competitor", "variant__product__name", "variant__sku"]
@@ -141,12 +136,3 @@ class CompetitorPriceViewSet(TenantViewSet):
         variant = instance.variant
         super().perform_destroy(instance)
         competitors.recalculate([variant])
-
-    @action(detail=False, methods=["post"], url_path="import")
-    def import_sheet(self, request):
-        upload = request.FILES.get("file")
-        if upload is None:
-            raise BusinessError("Envie a planilha no campo `file`.", code="file_required")
-        if upload.size > 8 * 1024 * 1024:
-            raise BusinessError("Planilha grande demais: o limite é 8 MB.", code="file_too_large")
-        return Response(competitors.import_sheet(request.account, request.user, upload.name, upload.read()))

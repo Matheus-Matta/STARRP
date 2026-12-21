@@ -8,7 +8,7 @@ Toda view de cadastro ganha:
                               (?search=…&category=…) para valer para todos os que a tela mostra.
 
 Padrões, quando fazem sentido para o model: excluir, ativar/desativar,
-ligar/desligar e exportar CSV. Cada view acrescenta as suas com o decorador
+ligar/desligar e exportar (Excel ou CSV). Cada view acrescenta as suas com o decorador
 (o método se chama `bulk_<nome>`; a ação é `<nome>`):
 
     @bulk_action("Definir categoria", icon="pi pi-sitemap",
@@ -21,11 +21,6 @@ ligar/desligar e exportar CSV. Cada view acrescenta as suas com o decorador
 Excluir passa objeto a objeto pela MESMA regra da exclusão unitária
 (`perform_destroy`): o que não pode sair volta em `skipped` com o motivo.
 """
-import csv
-import io
-import re
-from decimal import Decimal
-
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import ProtectedError
@@ -38,11 +33,9 @@ from rest_framework.response import Response
 from starrp.core.audit import record_audit
 from starrp.core.errors import BusinessError
 from starrp.core.permissions import has_permission_code
-from starrp.core.text import spreadsheet_safe
 from starrp.models.system import AuditLog
 
 MAX_ITEMS = 5000
-DECIMAL_TEXT = re.compile(r"^-?\d+\.\d+$")
 
 
 def bulk_action(label, *, icon="pi pi-bolt", danger=False, confirm="", params=None, permission="update"):
@@ -58,25 +51,16 @@ def _has_field(model, name):
     return any(f.name == name for f in model._meta.fields)
 
 
-def _text(value):
-    if value is None:
-        return ""
-    if isinstance(value, bool):
-        return "Sim" if value else "Não"
-    if isinstance(value, (Decimal, float)):
-        return f"{value}".replace(".", ",")
-    if isinstance(value, (list, tuple)):
-        return ", ".join(_text(v) for v in value)
-    if isinstance(value, dict):
-        return str(value.get("name") or value.get("label") or value.get("id") or "")
-    # Decimal vem do serializer como texto ("25.00"): no Excel BR o separador é vírgula.
-    if isinstance(value, str) and DECIMAL_TEXT.match(value):
-        return value.replace(".", ",")
-    return str(value)
-
-
 class BulkActionsMixin:
     bulk_disabled = ()  # nomes de ações padrão que a view não quer
+
+    def initialize_request(self, request, *args, **kwargs):
+        """Lista só de leitura (`http_method_names` sem post) também exporta, e exportar é um POST em /bulk/. Libera
+        o método só nessa rota: criar continua recusado, e cada ação em massa confere o que a view permite."""
+        mapped = (getattr(self, "action_map", None) or {}).get("post")
+        if mapped == "bulk" and "post" not in self.http_method_names:
+            self.http_method_names = [*self.http_method_names, "post"]
+        return super().initialize_request(request, *args, **kwargs)
 
     # ── Ações padrão ─────────────────────────────────────────────────────────
     @bulk_action("Excluir selecionados", icon="pi pi-trash", danger=True, permission="delete",
@@ -131,23 +115,20 @@ class BulkActionsMixin:
     def bulk_disable(self, request, queryset, params):
         return self._set_flag(request, queryset, "is_enabled", False)
 
-    @bulk_action("Exportar CSV", icon="pi pi-file-export", permission="view")
+    @bulk_action("Exportar", icon="pi pi-download", permission="view")
     def bulk_export(self, request, queryset, params):
-        """CSV com as colunas da tela (`params.columns`: [{key, label}]), separado por ";" para o Excel BR."""
-        columns = params.get("columns") or [{"key": "id", "label": "id"}]
-        if not isinstance(columns, list) or not all(isinstance(c, dict) and isinstance(c.get("key"), str) and isinstance(
-                c.get("map") or {}, dict) for c in columns):
-            raise ValidationError({"columns": "Colunas inválidas."})
+        """As colunas da tela (`params.columns`: [{key, label, type?, map?}]) em planilha: `params.format` = "xlsx" ou
+        "csv" (padrão; ponto e vírgula e vírgula decimal, como o Excel brasileiro abre)."""
+        from starrp.services import list_export
+
+        columns = list_export.clean_columns(params.get("columns"))
+        kind = params.get("format") or "csv"
+        if kind not in list_export.FORMATS:
+            raise ValidationError({"format": "Use csv ou xlsx."})
         rows = self.get_serializer(queryset, many=True).data
-        out = io.StringIO()
-        out.write("﻿")  # BOM: o Excel abre os acentos certos
-        writer = csv.writer(out, delimiter=";")
-        writer.writerow([c.get("label") or c["key"] for c in columns])
-        for row in rows:
-            writer.writerow([spreadsheet_safe(_text((c.get("map") or {}).get(str(row.get(c["key"])), row.get(c["key"]))))
-                             for c in columns])
-        name = f"{getattr(self.model, '__name__', 'dados').lower()}-{timezone.localdate():%Y%m%d}.csv"
-        response = HttpResponse(out.getvalue(), content_type="text/csv; charset=utf-8")
+        name = f"{getattr(self.model, '__name__', 'dados').lower()}-{timezone.localdate():%Y%m%d}.{kind}"
+        build, content_type = list_export.FORMATS[kind]
+        response = HttpResponse(build(columns, rows), content_type=content_type)
         response["Content-Disposition"] = f'attachment; filename="{name}"'
         return response
 
@@ -171,6 +152,9 @@ class BulkActionsMixin:
 
     def _allowed(self, request, meta):
         code = meta["permission"]
+        if code == "view" and "list" in (getattr(self, "action_permissions", None) or {}):
+            listing = self.action_permissions["list"]  # exportar é ver a lista inteira: a mesma permissão dela
+            return listing is None or has_permission_code(request.user, listing)
         if code in {"manage", "view", "create", "update", "delete"}:
             base = getattr(self, "permission_code", None)
             if base is None:

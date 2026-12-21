@@ -1,48 +1,45 @@
-"""Mensagens ao cliente pelas integrações de comunicação: e-mail (SMTP da própria conta) e WhatsApp (StarChats).
+"""Mensagens ao cliente: e-mail e WhatsApp (StarChats).
 
-Três AÇÕES, iguais nos dois canais, cada uma com as regras de título (Integrações → Regras: filial, valor, cliente...):
+O e-mail sai pela integração E-mail (SMTP) da conta; sem ela ativa, pelo e-mail do sistema (`SystemEmail`, o SMTP do
+.env), com o nome da loja e a resposta para o e-mail da conta. Quais e-mails vão é escolha da REGRA DA FILIAL
+(`StoreRule.email_<ação>`, Configurações → Regras das filiais). O WhatsApp liga as ações na própria integração, com as
+regras de título (Integrações → Regras: filial, valor, cliente...).
+
+Três ações de cobrança:
 - `send_charge`: a cobrança (boleto/fatura) acabou de ser gerada → manda ao cliente, com o link e, no e-mail, o PDF;
 - `due_reminder`: lembrete N dias antes do vencimento (campo "Lembrar quantos dias antes");
 - `overdue_notice`: aviso N dias depois do vencimento sem pagamento.
 
 Cada envio vira um `OutboundMessage` (aparece na linha do tempo do título). A chave única do envio automático
-(`<ação>:<parcela>:<vencimento>` ou `send_charge:<cobrança>`) impede mandar o mesmo aviso duas vezes. O texto é
-montado aqui, com os dados do banco; nada vem da tela. "Enviar ao cliente" (manual) manda na hora, sem chave.
+(`<ação>:<parcela>:<vencimento>` ou `send_charge:<cobrança>`) impede mandar o mesmo aviso duas vezes. O texto é o
+que a conta editou (`message_templates`), com os dados do banco; nada vem da tela. "Enviar ao cliente" (manual) manda na hora, sem chave.
 """
 import logging
 from dataclasses import dataclass, field as dc_field
 from datetime import timedelta
 from decimal import Decimal
 
+from django.conf import settings
+from django.core.mail import EmailMultiAlternatives
+from django.core.mail.message import sanitize_address
 from django.db import IntegrityError, transaction
 from django.utils import timezone
-from django.utils.html import escape
 
 from starrp.core.errors import BusinessError
-from starrp.models import (FinancialTitle, Installment, InstallmentCharge, Integration, OutboundMessage, TitleAttachment,
-                           TitleStatus)
-from starrp.services import integrations
+from starrp.models import (Account, FinancialTitle, Installment, InstallmentCharge, Integration, OutboundMessage, StoreRule,
+                           TitleAttachment, TitleStatus)
+from starrp.services import integrations, message_templates
+from starrp.services import rules as store_rules
 from starrp.services.integrations import rules as integration_rules
 
 logger = logging.getLogger(__name__)
 
-SEND_CHARGE, DUE_REMINDER, OVERDUE_NOTICE = "send_charge", "due_reminder", "overdue_notice"
+SEND_CHARGE, DUE_REMINDER, OVERDUE_NOTICE = (
+    message_templates.SEND_CHARGE, message_templates.DUE_REMINDER, message_templates.OVERDUE_NOTICE)
 OPEN = (TitleStatus.OPEN, TitleStatus.PARTIAL)
 #: Anexo maior que isto não vai no e-mail (o link continua no texto).
 MAX_ATTACHMENT = 8 * 1024 * 1024
 
-#: Assunto e texto de cada ação. {cliente}, {descricao}, {parcela}, {valor}, {vencimento}, {loja}.
-TEXTS = {
-    SEND_CHARGE: ("Cobrança: {descricao} — vence em {vencimento}",
-                  "Olá, {cliente}!\n\nSegue a cobrança de {valor} referente a {descricao} (parcela {parcela}), com "
-                  "vencimento em {vencimento}."),
-    DUE_REMINDER: ("Lembrete: {descricao} vence em {vencimento}",
-                   "Olá, {cliente}!\n\nPassando para lembrar que a parcela {parcela} de {descricao}, no valor de {valor}, "
-                   "vence em {vencimento}. Se já pagou, desconsidere esta mensagem."),
-    OVERDUE_NOTICE: ("Parcela em aberto: {descricao}",
-                     "Olá, {cliente}!\n\nAinda não identificamos o pagamento da parcela {parcela} de {descricao}, no valor "
-                     "de {valor}, vencida em {vencimento}. Se já pagou, desconsidere esta mensagem."),
-}
 LABELS = {SEND_CHARGE: "Cobrança enviada", DUE_REMINDER: "Lembrete de vencimento", OVERDUE_NOTICE: "Aviso de atraso"}
 
 
@@ -99,50 +96,118 @@ def _attachments(charge):
     return out
 
 
-def build(purpose, installment, charge=None, to=""):
-    values = variables(installment, charge)
-    subject, body = TEXTS[purpose]
-    subject, body = subject.format(**values), body.format(**values)
-    lines = [body]
-    if values["link"]:
-        lines.append(f"Pague por este link: {values['link']}")
-    lines.append(f"Qualquer dúvida, fale com a gente.\n{values['loja']}")
-    text = "\n\n".join(lines)
-    button = (f'<p><a href="{escape(values["link"])}" style="display:inline-block;padding:10px 18px;border-radius:8px;'
-              f'background:#4f46e5;color:#fff;text-decoration:none;font-weight:600">Pagar agora</a></p>'
-              if values["link"] else "")
-    html = (f'<div style="font-family:Arial,sans-serif;font-size:15px;color:#1f2937;line-height:1.55">'
-            f'{"".join(f"<p>{escape(p)}</p>" for p in body.split(chr(10) + chr(10)))}{button}'
-            f'<p style="color:#6b7280">Qualquer dúvida, fale com a gente.<br>{escape(values["loja"])}</p></div>')
-    return Message(purpose=purpose, to=to, subject=subject[:200], text=text, html=html, variables=values,
-                   customer=installment.title.customer, attachments=[])
+def build(purpose, account, values, *, to="", customer=None):
+    """A mensagem com o texto da conta (ou o padrão) e as variáveis trocadas."""
+    subject, text, html = message_templates.render(account, purpose, values)
+    return Message(purpose=purpose, to=to, subject=subject, text=text, html=html, variables=values, customer=customer)
+
+
+# ── Canais ─────────────────────────────────────────────────────────────────
+
+class SystemEmail:
+    """O e-mail do sistema (SMTP do .env) no lugar da integração E-mail (SMTP), para a conta que não tem a dela.
+
+    Faz o papel da integração e do serviço dela (`dispatch` só usa `recipient` e `deliver`). O remetente é o endereço
+    do sistema com o nome da loja; a resposta vai para o e-mail da conta (vazio: não há para onde responder)."""
+
+    pk = id = SYSTEM = "system"
+    kind = "system_email"
+    messaging = "email"
+    name = "E-mail do sistema"
+    is_system = True
+
+    def __init__(self, account):
+        self.account, self.account_id = account, account.pk
+
+    def recipient(self, customer):
+        return (customer.email or "").strip()
+
+    def sender(self):
+        address = sanitize_address(settings.DEFAULT_FROM_EMAIL, "utf-8")
+        address = address.rsplit("<", 1)[-1].rstrip(">").strip()
+        name = " ".join(str(self.account.name or "").replace('"', "").split())[:80]
+        return f'"{name}" <{address}>' if name else address
+
+    def deliver(self, message):
+        reply = (self.account.email or "").strip()
+        email = EmailMultiAlternatives(subject=message.subject, body=message.text, from_email=self.sender(),
+                                       to=[message.to], reply_to=[reply] if reply else None)
+        email.attach_alternative(message.html, "text/html")
+        for name, content, mime in message.attachments:
+            email.attach(name, content, mime)
+        try:
+            email.send(fail_silently=False)
+        except Exception as error:  # noqa: BLE001 — o motivo fica no registro do envio
+            raise BusinessError(f"E-mail do sistema indisponível ({type(error).__name__}).", code="smtp_down") from None
+        return ""
+
+
+def _account(account):
+    return account if isinstance(account, Account) else Account.objects.get(pk=account)
+
+
+def _messaging(account, pk=None):
+    """Os canais da conta: as integrações de mensagem ativas e, sem uma de e-mail, o e-mail do sistema."""
+    account = _account(account)
+    rows = Integration.all_objects.filter(account=account, is_active=True, deleted_at__isnull=True)
+    out = [row for row in rows if getattr(integrations.REGISTRY.get(row.kind), "messaging", "")]
+    if not any(_channel_of(row) == "email" for row in out):
+        out.append(SystemEmail(account))
+    return [row for row in out if not pk or str(row.pk) == str(pk)]
+
+
+def _channel_of(channel):
+    return channel.messaging if isinstance(channel, SystemEmail) else integrations.REGISTRY[channel.kind].messaging
+
+
+def _service(channel):
+    return channel if isinstance(channel, SystemEmail) else integrations.handler(channel)
+
+
+def email_rule(channel, purpose, store_id, account_id):
+    """No e-mail, a ação vale se a regra da filial a liga (None: o canal não é e-mail, decide a integração)."""
+    if _channel_of(channel) != "email":
+        return None
+    rule = store_rules.of_store("rule", store_id, account_id)
+    return bool(getattr(rule, f"email_{purpose}", False))
+
+
+def does(channel, purpose):
+    """A ação está ligada em algum lugar: no e-mail, em alguma regra de filial; no WhatsApp, na integração."""
+    if _channel_of(channel) == "email":
+        return StoreRule.all_objects.filter(account_id=channel.account_id, deleted_at__isnull=True,
+                                            **{f"email_{purpose}": True}).exists()
+    return integrations.handler(channel).does(purpose)
+
+
+def options(account):
+    """Canais que mandam mensagem ao cliente (o e-mail do sistema entra quando a conta não tem SMTP próprio)."""
+    return [{"id": str(row.pk), "name": row.name, "kind": row.kind, "channel": _channel_of(row)}
+            for row in _messaging(account)]
 
 
 # ── Envio ──────────────────────────────────────────────────────────────────
 
-def _messaging(account, pk=None):
-    rows = Integration.all_objects.filter(account=account, is_active=True, deleted_at__isnull=True)
-    out = [row for row in rows if getattr(integrations.REGISTRY.get(row.kind), "messaging", "")]
-    return [row for row in out if not pk or str(row.pk) == str(pk)]
-
-
-def options(account):
-    """Integrações que mandam mensagem ao cliente (o botão "Enviar ao cliente" só aparece se houver alguma)."""
-    return [{"id": str(row.pk), "name": row.name, "kind": row.kind,
-             "channel": integrations.REGISTRY[row.kind].messaging} for row in _messaging(account)]
-
 
 def send(integration, purpose, installment, *, charge=None, key="", user=None):
-    """Manda UMA mensagem por UMA integração e registra. Devolve o `OutboundMessage` (ou None: já mandada)."""
-    service = integrations.handler(integration)
+    """Manda UMA mensagem de uma parcela por UMA integração. Devolve o `OutboundMessage` (ou None: já mandada)."""
     title = installment.title
-    customer = title.customer
+    return dispatch(integration, purpose, variables(installment, charge), customer=title.customer,
+                    store_id=title.store_id, key=key, user=user,
+                    attachments=lambda: _attachments(charge or _pending_charge(installment)),
+                    installment=installment, charge=charge)
+
+
+def dispatch(integration, purpose, values, *, customer, store_id, key="", user=None, attachments=None, **links):
+    """Manda e registra. `links`: de onde a mensagem nasceu (parcela, cobrança, venda). `key` repetida = já mandada."""
+    service = _service(integration)
     to = service.recipient(customer) if customer is not None else ""
-    message = build(purpose, installment, charge, to)
-    row = OutboundMessage(account_id=installment.account_id, store_id=title.store_id, integration=integration,
-                          channel=service.messaging, purpose=purpose, customer=customer, installment=installment,
-                          charge=charge, to=to[:254], subject=message.subject, body=message.text, key=key,
-                          status=OutboundMessage.Status.PENDING, sent_by=user, created_by=user)
+    message = build(purpose, integration.account, values, to=to, customer=customer)
+    system = isinstance(integration, SystemEmail)
+    row = OutboundMessage(account_id=integration.account_id, store_id=store_id, integration=None if system else integration,
+                          channel=service.messaging, purpose=purpose, customer=customer, to=to[:254],
+                          subject=message.subject, body=message.text, key=key, status=OutboundMessage.Status.PENDING,
+                          sent_by=user, created_by=user, **links)
     try:
         with transaction.atomic():
             row.save()
@@ -151,8 +216,8 @@ def send(integration, purpose, installment, *, charge=None, key="", user=None):
     if not to:
         what = "e-mail" if service.messaging == "email" else "telefone"
         return _finish(row, OutboundMessage.Status.SKIPPED, error=f"cliente sem {what}")
-    if service.messaging == "email":
-        message.attachments = _attachments(charge or _pending_charge(installment))
+    if service.messaging == "email" and attachments is not None:
+        message.attachments = attachments()
     try:
         external = service.deliver(message)
     except BusinessError as error:
@@ -171,8 +236,11 @@ def _finish(row, status, *, error="", external=""):
 
 
 def _allowed(integration, purpose, installment, amount):
-    ctx = integration_rules.title_context(installment.title, amount)
-    return integrations.handler(integration).allows(purpose, ctx)
+    title = installment.title
+    by_store = email_rule(integration, purpose, title.store_id, title.account_id)
+    if by_store is not None:
+        return by_store
+    return integrations.handler(integration).allows(purpose, integration_rules.title_context(title, amount))
 
 
 def charge_created(charge_id):
@@ -196,31 +264,40 @@ def _days(service, name, default):
         return default
 
 
+def _plan(channel, today):
+    """[(ação, vencimento, filtro das parcelas)] do dia. No e-mail, os dias são os da regra de cada filial."""
+    if _channel_of(channel) == "email":
+        out = []
+        for rule in StoreRule.all_objects.filter(account_id=channel.account_id, deleted_at__isnull=True):
+            only = {"title__store__rule": rule}
+            if rule.email_due_reminder:
+                out.append((DUE_REMINDER, today + timedelta(days=min(rule.email_remind_days, 60)), only))
+            if rule.email_overdue_notice:
+                out.append((OVERDUE_NOTICE, today - timedelta(days=max(1, min(rule.email_overdue_days, 60))), only))
+        return out
+    service = integrations.handler(channel)
+    plan = ((DUE_REMINDER, today + timedelta(days=_days(service, "remind_days", 3))),
+            (OVERDUE_NOTICE, today - timedelta(days=max(1, _days(service, "overdue_days", 1)))))
+    return [(purpose, due, {}) for purpose, due in plan if service.does(purpose)]
+
+
 def daily(today=None):
     """Lembretes de vencimento e avisos de atraso do dia, em todas as contas (tarefa diária)."""
     today = today or timezone.localdate()
     sent = 0
-    rows = Integration.all_objects.filter(is_active=True, deleted_at__isnull=True)
-    for integration in rows:
-        cls = integrations.REGISTRY.get(integration.kind)
-        if not getattr(cls, "messaging", "") or not integration.account.is_active:
-            continue
-        service = integrations.handler(integration)
-        plan = ((DUE_REMINDER, today + timedelta(days=_days(service, "remind_days", 3))),
-                (OVERDUE_NOTICE, today - timedelta(days=max(1, _days(service, "overdue_days", 1)))))
-        for purpose, due in plan:
-            if not service.does(purpose):
-                continue
-            parts = (Installment.all_objects.filter(
-                account_id=integration.account_id, due_date=due, status__in=OPEN, deleted_at__isnull=True,
-                title__kind=FinancialTitle.Kind.RECEIVABLE, title__customer__isnull=False,
-                title__deleted_at__isnull=True).exclude(title__status=TitleStatus.CANCELLED)
-                .select_related("title__customer", "title__store"))
-            for part in parts:
-                if part.balance <= 0 or not _allowed(integration, purpose, part, part.balance):
-                    continue
-                sent += bool(send(integration, purpose, part, charge=_pending_charge(part),
-                                  key=f"{purpose}:{part.pk}:{part.due_date:%Y-%m-%d}"))
+    for account in Account.objects.filter(status=Account.Status.ACTIVE):
+        for channel in _messaging(account):
+            for purpose, due, only in _plan(channel, today):
+                parts = (Installment.all_objects.filter(
+                    account_id=account.pk, due_date=due, status__in=OPEN, deleted_at__isnull=True,
+                    title__kind=FinancialTitle.Kind.RECEIVABLE, title__customer__isnull=False,
+                    title__deleted_at__isnull=True, **only).exclude(title__status=TitleStatus.CANCELLED)
+                    .select_related("title__customer", "title__store"))
+                for part in parts:
+                    if part.balance <= 0 or not _allowed(channel, purpose, part, part.balance):
+                        continue
+                    sent += bool(send(channel, purpose, part, charge=_pending_charge(part),
+                                      key=f"{purpose}:{part.pk}:{part.due_date:%Y-%m-%d}"))
     return sent
 
 
@@ -235,8 +312,7 @@ def send_manual(installment, user, integration_pk=None):
         raise BusinessError("Informe o cliente do título para mandar a mensagem.", code="message_customer")
     rows = _messaging(title.account_id, integration_pk)
     if not rows:
-        raise BusinessError("Nenhuma integração de mensagem ativa (Integrações → E-mail (SMTP) ou StarChats).",
-                            code="message_integration")
+        raise BusinessError("Canal de mensagem não encontrado.", code="message_integration")
     purpose = OVERDUE_NOTICE if part.due_date < timezone.localdate() else SEND_CHARGE
     charge = _pending_charge(part)
     return [send(row, purpose, part, charge=charge, user=user) for row in rows]
@@ -252,7 +328,8 @@ def timeline(title):
         how = "e-mail" if row.channel == OutboundMessage.Channel.EMAIL else "WhatsApp"
         note = f"{row.get_status_display()} · {row.to or 'sem destino'}" + (f" · {row.error}" if row.error else "")
         out.append({"id": f"m-{row.pk}", "kind": "message", "installment": str(row.installment_id or ""),
-                    "label": f"{LABELS.get(row.purpose, 'Mensagem')} por {how} ({row.integration.name}) — "
+                    "label": f"{LABELS.get(row.purpose, 'Mensagem')} por {how} "
+                             f"({row.integration.name if row.integration_id else SystemEmail.name}) — "
                              f"parcela {row.installment.number if row.installment_id else '-'}",
                     "tone": tone.get(row.status, "neutral"),
                     "icon": "pi pi-envelope" if row.channel == OutboundMessage.Channel.EMAIL else "pi pi-whatsapp",

@@ -3,14 +3,12 @@ from datetime import timedelta
 from decimal import Decimal
 
 import pytest
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.utils import timezone
 from freezegun import freeze_time
 
-from starrp.core.errors import BusinessError
 from starrp.models import CompetitorPrice, MarketOffer, PriceCheck, PriceSourceToken, Product, ProductVariant
-from starrp.services.market import competitors, matching, pricing, sources, tracker
+from starrp.services.market import matching, pricing, sources, tracker
 
 RULES = pricing.Rules(min_margin=Decimal("20"), band=Decimal("10"), min_competitors=3, match_min=Decimal("85"))
 D = Decimal
@@ -483,32 +481,6 @@ def test_preco_nao_aceita_produto_de_outra_conta_nem_valor_zero(ctx, other):
     assert api.post("/api/v1/competitor-prices/", {"variant": str(mine.pk), "competitor": "X", "price": "0"},
                     format="json").status_code == 400
     assert ctx.client(ctx.user("vend_conc", "seller")).post("/api/v1/competitor-prices/", {"variant": str(mine.pk), "competitor": "X", "price": "10"}, format="json").status_code != 201
-
-
-def test_planilha_entra_pelo_sku_ou_codigo_e_devolve_as_linhas_com_problema(ctx):
-    variant = _variant(ctx)
-    _on(ctx)
-    text = ("Produto;Concorrente;Preço;Data;Link\n"
-            "FONE1;Loja A;R$ 1.100,50;02/11/2026;https://a.com/x\n"
-            "7891234567895;Loja B;1200;;\n"
-            "NAOEXISTE;Loja C;10;;\n"
-            "FONE1;;10;;\n"
-            "FONE1;Loja D;caro;;\n"
-            "FONE1;Loja E;10;ontem;\n")
-    upload = SimpleUploadedFile("precos.csv", text.encode("utf-8"), content_type="text/csv")
-    response = ctx.client().post("/api/v1/competitor-prices/import/", {"file": upload}, format="multipart")
-    assert response.status_code == 200, response.json()
-    body = response.json()
-    assert body["imported"] == 2 and body["products"] == 1 and body["error_count"] == 4
-    assert [e["linha"] for e in body["errors"]] == [4, 5, 6, 7]
-    first = CompetitorPrice.all_objects.get(competitor="Loja A")
-    assert first.price == D("1100.50") and str(first.observed_on) == "2026-11-02" and first.url == "https://a.com/x"
-    assert PriceCheck.all_objects.get(variant=variant).competitors == 2
-
-
-def test_planilha_sem_as_colunas_explica(ctx):
-    with pytest.raises(BusinessError, match="colunas"):
-        competitors.import_sheet(ctx.account, ctx.admin, "x.csv", b"Nome;Valor\nA;10\n")
 
 
 # ── fontes externas (HTTP simulado com o formato real de cada uma) ─────────

@@ -248,6 +248,7 @@ class SettleSerializer(serializers.Serializer):
     amount = serializers.DecimalField(min_value=ZERO, default=ZERO, **Money)
     use_credit = serializers.BooleanField(default=False)
     allow_excess = serializers.BooleanField(default=False)
+    excess_to_next = serializers.BooleanField(default=False)
     interest = serializers.DecimalField(min_value=ZERO, default=0, **Money)
     fine = serializers.DecimalField(min_value=ZERO, default=0, **Money)
     discount = serializers.DecimalField(min_value=ZERO, default=0, **Money)

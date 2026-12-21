@@ -17,31 +17,13 @@ A resposta do modelo roda numa thread à parte (`thread_sensitive=False`): uma c
 não segura as dos outros usuários nem as próximas mensagens deste.
 """
 import asyncio
-import time
 
-from asgiref.sync import sync_to_async
 from channels.db import database_sync_to_async
-from channels.generic.websocket import AsyncJsonWebsocketConsumer
-from django.db import close_old_connections
 
 from starrp.core.permissions import has_permission_code
+from starrp.core.sockets import CLOSE_UNAUTHENTICATED, AuthenticatedConsumer
+from starrp.core.sockets import in_thread as _in_thread
 from starrp.services.cosmos import agent, events, rpc
-
-CLOSE_UNAUTHENTICATED = 4401
-CLOSE_FORBIDDEN = 4403
-
-
-@database_sync_to_async
-def _revoked(user_id, issued):
-    """Senha trocada/redefinida depois que o token saiu (`UserProfile.sessions_revoked_at`, S-12)."""
-    from starrp.models import UserProfile
-
-    revoked = (UserProfile.all_objects.filter(user_id=user_id).exclude(sessions_revoked_at=None)
-               .values_list("sessions_revoked_at", flat=True).first())
-    return revoked is not None and (issued is None or int(issued) < int(revoked.timestamp()))
-
-
-SESSION_RECHECK = 30  # segundos entre uma conferência da sessão no banco e outra
 
 
 @database_sync_to_async
@@ -58,62 +40,21 @@ def _can_use(user):
         clear_current_account()
 
 
-def _in_thread(fn):
-    """Roda `fn` numa thread do pool, com conexão de banco própria e limpa (como uma requisição)."""
-    def run(*args):
-        close_old_connections()
-        try:
-            return fn(*args)
-        finally:
-            close_old_connections()
-    return sync_to_async(run, thread_sensitive=False)
+class CosmosConsumer(AuthenticatedConsumer):
+    async def allowed(self, user):
+        return await _can_use(user)
 
-
-class CosmosConsumer(AsyncJsonWebsocketConsumer):
-    async def _refuse(self, code):
-        """Recusa com o código que o widget entende (4401 = renove o login e volte; 4403 = sem acesso, pare).
-        Fechar ANTES de aceitar vira um 403 no handshake e o navegador só vê 1006: o widget não renovava o
-        cookie e ficava reconectando com o token vencido. Aceitar e fechar na hora não entrega nada."""
-        await self.accept()
-        await self.close(code=code)
-
-    async def connect(self):
-        user = self.scope.get("user")
-        if user is None or not user.is_authenticated:
-            await self._refuse(CLOSE_UNAUTHENTICATED)
-            return
-        if await _revoked(user.pk, self.scope.get("token_iat")):
-            await self._refuse(CLOSE_UNAUTHENTICATED)
-            return
-        if not await _can_use(user):
-            await self._refuse(CLOSE_FORBIDDEN)
-            return
-        self.user_id = user.pk
-        self.checked_at = time.monotonic()
-        params = dict(part.split("=", 1) for part in self.scope.get("query_string", b"").decode().split("&") if "=" in part)
-        self.store_id = params.get("store") or None
-        self.group = events.group(user.pk)
+    async def opened(self):
+        self.store_id = self.param("store")
+        self.group = events.group(self.user_id)
         await self.channel_layer.group_add(self.group, self.channel_name)
         await self.accept()
         await self.send_json({"type": "ready", "enabled": agent.enabled()})
 
     async def disconnect(self, code):
+        await super().disconnect(code)
         if getattr(self, "group", None):
             await self.channel_layer.group_discard(self.group, self.channel_name)
-
-    async def _session_ended(self):
-        """Token vencido ou senha trocada: fecha (o widget renova pelo cookie e reconecta)."""
-        expires = self.scope.get("token_exp")
-        if expires is not None and time.time() >= int(expires):
-            return True
-        if time.monotonic() - getattr(self, "checked_at", 0) < SESSION_RECHECK:
-            return False
-        self.checked_at = time.monotonic()
-        return await _revoked(self.user_id, self.scope.get("token_iat"))
-
-    async def session_revoked(self, message):
-        """`sessions.revoke_all`: fecha na hora as abas abertas do usuário."""
-        await self.close(code=CLOSE_UNAUTHENTICATED)
 
     async def receive_json(self, content, **kwargs):
         kind = content.get("type") if isinstance(content, dict) else None

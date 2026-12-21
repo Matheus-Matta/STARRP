@@ -7,7 +7,7 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from starrp.urls import boards as boards_urls, catalog, finance, hr as hr_urls, operations, platform, sales, stock, system
-from starrp.views import account, agenda, auth, cosmos, hr, pdv, proposals, public_site, reports, reviews, webhooks, wms
+from starrp.views import account, agenda, auth, cosmos, hr, loyalty, pdv, proposals, public_site, reports, reviews, webhooks, wms
 from starrp.views import platform as platform_views
 
 router = DefaultRouter()
@@ -45,6 +45,12 @@ urlpatterns = [
     path("pdv/offline-sales/", pdv.PdvOfflineSaleView.as_view(), name="pdv-offline-sales"),
     path("agenda/feed/", agenda.AgendaFeedView.as_view(), name="agenda-feed"),
     path("account/settings/", account.AccountSettingsView.as_view(), name="account-settings"),
+    path("loyalty/program/", loyalty.LoyaltyProgramView.as_view(), name="loyalty-program"),
+    path("message-templates/", loyalty.MessageTemplateListView.as_view(), name="message-templates"),
+    path("message-templates/<slug:purpose>/", loyalty.MessageTemplateView.as_view(), name="message-template"),
+    path("message-templates/<slug:purpose>/preview/", loyalty.MessageTemplatePreviewView.as_view(),
+         name="message-template-preview"),
+    path("message-templates/<slug:purpose>/test/", loyalty.MessageTemplateTestView.as_view(), name="message-template-test"),
     path("platform/accounts/", platform_views.PlatformAccountsView.as_view(), name="platform-accounts"),
     path("platform/accounts/<uuid:pk>/<str:action>/", platform_views.PlatformAccountActionView.as_view(),
          name="platform-account-action"),

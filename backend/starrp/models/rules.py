@@ -16,7 +16,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 
 from starrp.core.errors import BusinessError, StateConflict
-from starrp.models.base import MoneyField, TenantModel, alive
+from starrp.models.base import MoneyField, PercentField, TenantModel, alive
 
 
 class SharedRule(TenantModel):
@@ -119,6 +119,33 @@ class StoreRule(SharedRule):
         help_text="Permite transformar devolução em crédito na carteira do cliente.",
     )
     print_cancellation_receipt = models.BooleanField(default=False)
+    # Comprovante (não fiscal): o texto da loja no topo e no rodapé, e o saldo de fidelidade do cliente.
+    receipt_header = models.CharField(max_length=200, blank=True, help_text="Linha abaixo dos dados da loja.")
+    receipt_footer = models.TextField(max_length=600, blank=True,
+                                      help_text="Rodapé (política de troca, redes sociais). Vazio = agradecimento padrão.")
+    receipt_show_loyalty = models.BooleanField(default=True, help_text="Mostra cashback, pontos e saldo do cliente.")
+
+    # Crediário próprio (fiado)
+    credit_first_due_days = models.PositiveSmallIntegerField(
+        default=0, validators=[MaxValueValidator(365)], help_text="Dias até a 1ª parcela. 0 = um mês depois da venda.")
+    credit_fine_percent = PercentField(help_text="Multa por atraso (% da parcela, uma vez).")
+    credit_interest_percent = PercentField(help_text="Juros por atraso (% ao mês, proporcional aos dias).")
+    credit_block_overdue = models.BooleanField(
+        default=False, help_text="Não vende no crediário a quem tem parcela vencida.")
+    # E-mails ao cliente: quais saem desta filial. Vão pela integração E-mail (SMTP) da conta; sem ela, pelo e-mail do
+    # sistema (.env), com o nome da loja. O WhatsApp (StarChats) liga os dele na própria integração.
+    email_send_charge = models.BooleanField(default=False, help_text="A cobrança (boleto/fatura) assim que é gerada.")
+    email_due_reminder = models.BooleanField(default=False, help_text="Lembrete da parcela antes do vencimento.")
+    email_remind_days = models.PositiveSmallIntegerField(
+        default=3, validators=[MaxValueValidator(60)], help_text="Dias antes do vencimento. 0 = no dia.")
+    email_overdue_notice = models.BooleanField(default=False, help_text="Aviso da parcela vencida sem pagamento.")
+    email_overdue_days = models.PositiveSmallIntegerField(
+        default=1, validators=[MinValueValidator(1), MaxValueValidator(60)], help_text="Dias depois do vencimento.")
+    email_cashback_earned = models.BooleanField(default=False, help_text="O cashback e os pontos que a compra deu.")
+    email_cashback_expiring = models.BooleanField(default=False, help_text="Lembrete do crédito a vencer (dias em Fidelidade).")
+    email_winback = models.BooleanField(default=False, help_text="Convite a quem ficou sem comprar (dias em Fidelidade).")
+    email_sale_receipt = models.BooleanField(default=False, help_text="O comprovante (não fiscal) da compra.")
+
     # Etiqueta de balança (EAN-13 iniciado em 2): PLU + preço ou peso.
     scale_barcode_mode = models.CharField(max_length=10, choices=ScaleBarcode.choices, blank=True)
     scale_barcode_prefix = models.CharField(max_length=2, default="2")

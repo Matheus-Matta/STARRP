@@ -18,7 +18,7 @@ from starrp.core.secrets import is_secret_field
 
 SKIP = {
     # Já são registro de acontecimento (imutáveis).
-    "AuditLog", "StockMovement", "ScaleReading", "Notification", "PrintJob", "ImportJob",
+    "AuditLog", "StockMovement", "ScaleReading", "Notification", "PrintJob",
     "IdempotencyRecord", "NFeEvent",
     # Conversa com a Cosmos: as falas e os relatórios nunca mudam depois de gravados.
     "CosmosMessage", "CosmosReport", "CosmosAttachment",
@@ -34,8 +34,8 @@ SKIP = {
     "Integration", "IntegrationWebhookEvent",
     # O mesmo no SEO; e o volume de busca, que é dado público trocado todo mês.
     "SeoUsage", "SeoCredential", "KeywordMetric",
-    # A própria tarefa já é o registro: muda a cada lote.
-    "BackgroundTask",
+    # A própria tarefa já é o registro: muda a cada lote. As linhas da planilha somem ao aprovar.
+    "BackgroundTask", "ImportJob", "ImportRow", "ExportPreset",
     # Mudam a cada venda/movimento/sincronização: o histórico está nos movimentos.
     "StockBalance", "BinBalance", "NumberSequence", "DFeSyncState",
     # Sincronização (fila e controle técnico) e cache público de CEP.

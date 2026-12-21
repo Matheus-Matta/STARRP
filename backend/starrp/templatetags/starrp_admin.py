@@ -7,7 +7,7 @@ GROUPS = (
     ("Usuários e acesso", "users-round", {"Group", "User", "Permission", "Role", "UserProfile", "PasswordResetRequest", "FirstAccessState"}),
     ("Plataforma", "settings-2", {"Plan", "Account", "Subscription", "SystemSetting", "Integration", "Store", "Terminal"}),
     ("Catálogo", "package", {"Image", "ProductImage", "Category", "Brand", "Product", "ServiceRule", "KitComponent", "SupplierProduct", "Attribute", "AttributeValue", "ProductVariant", "VariantValue", "ProductBarcode", "ProductVolume", "Tag"}),
-    ("Clientes e fornecedores", "users-round", {"CustomerGroup", "Customer", "CustomerAddress", "Supplier"}),
+    ("Clientes e fornecedores", "users-round", {"CustomerGroup", "Customer", "CustomerAddress", "Supplier", "LoyaltyProgram", "CustomerPoints", "MessageTemplate"}),
     ("Regras e logística", "truck", {"StoreRule", "LogisticsRule", "StockRule", "FreightTable", "FreightZipRange", "ZipCoordinate", "ZipDistance", "MetafieldDefinition", "Warehouse", "StorageBin"}),
     ("Promoções", "star", {"DiscountTable", "Promotion", "PromotionProduct", "Coupon", "CouponRedemption"}),
     ("Vendas e caixa", "shopping-cart", {"Sale", "SaleItem", "Commission", "SaleAddress", "SaleReturn", "SaleReturnItem", "CustomerCredit", "PaymentMethod", "Payment", "CashRegister", "CashSession", "CashMovement", "CashDiscrepancy"}),
@@ -20,7 +20,7 @@ GROUPS = (
     ("Cosmos", "message-square-text", {"CosmosConversation", "CosmosMessage", "CosmosAction", "CosmosAttachment", "CosmosReport", "CosmosFinding", "CosmosUsage"}),
     ("Mercado e SEO", "trending-up", {"PriceSourceToken", "PriceUsage", "PriceCheck", "MarketOffer", "CompetitorPrice", "SeoCredential", "SeoUsage", "KeywordMetric", "SeoCheck"}),
     ("Sincronização", "plug", {"SyncNode", "SyncEvent", "SyncRun", "SyncConflict", "SyncDiscard", "SyncDirty", "SyncFileTransfer", "SyncEnrollmentTicket"}),
-    ("Sistema", "settings-2", {"AuditLog", "IdempotencyRecord", "NumberSequence", "Notification", "ImportJob", "BackgroundTask", "BlacklistedToken", "OutstandingToken"}),
+    ("Sistema", "settings-2", {"AuditLog", "IdempotencyRecord", "NumberSequence", "Notification", "ImportJob", "ImportRow", "ExportPreset", "BackgroundTask", "BlacklistedToken", "OutstandingToken"}),
 )
 
 

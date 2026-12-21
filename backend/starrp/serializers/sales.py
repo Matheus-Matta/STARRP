@@ -67,6 +67,8 @@ class SaleSerializer(TenantSerializer):
     shipping_address_detail = serializers.SerializerMethodField()
     addresses = serializers.SerializerMethodField(help_text="Endereços do pedido: entrega e cobrança (herdados do cliente).")
     invoices = serializers.SerializerMethodField(help_text="Notas fiscais do pedido, a principal primeiro.")
+    loyalty = serializers.SerializerMethodField(help_text="Cashback e pontos desta compra e o saldo do cliente.")
+    receipt = serializers.SerializerMethodField(help_text="Textos do comprovante (regra da filial).")
 
     class Meta:
         model = Sale
@@ -87,6 +89,14 @@ class SaleSerializer(TenantSerializer):
     def get_store_credit_refund_allowed(self, obj) -> bool:
         return bool(obj.store.rule.allow_store_credit_refund)
 
+    def get_loyalty(self, obj) -> dict | None:
+        from starrp.services import loyalty
+
+        return loyalty.of_sale(obj)
+
+    def get_receipt(self, obj) -> dict:
+        rule = obj.store.rule
+        return {"header": rule.receipt_header, "footer": rule.receipt_footer, "show_loyalty": rule.receipt_show_loyalty}
 
     def get_addresses(self, obj) -> dict:
         from starrp.services import sale_addresses

@@ -8,7 +8,7 @@ from starrp.core.serializers import TenantPrimaryKeyField, TenantSerializer, Who
 from starrp.core.text import only_digits
 from starrp.models import (
     Asset, AssetDisposal, AssetMovement, AuditLog, Brand, Category, Coupon, DiscountTable, FiscalConfig, FiscalProfile,
-    FiscalSeries, ImportJob, InboundNFe, InboundNFeItem, Integration, Invoice, InvoiceItem, NFeEvent, NFeIssue,
+    FiscalSeries, InboundNFe, InboundNFeItem, Integration, Invoice, InvoiceItem, NFeEvent, NFeIssue,
     Notification, Plan, Printer, PrintJob, Product, Promotion, PromotionProduct, Scale, ScaleReading, Store,
     Subscription, SyncConflict, SyncEvent, SyncNode, SyncRun,
 )
@@ -361,9 +361,6 @@ class AuditLogSerializer(TenantSerializer):
             data["changes"] = {**changes, "fields": visible_changes(changes["fields"], instance.entity, request.user)}
         return data
 NotificationSerializer = tenant_serializer(Notification, read_only=("read_at",))
-ImportJobSerializer = tenant_serializer(
-    ImportJob, read_only=("status", "total", "created_count", "updated_count", "errors", "finished_at")
-)
 
 
 # Plataforma e sincronização (somente leitura na API da conta)

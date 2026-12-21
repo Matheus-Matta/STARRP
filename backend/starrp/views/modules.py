@@ -10,7 +10,7 @@ from starrp.core.permissions import IsAccountAdmin
 from starrp.core.viewsets import ReadOnlyTenantViewSet, TenantViewSet
 from starrp.models import (
     Asset, AssetDisposal, AssetMovement, AuditLog, Coupon, DiscountTable, FiscalProfile,
-    ImportJob, Integration, NFeEvent, NFeIssue, Notification, Printer, PrintJob,
+    Integration, NFeEvent, NFeIssue, Notification, Printer, PrintJob,
     Promotion, PromotionProduct, Scale, ScaleReading, SyncConflict, SyncEvent, SyncNode, SyncRun,
 )
 from starrp.models.platform import Module
@@ -81,8 +81,6 @@ PrintJobViewSet = crud("PrintJobViewSet", PrintJob, s.PrintJobSerializer, "devic
 
 AuditLogViewSet = crud("AuditLogViewSet", AuditLog, s.AuditLogSerializer, "users", base=ReadOnlyTenantViewSet,
                        filterset_fields=["entity", "object_id", "action", "actor"], audit=False)
-ImportJobViewSet = crud("ImportJobViewSet", ImportJob, s.ImportJobSerializer, "settings",
-                        http_method_names=["get", "head", "options"])  # nada processa uma importação criada por aqui
 
 
 class NotificationViewSet(TenantViewSet):

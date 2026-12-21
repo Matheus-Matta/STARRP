@@ -11,12 +11,14 @@ from datetime import timedelta
 from decimal import ROUND_DOWN, Decimal
 
 from django.db import transaction
-from django.db.models import DecimalField, ExpressionWrapper, F, Q, Sum
+from django.db.models import DecimalField, ExpressionWrapper, F, Min, Q, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from starrp.core.errors import BusinessError, StateConflict
-from starrp.models import FinancialTitle, FinancialTransaction, Installment, InstallmentSettlement, PaymentMethod, TitleStatus
+from starrp.models import (
+    FinancialTitle, FinancialTransaction, Installment, InstallmentCharge, InstallmentSettlement, PaymentMethod, TitleStatus,
+)
 
 ZERO = Decimal("0")
 
@@ -154,11 +156,16 @@ def receivable_from_payment(payment, user=None):
     if method.kind in (PaymentMethod.Kind.INSTALLMENT_PLAN, PaymentMethod.Kind.BANK_SLIP):
         if sale.customer_id is None:
             raise BusinessError("Venda a prazo exige cliente identificado.", code="customer_required")
+        # O crediário da loja segue a regra da filial (1º vencimento, multa e juros); boleto não é fiado.
+        own, terms, today = method.kind == PaymentMethod.Kind.INSTALLMENT_PLAN, sale.store.rule, timezone.localdate()
+        first_due = (today + timedelta(days=terms.credit_first_due_days) if own and terms.credit_first_due_days
+                     else add_months(today, 1))
         return create_title(
             store=sale.store, kind=FinancialTitle.Kind.RECEIVABLE, description=f"Venda {sale.number} - {method.name}",
             total=payment.amount, installments=payment.installments or 1,
-            first_due=add_months(timezone.localdate(), 1), customer=sale.customer, user=user,
-            sale=sale, payment=payment, category_key="sales",
+            first_due=first_due, customer=sale.customer, user=user, sale=sale, payment=payment, category_key="sales",
+            fine_percent=terms.credit_fine_percent if own else ZERO,
+            interest_percent=terms.credit_interest_percent if own else ZERO,
         )
     if method.settlement_days:
         net = (payment.amount * (100 - payment.fee_rate) / 100).quantize(CENTS)
@@ -177,6 +184,14 @@ def open_receivables(customer):
         status__in=[TitleStatus.OPEN, TitleStatus.PARTIAL],
     ).aggregate(t=Sum(OPEN_BALANCE))
     return total["t"] or Decimal("0")
+
+
+def overdue_since(customer):
+    """O vencimento mais antigo em aberto já passado (None = em dia)."""
+    return Installment.all_objects.filter(
+        title__customer=customer, title__kind=FinancialTitle.Kind.RECEIVABLE, title__deleted_at__isnull=True,
+        deleted_at__isnull=True, status__in=[TitleStatus.OPEN, TitleStatus.PARTIAL], due_date__lt=timezone.localdate(),
+    ).aggregate(d=Min("due_date"))["d"]
 
 
 def _refresh_title(title):
@@ -239,12 +254,15 @@ def party_credits(customer_ids=(), supplier_ids=()):
 
 @transaction.atomic
 def settle(installment, financial_account, amount, user, *, interest=0, fine=0, discount=0, date=None,
-           use_credit=False, allow_excess=False):
+           use_credit=False, allow_excess=False, excess_to_next=False):
     """Baixa da parcela.
 
     - `use_credit`: paga (até o saldo) com o crédito da parte; o resto, se houver, sai/entra na conta;
     - `allow_excess`: valor acima do saldo quita a parcela e o que passou vira crédito da parte
-      (lançamento avulso com o cliente/fornecedor, sem categoria: não é receita nem despesa).
+      (lançamento avulso com o cliente/fornecedor, sem categoria: não é receita nem despesa);
+    - `excess_to_next`: antes de virar crédito, o que passou abate as próximas parcelas do MESMO título, na ordem do
+      vencimento (3 × R$ 100, paga R$ 150 na 1ª: a 2ª fica em R$ 50). Parcela com cobrança aguardando (boleto) fica de
+      fora: o boleto continuaria valendo pelo valor cheio.
     """
     part = Installment.all_objects.select_for_update().get(pk=installment.pk)
     if part.status in (TitleStatus.PAID, TitleStatus.CANCELLED):
@@ -272,10 +290,18 @@ def settle(installment, financial_account, amount, user, *, interest=0, fine=0, 
         part.credit_used += credit
         part.paid_amount += credit
     excess = ZERO
+    following = []
     if amount > part.balance:
-        if not (allow_excess and party):
-            raise BusinessError(f"Valor deve estar entre 0,01 e {part.balance}.")
         excess = amount - part.balance
+        left = excess
+        for other in _next_installments(part) if excess_to_next else ():
+            if left <= 0:
+                break
+            following.append((other, min(left, other.balance)))
+            left -= following[-1][1]
+        if left > 0 and not (allow_excess and party):
+            owed = part.balance + excess - left
+            raise BusinessError(f"Valor deve estar entre 0,01 e {owed}.")
     if amount < 0 or (amount == 0 and credit == 0):
         raise BusinessError(f"Valor deve estar entre 0,01 e {part.balance}.")
     if amount > 0 and financial_account is None:
@@ -295,6 +321,9 @@ def settle(installment, financial_account, amount, user, *, interest=0, fine=0, 
             amount=settled, date=paid_at, description=f"Baixa: {title.description} ({part.number})",
             category=title.category, installment=part, operator=user, created_by=user,
         )
+    for other, value in following:
+        settle(other, financial_account, value, user, date=paid_at)
+        excess -= value
     if excess > 0:
         FinancialTransaction.all_objects.create(
             account_id=part.account_id, financial_account=financial_account, kind=in_out, amount=excess, date=paid_at,
@@ -303,6 +332,17 @@ def settle(installment, financial_account, amount, user, *, interest=0, fine=0, 
         )
     _refresh_title(title)
     return part
+
+
+def _next_installments(part):
+    """As outras parcelas em aberto do título, na ordem do vencimento: primeiro as que vencem depois desta."""
+    rows = (Installment.all_objects.select_for_update(of=("self",))
+            .filter(title_id=part.title_id, deleted_at__isnull=True, status__in=[TitleStatus.OPEN, TitleStatus.PARTIAL])
+            .exclude(pk=part.pk).exclude(pk__in=InstallmentCharge.all_objects.filter(
+                installment__title_id=part.title_id, status=InstallmentCharge.Status.PENDING,
+                deleted_at__isnull=True).values("installment")))
+    key = (part.due_date, part.number)
+    return sorted((r for r in rows if r.balance > 0), key=lambda r: ((r.due_date, r.number) < key, r.due_date, r.number))
 
 
 @transaction.atomic

@@ -1,5 +1,8 @@
 """E-mail (SMTP) da própria conta: as cobranças, lembretes e avisos ao cliente saem do e-mail da empresa.
 
+Quais e-mails vão não se escolhe aqui: é a regra da filial (Configurações → Regras das filiais → E-mails ao cliente).
+Sem esta integração ativa, os mesmos e-mails saem pelo e-mail do sistema (`customer_messages.SystemEmail`).
+
 É o servidor de e-mail da CONTA (Gmail/Google Workspace, Outlook, Zoho, o da hospedagem...). Os avisos do sistema aos
 usuários NÃO passam por aqui: saem pelo SMTP da plataforma (.env).
 
@@ -16,7 +19,6 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from starrp.core.errors import BusinessError
 
 from .base import SMTP_PORTS, CheckResult, Field, IntegrationType, public_host, register
-from .messaging import PURPOSES, WHEN_FIELDS
 
 SECURITY = (("starttls", "STARTTLS (porta 587)"), ("ssl", "SSL/TLS (porta 465)"))
 
@@ -25,7 +27,8 @@ SECURITY = (("starttls", "STARTTLS (porta 587)"), ("ssl", "SSL/TLS (porta 465)")
 class EmailSmtp(IntegrationType):
     key = "email_smtp"
     label = "E-mail (SMTP)"
-    description = "Manda as cobranças, os lembretes de vencimento e os avisos de atraso do e-mail da sua empresa."
+    description = ("Manda os e-mails ao cliente (cobrança, lembretes, cashback, comprovante) do e-mail da sua empresa. "
+                   "Quais vão: Configurações → Regras das filiais. Sem esta integração, saem pelo e-mail do sistema.")
     category = "Comunicação"
     icon = "pi pi-envelope"
     messaging = "email"
@@ -41,9 +44,7 @@ class EmailSmtp(IntegrationType):
         Field("from_email", "E-mail do remetente", "email", required=True, placeholder="financeiro@suaempresa.com.br"),
         Field("from_name", "Nome do remetente", placeholder="Financeiro - Sua Empresa"),
         Field("reply_to", "Responder para", "email", help="Vazio = o próprio remetente."),
-        *WHEN_FIELDS,
     )
-    purposes = PURPOSES
 
     @classmethod
     def normalize(cls, values):

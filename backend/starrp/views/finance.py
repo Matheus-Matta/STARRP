@@ -305,7 +305,7 @@ class InstallmentViewSet(FinanceView, TenantViewSet):
         installment = self.get_object()
         self.check_writable(installment.title)
         rows = customer_messages.send_manual(installment, request.user, request.data.get("integration") or None)
-        return Response([{"integration": str(r.integration_id), "channel": r.channel, "status": r.status, "to": r.to,
+        return Response([{"integration": str(r.integration_id or "system"), "channel": r.channel, "status": r.status, "to": r.to,
                           "error": r.error} for r in rows if r is not None])
 
     @action(detail=True, methods=["post"], url_path="charge-document")

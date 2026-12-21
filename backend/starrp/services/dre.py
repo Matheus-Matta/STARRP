@@ -26,7 +26,7 @@ from decimal import Decimal
 from django.db.models import DecimalField, ExpressionWrapper, F, Q, Sum
 
 from starrp.models import (
-    CashSession, Commission, FinancialCategory, FinancialTitle, FinancialTransaction, Installment, InstallmentSettlement, Payment,
+    CashSession, Commission, CustomerCredit, FinancialCategory, FinancialTitle, FinancialTransaction, Installment, InstallmentSettlement, Payment,
     SaleItem,
     SaleReturn, SaleReturnItem, StockMovement, TitleStatus,
 )
@@ -171,6 +171,17 @@ def _stock_losses(account, store, start, end):
     return _sum(moves.filter(quantity__lt=0), "total_cost") - _sum(moves.filter(quantity__gt=0), "total_cost")
 
 
+def _loyalty(account, store, start, end):
+    """Cashback e pontos trocados que viraram crédito, menos o que expirou: a venda paga com esse crédito entra cheia na
+    receita, então o benefício é despesa quando é dado. Pontos e expiração são da rede (sem filial)."""
+    kinds = CustomerCredit.Kind
+    rows = CustomerCredit.all_objects.filter(account=account, deleted_at__isnull=True, created_at__range=(start, end))
+    total = _sum(_scoped(rows.filter(kind=kinds.CASHBACK), store, "sale__store"), "amount")
+    if store is None and get_allowed_store_ids() is None:
+        total += _sum(rows.filter(kind__in=(kinds.POINTS, kinds.EXPIRATION)), "amount")
+    return total
+
+
 def build(account, store, params):
     """Os números da EMPRESA (quem vê o financeiro vê o resultado inteiro): o recorte "só as minhas vendas" do
     vendedor deixaria a receita pela metade com as despesas inteiras (R5-16)."""
@@ -216,6 +227,7 @@ def _build(account, store, params):
     expenses = _expenses(account, store, start, end)
     expenses += [{"category": name, "amount": value} for name, value in (
         ("Juros e multas pagos", paid), ("Descontos concedidos", given),
+        ("Cashback e pontos dos clientes", _loyalty(account, store, start, end)),
         ("Perdas e consumo de estoque", _stock_losses(account, store, start, end))) if value]
     expenses_total = sum((line["amount"] for line in expenses), ZERO)
     result = gross_profit - card_fees - commissions + cash_diff - expenses_total

@@ -35,16 +35,16 @@ def revoked_at(user, profile):
 
 
 def _close_sockets(user):
-    """WebSocket da Cosmos aberto com a senha antiga fecha na hora (rodada 1, P-9)."""
+    """WebSocket aberto com a senha antiga (Cosmos, importação) fecha na hora (rodada 1, P-9)."""
     from asgiref.sync import async_to_sync
     from channels.layers import get_channel_layer
 
-    from starrp.services.cosmos import events
+    from starrp.core.sockets import session_group
 
     layer = get_channel_layer()
     if layer is None:
         return
     try:
-        async_to_sync(layer.group_send)(events.group(user.pk), {"type": "session.revoked"})
+        async_to_sync(layer.group_send)(session_group(user.pk), {"type": "session.revoked"})
     except Exception:  # noqa: BLE001 — sem camada de canais: a próxima mensagem do socket confere sozinha
         pass

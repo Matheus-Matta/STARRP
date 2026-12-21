@@ -8,7 +8,7 @@ from unittest import mock
 import pytest
 from django.core import mail
 
-from starrp.models import Installment, Integration, Notification, OutboundMessage, UserProfile
+from starrp.models import Installment, Integration, Notification, OutboundMessage, StoreRule, UserProfile
 from starrp.services import customer_messages, notifications
 from starrp.services.integrations import handler
 from starrp.tests.test_charges_asaas import FakeAsaas, _charge, fin  # noqa: F401 — fixture
@@ -26,7 +26,13 @@ def public_dns():
         yield
 
 
+def email_on(ctx, purposes, **days):
+    """Os e-mails ao cliente se ligam na regra da filial (todas as regras da conta)."""
+    StoreRule.all_objects.filter(account=ctx.account).update(**{f"email_{p}": True for p in purposes}, **days)
+
+
 def _smtp(ctx, rules=None, purposes=ALL):
+    email_on(ctx, purposes)
     return Integration.all_objects.create(
         account=ctx.account, kind="email_smtp", name="E-mail", is_active=True,
         fields={"host": "smtp.example.com", "port": "587", "security": "starttls", "username": "fin@loja.com",
@@ -91,8 +97,9 @@ def test_cobranca_gerada_vai_por_email_com_pdf_uma_vez(fin, django_capture_on_co
     assert message["label"].startswith("Cobrança enviada por e-mail") and message["tone"] == "success"
 
 
-def test_regra_da_acao_segura_o_envio(fin, django_capture_on_commit_callbacks):  # noqa: F811
-    _smtp(fin, rules={"send_charge": {"min_amount": "500"}, "due_reminder": {}, "overdue_notice": {}})
+def test_email_desligado_na_regra_da_filial_nao_vai(fin, django_capture_on_commit_callbacks):  # noqa: F811
+    _smtp(fin, purposes=["due_reminder"])  # a ação ligada na integração não conta: quem decide é a regra da filial
+    Integration.all_objects.filter(kind="email_smtp").update(purposes=ALL, rules={p: {} for p in ALL})
     api = fin.client()
     parts = _title(api, fin.customer)
     with django_capture_on_commit_callbacks(execute=True):
@@ -100,13 +107,44 @@ def test_regra_da_acao_segura_o_envio(fin, django_capture_on_commit_callbacks): 
     assert mail.outbox == [] and not OutboundMessage.all_objects.exists()
 
 
-def test_acao_sem_regras_salvas_nao_manda(fin, django_capture_on_commit_callbacks):  # noqa: F811
-    _smtp(fin, rules={})
+def test_sem_smtp_da_conta_sai_pelo_email_do_sistema(fin, django_capture_on_commit_callbacks, settings):  # noqa: F811
+    settings.DEFAULT_FROM_EMAIL = "Starrp <avisos@starrp.com.br>"
+    fin.account.email = "contato@loja.com"
+    fin.account.save(update_fields=["email"])
+    email_on(fin, ["send_charge"])
     api = fin.client()
     parts = _title(api, fin.customer)
     with django_capture_on_commit_callbacks(execute=True):
-        _charge(api, parts[0], FakeAsaas())
-    assert mail.outbox == []
+        assert _charge(api, parts[0], FakeAsaas()).status_code == 200
+    sent = mail.outbox[0]
+    assert len(mail.outbox) == 1 and sent.to == ["bia@example.com"]
+    assert sent.from_email == f'"{fin.account.name}" <avisos@starrp.com.br>' and sent.reply_to == ["contato@loja.com"]
+    assert [name for name, _content, _mime in sent.attachments] == ["boleto-parcela-1-pay_1.pdf"]
+    row = OutboundMessage.all_objects.get()
+    assert (row.status, row.integration_id, row.channel) == ("sent", None, "email")
+    assert customer_messages.charge_created(row.charge_id) == 0 and len(mail.outbox) == 1  # a chave segura também aqui
+    events = api.get(f"{T}{row.installment.title_id}/activity/").json()["events"]
+    assert "(E-mail do sistema)" in next(e for e in events if e["kind"] == "message")["label"]
+
+
+def test_smtp_da_conta_tira_o_email_do_sistema(fin):  # noqa: F811
+    assert [o["id"] for o in fin.client().get(f"{I}message-options/").json()] == ["system"]
+    _smtp(fin)
+    assert [o["kind"] for o in fin.client().get(f"{I}message-options/").json()] == ["email_smtp"]
+    Integration.all_objects.filter(kind="email_smtp").update(is_active=False)
+    assert [o["id"] for o in fin.client().get(f"{I}message-options/").json()] == ["system"]
+
+
+def test_cada_filial_liga_os_seus_emails_e_os_dias(fin):  # noqa: F811
+    from starrp.models import Store
+
+    _title(fin.client(), fin.customer)  # parcelas em 10/01 e 10/02/2027, na filial padrão
+    StoreRule.all_objects.filter(pk=fin.store.rule_id).update(email_due_reminder=True, email_remind_days=5)
+    other = StoreRule.all_objects.create(account=fin.account, name="Quiosque", email_due_reminder=False)
+    assert customer_messages.daily(date(2027, 1, 7)) == 0  # 3 dias antes: a regra diz 5
+    assert customer_messages.daily(date(2027, 1, 5)) == 1 and mail.outbox[0].to == ["bia@example.com"]
+    Store.all_objects.filter(pk=fin.store.pk).update(rule=other)  # a filial passou para a regra sem lembrete
+    assert customer_messages.daily(date(2027, 2, 5)) == 0
 
 
 def test_lembrete_e_atraso_saem_uma_vez_no_dia_certo(fin):  # noqa: F811
@@ -186,14 +224,12 @@ def test_starchats_sem_modelo_registra_a_falha(fin):  # noqa: F811
     assert r.json()[0]["status"] == "failed" and "modelo" in r.json()[0]["error"]
 
 
-def test_enviar_ao_cliente_exige_parcela_aberta_e_integracao(fin):  # noqa: F811
+def test_enviar_ao_cliente_sem_integracao_vai_pelo_email_do_sistema(fin):  # noqa: F811
     api = fin.client()
     parts = _title(api, fin.customer)
-    r = api.post(f"{I}{parts[0]['id']}/notify/", {}, format="json")
-    assert r.status_code == 422 and "Nenhuma integração de mensagem" in r.json()["error"]["message"]
-    assert api.get(f"{I}message-options/").json() == []
-    _smtp(fin)
-    assert [o["channel"] for o in api.get(f"{I}message-options/").json()] == ["email"]
+    r = api.post(f"{I}{parts[0]['id']}/notify/", {}, format="json")  # o botão não depende da regra da filial
+    assert r.status_code == 200 and r.json()[0]["status"] == "sent" and len(mail.outbox) == 1
+    assert api.post(f"{I}{parts[0]['id']}/notify/", {"integration": "outra"}, format="json").status_code == 422
 
 
 # ── Segurança: o servidor só conecta em endereço público ─────────────────────

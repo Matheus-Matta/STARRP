@@ -53,7 +53,7 @@ def test_impressora_fila(ctx, other):
     r = ctx.client().post(V + "/devices/print-jobs/", {"printer": str(p.pk), "kind": "receipt", "payload": {}}, format="json")
     assert r.status_code == 400
     s = ctx.user("sel", "seller")
-    for u in ("devices/printers", "devices/print-jobs", "devices/scales", "assets", "imports", "audit-logs", "integrations"):
+    for u in ("devices/printers", "devices/print-jobs", "devices/scales", "assets", "audit-logs", "integrations"):
         r = ctx.client(s).post(f"{V}/{u}/", {}, format="json")
         assert r.status_code in (403, 405), (u, r.status_code)
 

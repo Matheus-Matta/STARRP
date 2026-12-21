@@ -269,8 +269,8 @@ def test_metafield_lixo(ctx, meta):
     assert api.patch(f"{V}/catalog/products/{v.product_id}/", {"tags": ["x" * 5000, "", None, 1]}, format="json").status_code < 500
 
 
-# 14. importacao que ninguem processa
-def test_import(ctx):
-    api = ctx.client()
-    r = api.post(V + "/imports/", {"resource": "products", "rows": [{"name": "A"}]}, format="json")
-    assert r.status_code >= 400 or ImportJob.all_objects.get(pk=r.json()["id"]).status != "queued"
+# 14. importacao sem planilha, ou de cadastro que nao existe, nao fica parada na lista
+@pytest.mark.parametrize("resource", ["products", "sales", "", None])
+def test_import(ctx, resource):
+    r = ctx.client().post(V + "/imports/", {"resource": resource, "rows": [{"name": "A"}]}, format="json")
+    assert r.status_code in (400, 422) and not ImportJob.all_objects.exists()

@@ -29,7 +29,10 @@ PRICE_FIELDS = ("price_tracking_enabled", "price_tracking_hours", "price_min_mar
                 "price_match_min")
 TRACKING_HOURS = (6, 12, 24, 72, 168)
 PDV_FIELDS = ("require_open_cash_session", "cash_closing_tolerance", "require_seller", "auto_print_receipt",
-              "print_cancellation_receipt", "require_payment_reference", "pdv_auto_lock", "pdv_lock_minutes")
+              "print_cancellation_receipt", "require_payment_reference", "pdv_auto_lock", "pdv_lock_minutes",
+              "allow_store_credit_refund", "receipt_header", "receipt_footer", "receipt_show_loyalty",
+              "credit_first_due_days", "credit_block_overdue")
+CREDIT_PERCENTS = ("credit_fine_percent", "credit_interest_percent")
 
 
 class AccountSection(serializers.Serializer):
@@ -50,6 +53,16 @@ class PdvSection(serializers.Serializer):
     require_payment_reference = serializers.BooleanField(required=False)
     pdv_auto_lock = serializers.BooleanField(required=False)
     pdv_lock_minutes = serializers.IntegerField(min_value=1, max_value=120, required=False)
+    allow_store_credit_refund = serializers.BooleanField(required=False)
+    receipt_header = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    receipt_footer = serializers.CharField(max_length=600, required=False, allow_blank=True)
+    receipt_show_loyalty = serializers.BooleanField(required=False)
+    credit_first_due_days = serializers.IntegerField(min_value=0, max_value=365, required=False)
+    credit_fine_percent = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=Decimal("0"),
+                                                   max_value=Decimal("100"), required=False)
+    credit_interest_percent = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=Decimal("0"),
+                                                       max_value=Decimal("100"), required=False)
+    credit_block_overdue = serializers.BooleanField(required=False)
 
 
 class StockSection(serializers.Serializer):
@@ -115,7 +128,8 @@ class AccountSettingsView(APIView):
         return {
             "account": {**{f: getattr(account, f) for f in ("name", "document", "email", "phone", "timezone")},
                         "logo_url": account.logo.file.url if account.logo_id else None},
-            "pdv": {**{f: getattr(pdv, f) for f in PDV_FIELDS}, "cash_closing_tolerance": str(pdv.cash_closing_tolerance),
+            "pdv": {**{f: getattr(pdv, f) for f in PDV_FIELDS}, **{f: str(getattr(pdv, f)) for f in CREDIT_PERCENTS},
+                    "cash_closing_tolerance": str(pdv.cash_closing_tolerance),
                     "rule_name": pdv.name, "stores_using": pdv.stores_using().count()},
             "stock": {f: getattr(stock, f) for f in ("picking_strategy", "expiry_warning_days", "block_expired",
                                                      "allow_negative_stock", "fifo_by_entry")},

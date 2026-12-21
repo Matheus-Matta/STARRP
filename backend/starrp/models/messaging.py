@@ -22,7 +22,9 @@ class OutboundMessage(StoreModel):
         FAILED = "failed", "Falhou"
         SKIPPED = "skipped", "Não enviada"
 
-    integration = models.ForeignKey("starrp.Integration", related_name="+", on_delete=models.PROTECT)
+    # Vazio: saiu pelo e-mail do sistema (a conta sem a integração E-mail (SMTP) ativa).
+    integration = models.ForeignKey("starrp.Integration", null=True, blank=True, related_name="+",
+                                    on_delete=models.PROTECT)
     channel = models.CharField(max_length=10, choices=Channel.choices)
     purpose = models.CharField(max_length=40, help_text="A ação da integração (send_charge, due_reminder...).")
     customer = models.ForeignKey("starrp.Customer", null=True, blank=True, related_name="+", on_delete=models.SET_NULL)
@@ -30,6 +32,7 @@ class OutboundMessage(StoreModel):
                                     on_delete=models.SET_NULL)
     charge = models.ForeignKey("starrp.InstallmentCharge", null=True, blank=True, related_name="+",
                                on_delete=models.SET_NULL)
+    sale = models.ForeignKey("starrp.Sale", null=True, blank=True, related_name="+", on_delete=models.SET_NULL)
     to = models.CharField(max_length=254, blank=True, help_text="E-mail ou telefone do envio.")
     subject = models.CharField(max_length=200, blank=True)
     body = models.TextField(blank=True)
@@ -46,6 +49,9 @@ class OutboundMessage(StoreModel):
         constraints = [
             models.UniqueConstraint(fields=["integration", "key"], condition=alive() & ~models.Q(key=""),
                                     name="uniq_outbound_message_key"),
+            models.UniqueConstraint(fields=["account", "key"],
+                                    condition=alive(integration__isnull=True) & ~models.Q(key=""),
+                                    name="uniq_outbound_system_key"),
         ]
         indexes = [models.Index(fields=["account", "installment", "created_at"], name="outmsg_inst_idx")]
 

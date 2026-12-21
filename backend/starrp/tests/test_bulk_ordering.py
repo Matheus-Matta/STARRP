@@ -1,5 +1,8 @@
 """Ações em massa (estilo Django admin) e ordenação por qualquer coluna da lista."""
+import io
 from decimal import Decimal
+
+from openpyxl import load_workbook
 
 from starrp.models import AuditLog, Category, FiscalProfile, Product, ProductVariant
 
@@ -93,3 +96,31 @@ def test_ordena_por_coluna_calculada_e_recusa_coluna_desconhecida(ctx):
     assert by_name[0] in {"Arroz", "Açúcar"} and by_name[-1] == "Feijão"
     assert by_sku == ["FEJ", "ARZ", "ACU"]
     assert wrong.status_code == 400
+
+
+def test_exporta_em_excel_com_o_tipo_de_cada_coluna_e_sem_formula(ctx):
+    ctx.product(name="=1+1", sku="EVIL", price="25.00")
+    columns = [{"key": "name", "label": "Produto"}, {"key": "price", "label": "Preço", "type": "money"}]
+    body = {"action": "export", "all": True, "params": {"format": "xlsx", "columns": columns}}
+
+    response = ctx.client().post(f"{PRODUCTS}bulk/", body, format="json")
+
+    assert response.status_code == 200 and response["Content-Disposition"].endswith('.xlsx"')
+    cells = [cell for row in load_workbook(io.BytesIO(response.content)).active.iter_rows() for cell in row]
+    assert not any(cell.data_type == "f" for cell in cells)
+    assert {"=1+1", 25} <= {cell.value for cell in cells}  # o preço vai como número: dá para somar
+    body["params"]["format"] = "pdf"
+    assert ctx.client().post(f"{PRODUCTS}bulk/", body, format="json").status_code == 400
+
+
+def test_lista_so_de_leitura_exporta_mas_continua_sem_criar_nem_excluir(ctx):
+    ctx.account.extra_modules = ["stock"]
+    ctx.account.save(update_fields=["extra_modules"])
+    api, movements = ctx.client(), "/api/v1/stock/movements/"
+    columns = [{"key": "kind", "label": "Tipo"}]
+
+    export = api.post(f"{movements}bulk/", {"action": "export", "all": True, "params": {"columns": columns}}, format="json")
+
+    assert export.status_code == 200 and export.content.decode("utf-8-sig").startswith("Tipo")
+    assert api.post(movements, {}, format="json").status_code == 405
+    assert api.post(f"{movements}bulk/", {"action": "delete", "all": True}, format="json").status_code >= 400
