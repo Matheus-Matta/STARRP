@@ -68,6 +68,9 @@ export type Sale = {
   customer_document: string;
   customer_name: string;
   customer_credit_balance?: string;
+  /** O que a compra deu e o saldo do cliente (só na venda que já subiu para o servidor). */
+  loyalty?: { cashback: string; cashback_expires_at: string | null; points: number; credit_balance: string;
+              points_balance: number; points_enabled: boolean } | null;
   store_credit_refund_allowed?: boolean;
   subtotal: string;
   discount: string;
@@ -142,6 +145,9 @@ export type StoreRule = {
   confirm_address_at_checkout?: boolean;
   require_payment_reference?: boolean;
   allow_store_credit_refund?: boolean;
+  receipt_header?: string;
+  receipt_footer?: string;
+  receipt_show_loyalty?: boolean;
 };
 
 export type PdvBootstrap = {

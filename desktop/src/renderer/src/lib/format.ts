@@ -22,6 +22,9 @@ export function dateTime(value: unknown) {
   return value ? dateTimeFmt.format(new Date(String(value))) : "—";
 }
 
+/** Dia "2026-12-20" → 20/12/2026, sem passar pelo fuso (viraria o dia anterior). */
+export const date = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
+
 export const hour = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
 /** "12.5" / "12,5" → número; vazio/ inválido → null. */

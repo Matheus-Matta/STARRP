@@ -4,7 +4,7 @@
  */
 import type { CashSession, PdvBootstrap, Sale } from "@/api/types";
 
-import { dateTime, money, quantity } from "./format";
+import { date, dateTime, money, quantity } from "./format";
 
 const esc = (value: unknown) =>
   String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -22,6 +22,9 @@ table { width: 100%; border-collapse: collapse; } td { vertical-align: top; padd
 .sub { padding-left: 10px; }
 </style></head><body>${body}</body></html>`;
 
+/** Texto livre da loja (topo e rodapé do comprovante): escapado, com as quebras de linha. */
+const text = (value: unknown) => esc(value).replace(/\r?\n/g, "<br>");
+
 const row = (left: string, right: string, cls = "") => `<tr class="${cls}"><td>${left}</td><td class="r">${right}</td></tr>`;
 
 export function saleReceipt(sale: Sale, boot: PdvBootstrap | null, operator: string) {
@@ -31,9 +34,12 @@ export function saleReceipt(sale: Sale, boot: PdvBootstrap | null, operator: str
     ${row(`<span class="${i.parent_item ? "sub" : ""}">${quantity(i.quantity)} ${esc((i.unit ?? "UN").toLowerCase())} × ${money(i.unit_price)}</span>`, money(i.total))}`).join("");
   const payments = (sale.payments ?? []).filter((p) => !p.status || p.status === "approved")
     .map((p) => row(`${esc(p.method_name)}${(p.installments ?? 1) > 1 ? ` ${p.installments}x` : ""}`, money(p.amount))).join("");
+  const rules = boot?.rules;
+  const loyalty = rules?.receipt_show_loyalty === false ? null : sale.loyalty;
   const body = `
     <h1>${esc(store?.legal_name || store?.name || "Starrp")}</h1>
     ${store?.document ? `<div class="c">CNPJ ${esc(store.document)}</div>` : ""}
+    ${rules?.receipt_header ? `<div class="c">${text(rules.receipt_header)}</div>` : ""}
     <hr><div class="c b">COMPROVANTE DE VENDA Nº ${esc(sale.number)}</div>
     <div class="c">${dateTime(sale.completed_at ?? sale.created_at)}</div>
     <div class="c">NÃO É DOCUMENTO FISCAL</div><hr>
@@ -49,7 +55,13 @@ export function saleReceipt(sale: Sale, boot: PdvBootstrap | null, operator: str
       ${row("TOTAL", money(sale.total), "big")}
     </table><hr>
     <table>${payments}${Number(sale.change_amount) ? row("Troco", money(sale.change_amount), "b") : ""}</table>
-    <hr><div class="c">Obrigado pela preferência!</div>`;
+    ${loyalty ? `<hr><table>
+      ${Number(loyalty.cashback) > 0 ? row("Cashback desta compra", money(loyalty.cashback), "b") : ""}
+      ${Number(loyalty.cashback) > 0 && loyalty.cashback_expires_at ? row("Use até", date(loyalty.cashback_expires_at)) : ""}
+      ${row("Saldo de crédito", money(loyalty.credit_balance))}
+      ${loyalty.points_enabled ? row("Pontos desta compra / saldo", `${loyalty.points} / ${loyalty.points_balance}`) : ""}
+    </table>` : ""}
+    <hr><div class="c">${rules?.receipt_footer ? text(rules.receipt_footer) : "Obrigado pela preferência!"}</div>`;
   return shell(`Venda ${sale.number}`, body);
 }
 
