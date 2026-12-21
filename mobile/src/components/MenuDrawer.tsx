@@ -78,7 +78,7 @@ export function MenuButton() {
 }
 
 /** Telas que só existem no computador. */
-const DESKTOP = new Set(["/configuracoes", "/integracoes"]);
+const DESKTOP = new Set(["/configuracoes", "/integracoes", "/fidelidade", "/modelos-de-mensagem"]);
 
 /** O item do menu corresponde à tela aberta? (`.nav__item--active`; também conta o uso para a tela Início) */
 export function isActive(to: string, pathname: string) {
@@ -97,7 +97,10 @@ function NavMenu({ onClose }: { onClose: () => void }) {
   const { storeName, signOut, canUse } = useSession();
   const [search, setSearch] = useState("");
 
-  const groups = buildNavigation(can, hasModule);
+  // Conferir planilha é trabalho de tela grande: só na retaguarda.
+  const groups = buildNavigation(can, hasModule)
+    .map((g) => ({ ...g, items: g.items.filter((i) => i.to !== "/cadastros/importacoes") }))
+    .filter((g) => g.items.length);
   // Do app (não existem na retaguarda): o lançamento rápido de estoque pelo leitor.
   const app: NavItem[] = canUse("stockManage") ? [{ label: "Movimentar estoque", icon: "pi pi-arrow-right-arrow-left", to: "/movimentar" }] : [];
   const all = app.length ? [...groups, { label: "No celular", items: app }] : groups;

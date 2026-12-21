@@ -1,7 +1,7 @@
 /**
  * O que cada tela oferece em "Exportar ou compartilhar" — o mesmo que a retaguarda tem no computador:
  *  - relatório: PDF / imprimir (o documento `relatorio` da retaguarda), Excel e CSV (gerados pelo backend);
- *  - lista de qualquer cadastro: PDF / imprimir (o documento `lista`, com os filtros da tela) e CSV (todos os registros);
+ *  - lista de qualquer cadastro: PDF / imprimir (o documento `lista`, com os filtros da tela), Excel e CSV (todos os registros);
  *  - registro: o documento do cadastro na retaguarda (venda, título, turno, lançamento, DANFE) ou a ficha do registro.
  * PDF e impressão abrem o painel de impressão (`PrintHost`), que usa os modelos copiados da retaguarda (`src/print`).
  */
@@ -42,14 +42,15 @@ export function reportExports(slug: string, params: Params, _data: ReportBook | 
 
 export function listExports(resource: ResourceDef, params: Params, _filterText: string, _meta: DocMeta): ExportOption[] {
   const { page: _p, page_size: _s, ...filters } = params;
+  const columns = resource.columns.filter((c) => c.type !== "image")
+    .map((c) => ({ key: c.key, label: c.label, map: c.map, type: c.type }));
+  const sheet = (format: "xlsx" | "csv") => () => shareDownload("POST", `${resource.endpoint}bulk/`, {
+    params: filters, body: { action: "export", all: true, params: { format, columns } },
+  }, fileName(resource.title, format), resource.title);
   return [
     printOption(() => openPrint("lista", resource.name, asQuery(filters)), "A lista com as colunas e os filtros da tela (até 2.000 linhas)"),
-    { key: "csv", label: "CSV", hint: "Todos os registros com os filtros da tela (abre no Excel)", icon: "file",
-      run: () => shareDownload("POST", `${resource.endpoint}bulk/`, {
-        params: filters,
-        body: { action: "export", all: true,
-                params: { columns: resource.columns.map((c) => ({ key: c.key, label: c.label, map: c.map })) } },
-      }, fileName(resource.title, "csv"), resource.title) },
+    { key: "xlsx", label: "Excel", hint: "Todos os registros com os filtros da tela", icon: "grid", run: sheet("xlsx") },
+    { key: "csv", label: "CSV", hint: "Todos os registros, em texto separado por ponto e vírgula", icon: "file", run: sheet("csv") },
   ];
 }
 

@@ -49,6 +49,8 @@ export function useAccess() {
 const WEB_ONLY: Record<string, string> = {
   "/configuracoes": "Configurações da conta",
   "/integracoes": "Integrações",
+  "/fidelidade": "Fidelidade e cashback",
+  "/modelos-de-mensagem": "Modelos de mensagem",
 };
 
 /** Endereço da retaguarda (`/cadastros/produtos/12`, `/relatorios/vendas`...) → rota do app. */

@@ -630,7 +630,7 @@ const registro: Loader = async (id, { query }) => {
   const display = resource.display ?? {};
   const byName = new Map(resource.fields.map((f) => [f.name, f]));
   const visible = (f?: FieldDef): f is FieldDef => !!f && f.type !== "images" && f.type !== "password"
-    && f.type !== "seo-preview" && f.type !== "leave-balance" && (!f.visible || f.visible(values));
+    && f.type !== "seo-preview" && f.type !== "leave-balance" && f.type !== "barcode-lookup" && (!f.visible || f.visible(values));
   const text = (f: FieldDef) => (f.type === "richtext" ? stripHtml(String(values[f.name] ?? "")) || "—" : fieldText(f, values));
   const tableOf = (columns: PCol[], rows: Any[], empty = "Nenhum item.") => printTable(columns, rows, { empty });
   const composite = (f: FieldDef) => {

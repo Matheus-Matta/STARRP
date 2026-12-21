@@ -28,6 +28,8 @@ export type FieldType =
   | "date" | "datetime" | "time" | "document" | "barcodes"
   // CEP com máscara que preenche o endereço; texto rico (editor); prévia do Google (SEO).
   | "cep" | "richtext" | "seo-preview"
+  // Produto novo: lê o código de barras e preenche o cadastro (não é dado: não vai no salvar).
+  | "barcode-lookup"
   // Produto: variantes (SKU/preço/códigos), caixas da variante e eixos da grade.
   | "variants" | "volumes" | "grid"
   // Estoque: itens do documento. Financeiro: parcelas do título (com baixa) e o plano editável na criação.
@@ -92,6 +94,8 @@ export type FieldDef = {
   module?: string;
   /** Só o suporte (superusuário) edita: para a conta aparece travado (ex.: permissões do perfil de acesso fixo). */
   readOnly?: boolean;
+  /** Travado só nos registros do sistema (`is_system`): no que a conta criou, edita normal (ex.: nome do perfil). */
+  systemLocked?: boolean;
   /** Metacampos: de quem são as definições (Configurações → Campos personalizados). */
   owner?: "product" | "customer" | "sale";
 };
@@ -271,7 +275,12 @@ export type FormAction = {
     auto?: (ctx: FormActionContext) => Promise<boolean> };
 };
 
-export type SectionDef = { description?: string; icon?: string };
+export type SectionDef = {
+  description?: string;
+  icon?: string;
+  /** Aba onde a seção fica: seções com o mesmo `tab` aparecem juntas (cada uma com o título dela). */
+  tab?: string;
+};
 
 type Row = Record<string, unknown>;
 
@@ -362,6 +371,11 @@ export type ResourceDef = {
   /** Botões no topo da lista (ex.: "Buscar na SEFAZ", "Importar XML"): mesmo formato
    *  das ações do formulário, com `ctx.id` vazio e `reload` recarregando a lista. */
   listActions?: FormAction[];
+  /** Aceita planilha: o cadastro no backend (services/imports: "products", "customers"...). "any": a própria lista de
+   *  importações, onde a pessoa escolhe o cadastro. Mostra o botão "Importar" para quem pode criar. */
+  importable?: string;
+  /** Clicar na linha abre uma janela por cima da lista, no lugar do registro ("import": a planilha em conferência). */
+  rowOverlay?: "import";
   /** Painel do registro, acima dos campos e fora do formulário (props `{ ctx }`):
    *  para telas com interação própria, como o vínculo dos itens da NF-e. */
   summary?: Component;
@@ -369,6 +383,12 @@ export type ResourceDef = {
   beforeHistory?: Component;
   /** `false`: sem as abas comuns (Histórico, Documentos, Compartilhamento) — o registro tem o próprio histórico. */
   recordTabs?: boolean;
+  /**
+   * Criação em ETAPAS: cada seção vira um passo (Voltar / Próximo). O passo só avança com os campos dele certos, o
+   * rascunho é guardado sozinho (com a etapa onde parou) e "Salvar" aparece só no último. Na edição, volta às abas.
+   * `finish`: texto do botão do último passo.
+   */
+  wizard?: { finish?: string };
   /** Registro de UMA filial: ao criar, o topo mostra "Filial" (já com a filial ativa; obrigatória em "Todas"). */
   storePicker?: boolean;
   /** Tags do registro em chips ao lado do título (salvas na hora). O valor é a família das sugestões. */

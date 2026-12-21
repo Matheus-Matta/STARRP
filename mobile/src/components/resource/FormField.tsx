@@ -79,7 +79,7 @@ export function FormField({ field, values, value, onChange, error, onFill, disab
   const placeholder = field.placeholder ?? placeholderOf(field);
   const hint = field.hint;
 
-  if (field.type === "seo-preview" || field.type === "leave-balance") return null;  // prévias da retaguarda
+  if (field.type === "seo-preview" || field.type === "leave-balance" || field.type === "barcode-lookup") return null;  // prévias da retaguarda
 
   if (READ_ONLY.includes(field.type)) {
     const table = compositeTable(field, values);
