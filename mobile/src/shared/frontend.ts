@@ -51,6 +51,8 @@ const WEB_ONLY: Record<string, string> = {
   "/integracoes": "Integrações",
   "/fidelidade": "Fidelidade e cashback",
   "/modelos-de-mensagem": "Modelos de mensagem",
+  "/afiliado": "Painel do afiliado",
+  "/afiliado/novo-pedido": "Novo pedido do afiliado",
 };
 
 /** Endereço da retaguarda (`/cadastros/produtos/12`, `/relatorios/vendas`...) → rota do app. */

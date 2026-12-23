@@ -78,7 +78,8 @@ export function MenuButton() {
 }
 
 /** Telas que só existem no computador. */
-const DESKTOP = new Set(["/configuracoes", "/integracoes", "/fidelidade", "/modelos-de-mensagem"]);
+const DESKTOP = new Set(["/configuracoes", "/integracoes", "/fidelidade", "/modelos-de-mensagem", "/afiliado",
+                         "/afiliado/novo-pedido"]);
 
 /** O item do menu corresponde à tela aberta? (`.nav__item--active`; também conta o uso para a tela Início) */
 export function isActive(to: string, pathname: string) {
