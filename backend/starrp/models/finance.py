@@ -342,6 +342,9 @@ class RecurringTitle(ScheduleMixin, StoreModel):
     next_period = models.DateField(null=True, blank=True, help_text="Próximo vencimento a gerar.")
     proposal = models.ForeignKey("starrp.Proposal", null=True, blank=True, related_name="recurring_titles",
                                  on_delete=models.SET_NULL)
+    # Afiliado que ganha sobre cada mensalidade recebida (vem do orçamento ou do cliente indicado).
+    affiliate = models.ForeignKey("starrp.Affiliate", null=True, blank=True, related_name="recurring_titles",
+                                  on_delete=models.SET_NULL)
     is_active = models.BooleanField(default=True)
     notes = models.TextField(blank=True)
 

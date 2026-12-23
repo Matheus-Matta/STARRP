@@ -41,6 +41,9 @@ class Proposal(StoreModel):
     first_due_days = models.PositiveSmallIntegerField(
         default=0, help_text="Dias depois do aceite para o 1º vencimento (0 = no dia do aceite). Vale para a mensalidade.")
     seller = user_fk("+", verbose_name="Vendedor")
+    # Afiliado que trouxe o orçamento (o que ele mesmo cria já vem com ele): ganha sobre o que for recebido.
+    affiliate = models.ForeignKey("starrp.Affiliate", null=True, blank=True, related_name="proposals",
+                                  on_delete=models.SET_NULL)
 
     # Link do cliente: o token vai na URL; a senha vai separada. Confere-se pelo hash; a cópia CIFRADA serve só para
     # a equipe ver de novo o que mandou (fora do histórico e da auditoria, como todo campo cifrado).

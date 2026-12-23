@@ -17,7 +17,7 @@ from starrp.core.errors import BusinessError, StateConflict
 from starrp.models import (
     CashMovement, CashSession, Commission, CustomerCredit, Sale, SaleItem, SaleReturn, SaleReturnItem, StockMovement,
 )
-from starrp.services import cash, ledger, loyalty, numbering, service_orders, stock
+from starrp.services import affiliates, cash, ledger, loyalty, numbering, service_orders, stock
 from starrp.services.approvals import authorize
 from starrp.services.sales import cents, header_discount, net_total, net_unit_price
 
@@ -112,6 +112,7 @@ def complete(sale_return, user):
     sale_return.save(update_fields=["status", "completed_at", "cash_session", "updated_at"])
     _mark_sale(sale_return.sale, sale_return, user)
     loyalty.sale_returned(sale_return)  # o cashback e os pontos do que voltou
+    affiliates.sale_returned(sale_return, rows)  # a parte devolvida sai da comissão do afiliado
     service_orders.sale_returned(sale_return, user)  # serviço devolvido por inteiro: a OS dele é cancelada
     return sale_return
 

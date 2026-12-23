@@ -264,6 +264,7 @@ class RecurringTitleSerializer(TenantSerializer):
     customer_name = serializers.CharField(source="customer.name", read_only=True, default=None)
     supplier_name = serializers.CharField(source="supplier.name", read_only=True, default=None)
     category_name = serializers.CharField(source="category.name", read_only=True, default=None)
+    affiliate_name = serializers.CharField(source="affiliate.name", read_only=True, default=None)
     upcoming = serializers.SerializerMethodField()
     next_due = serializers.SerializerMethodField()
     party_name = serializers.SerializerMethodField()
@@ -310,4 +311,8 @@ class RecurringTitleSerializer(TenantSerializer):
             raise serializers.ValidationError({"lead_days": "No máximo 365 dias antes do vencimento."})
         if self.instance and any(k in attrs for k in ("start_date", "frequency", "due_day", "due_weekday"))                 and not self.instance.titles.exists():
             attrs["next_period"] = None  # ainda não gerou nada: recomeça pelo novo início
+        if self.instance is None and "affiliate" not in attrs and merged.get("kind") == "receivable":
+            from starrp.services import affiliates
+
+            attrs["affiliate"] = affiliates.recurring_affiliate(merged.get("customer"))  # cliente indicado: herda
         return attrs

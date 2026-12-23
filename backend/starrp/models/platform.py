@@ -39,6 +39,7 @@ class Module(models.TextChoices):
     SERVICE_ORDERS = "service_orders", "Ordens de serviço (assistência técnica, oficina, manutenção)"
     HR = "hr", "RH (funcionários, cargos, salários e encargos, recrutamento)"
     BOARDS = "boards", "Tarefas (quadros com colunas e cartões, estilo kanban)"
+    AFFILIATES = "affiliates", "Afiliados (comissão por indicação e painel do afiliado)"
 
 
 class Plan(TimeStampedModel):

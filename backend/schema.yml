@@ -46,6 +46,1417 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/v1/affiliate-commissions/:
+    get:
+      operationId: v1_affiliate_commissions_list
+      description: Extrato das comissões de afiliados (nascem da venda e da baixa;
+        nunca à mão).
+      parameters:
+      - in: query
+        name: affiliate
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: available_on__gt
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: available_on__lte
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: created_at__gte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_at__lte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: kind
+        schema:
+          type: string
+          title: Tipo
+          enum:
+          - proposal
+          - recurring
+          - sale
+        description: |-
+          * `sale` - Venda
+          * `recurring` - Mensalidade
+          * `proposal` - Orçamento
+      - name: ordering
+        required: false
+        in: query
+        description: Qual campo usar ao ordenar os resultados.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: Um número de página dentro do conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Número de resultados a serem retornados por página.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: Um termo de busca.
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+          title: Situação
+          enum:
+          - cancelled
+          - paid
+          - pending
+        description: |-
+          * `pending` - A pagar
+          * `paid` - Paga
+          * `cancelled` - Cancelada
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCommissionRowList'
+          description: ''
+  /api/v1/affiliate-commissions/{id}/:
+    get:
+      operationId: v1_affiliate_commissions_retrieve
+      description: Extrato das comissões de afiliados (nascem da venda e da baixa;
+        nunca à mão).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate commission.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionRow'
+          description: ''
+  /api/v1/affiliate-commissions/{id}/documents/:
+    get:
+      operationId: v1_affiliate_commissions_documents_retrieve
+      description: 'GET: os documentos anexados. POST (multipart): file, note? — anexa
+        um arquivo.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate commission.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionRow'
+          description: ''
+  /api/v1/affiliate-commissions/{id}/documents/{doc}/:
+    get:
+      operationId: v1_affiliate_commissions_documents_retrieve_2
+      description: O arquivo, só pela API (pasta privada). PDF/imagem abrem no navegador;
+        o resto baixa.
+      parameters:
+      - in: path
+        name: doc
+        schema:
+          type: string
+          pattern: ^[0-9a-f-]{36}$
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate commission.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionRow'
+          description: ''
+  /api/v1/affiliate-commissions/{id}/history/:
+    get:
+      operationId: v1_affiliate_commissions_history_retrieve
+      description: |-
+        Histórico do registro, paginado (`?page=&page_size=`): auditoria + acontecimentos
+        do próprio registro (confirmado, conferido, cancelado...). Ver `services/history.py`.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate commission.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionRow'
+          description: ''
+  /api/v1/affiliate-commissions/{id}/sharing/:
+    get:
+      operationId: v1_affiliate_commissions_sharing_retrieve
+      description: |-
+        GET: quem criou/alterou, responsável, quem acompanha e as pessoas da conta.
+        POST: {"responsible"?: id|null, "followers"?: [ids], "tags"?: [nomes], "resource"?: nome da tela (link do aviso)}.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate commission.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionRow'
+          description: ''
+  /api/v1/affiliate-commissions/bulk/:
+    get:
+      operationId: v1_affiliate_commissions_bulk_retrieve
+      description: Extrato das comissões de afiliados (nascem da venda e da baixa;
+        nunca à mão).
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionRow'
+          description: ''
+  /api/v1/affiliate-portal/commissions/:
+    get:
+      operationId: v1_affiliate_portal_commissions_list
+      description: 'O extrato do próprio afiliado: só as linhas dele, de todas as
+        filiais (a comissão é dele, não da loja).'
+      parameters:
+      - in: query
+        name: created_at__gte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_at__lte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: kind
+        schema:
+          type: string
+          title: Tipo
+          enum:
+          - proposal
+          - recurring
+          - sale
+        description: |-
+          * `sale` - Venda
+          * `recurring` - Mensalidade
+          * `proposal` - Orçamento
+      - name: ordering
+        required: false
+        in: query
+        description: Qual campo usar ao ordenar os resultados.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: Um número de página dentro do conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Número de resultados a serem retornados por página.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: Um termo de busca.
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+          title: Situação
+          enum:
+          - cancelled
+          - paid
+          - pending
+        description: |-
+          * `pending` - A pagar
+          * `paid` - Paga
+          * `cancelled` - Cancelada
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCommissionRowList'
+          description: ''
+  /api/v1/affiliate-portal/commissions/{id}/:
+    get:
+      operationId: v1_affiliate_portal_commissions_retrieve
+      description: 'O extrato do próprio afiliado: só as linhas dele, de todas as
+        filiais (a comissão é dele, não da loja).'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate commission.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionRow'
+          description: ''
+  /api/v1/affiliate-portal/commissions/{id}/documents/:
+    get:
+      operationId: v1_affiliate_portal_commissions_documents_retrieve
+      description: 'GET: os documentos anexados. POST (multipart): file, note? — anexa
+        um arquivo.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate commission.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionRow'
+          description: ''
+  /api/v1/affiliate-portal/commissions/{id}/documents/{doc}/:
+    get:
+      operationId: v1_affiliate_portal_commissions_documents_retrieve_2
+      description: O arquivo, só pela API (pasta privada). PDF/imagem abrem no navegador;
+        o resto baixa.
+      parameters:
+      - in: path
+        name: doc
+        schema:
+          type: string
+          pattern: ^[0-9a-f-]{36}$
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate commission.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionRow'
+          description: ''
+  /api/v1/affiliate-portal/commissions/{id}/history/:
+    get:
+      operationId: v1_affiliate_portal_commissions_history_retrieve
+      description: |-
+        Histórico do registro, paginado (`?page=&page_size=`): auditoria + acontecimentos
+        do próprio registro (confirmado, conferido, cancelado...). Ver `services/history.py`.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate commission.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionRow'
+          description: ''
+  /api/v1/affiliate-portal/commissions/{id}/sharing/:
+    get:
+      operationId: v1_affiliate_portal_commissions_sharing_retrieve
+      description: |-
+        GET: quem criou/alterou, responsável, quem acompanha e as pessoas da conta.
+        POST: {"responsible"?: id|null, "followers"?: [ids], "tags"?: [nomes], "resource"?: nome da tela (link do aviso)}.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate commission.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionRow'
+          description: ''
+  /api/v1/affiliate-portal/commissions/bulk/:
+    get:
+      operationId: v1_affiliate_portal_commissions_bulk_retrieve
+      description: 'O extrato do próprio afiliado: só as linhas dele, de todas as
+        filiais (a comissão é dele, não da loja).'
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionRow'
+          description: ''
+  /api/v1/affiliate-portal/orders/:
+    get:
+      operationId: v1_affiliate_portal_orders_list
+      description: |-
+        As vendas e pedidos do afiliado (todas as com o afiliado dele, inclusive as do código no caixa); `POST` monta
+        um pedido novo para a loja receber; `cancel` desiste do pedido que ele montou e a loja ainda não retomou.
+      parameters:
+      - in: query
+        name: created_at__gte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_at__lte
+        schema:
+          type: string
+          format: date-time
+      - name: ordering
+        required: false
+        in: query
+        description: Qual campo usar ao ordenar os resultados.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: Um número de página dentro do conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Número de resultados a serem retornados por página.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: Um termo de busca.
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+          title: Situação
+          enum:
+          - cancelled
+          - completed
+          - draft
+          - open
+        description: |-
+          * `open` - Aberta
+          * `draft` - Pedido guardado
+          * `completed` - Concluída
+          * `cancelled` - Cancelada
+      - in: query
+        name: status__in
+        schema:
+          type: array
+          items:
+            type: string
+        description: Valores múltiplos podem ser separados por vírgulas.
+        explode: false
+        style: form
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedOrderList'
+          description: ''
+    post:
+      operationId: v1_affiliate_portal_orders_create
+      description: |-
+        As vendas e pedidos do afiliado (todas as com o afiliado dele, inclusive as do código no caixa); `POST` monta
+        um pedido novo para a loja receber; `cancel` desiste do pedido que ele montou e a loja ainda não retomou.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Order'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Order'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Order'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+          description: ''
+  /api/v1/affiliate-portal/orders/{id}/:
+    get:
+      operationId: v1_affiliate_portal_orders_retrieve
+      description: |-
+        As vendas e pedidos do afiliado (todas as com o afiliado dele, inclusive as do código no caixa); `POST` monta
+        um pedido novo para a loja receber; `cancel` desiste do pedido que ele montou e a loja ainda não retomou.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este Venda.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+          description: ''
+  /api/v1/affiliate-portal/orders/{id}/cancel/:
+    post:
+      operationId: v1_affiliate_portal_orders_cancel_create
+      description: |-
+        As vendas e pedidos do afiliado (todas as com o afiliado dele, inclusive as do código no caixa); `POST` monta
+        um pedido novo para a loja receber; `cancel` desiste do pedido que ele montou e a loja ainda não retomou.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este Venda.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Order'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Order'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Order'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+          description: ''
+  /api/v1/affiliate-portal/orders/{id}/documents/:
+    get:
+      operationId: v1_affiliate_portal_orders_documents_retrieve
+      description: 'GET: os documentos anexados. POST (multipart): file, note? — anexa
+        um arquivo.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este Venda.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+          description: ''
+    post:
+      operationId: v1_affiliate_portal_orders_documents_create
+      description: 'GET: os documentos anexados. POST (multipart): file, note? — anexa
+        um arquivo.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este Venda.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Order'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Order'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Order'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+          description: ''
+  /api/v1/affiliate-portal/orders/{id}/documents/{doc}/:
+    get:
+      operationId: v1_affiliate_portal_orders_documents_retrieve_2
+      description: O arquivo, só pela API (pasta privada). PDF/imagem abrem no navegador;
+        o resto baixa.
+      parameters:
+      - in: path
+        name: doc
+        schema:
+          type: string
+          pattern: ^[0-9a-f-]{36}$
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este Venda.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+          description: ''
+  /api/v1/affiliate-portal/orders/{id}/documents/{doc}/remove/:
+    post:
+      operationId: v1_affiliate_portal_orders_documents_remove_create
+      description: |-
+        As vendas e pedidos do afiliado (todas as com o afiliado dele, inclusive as do código no caixa); `POST` monta
+        um pedido novo para a loja receber; `cancel` desiste do pedido que ele montou e a loja ainda não retomou.
+      parameters:
+      - in: path
+        name: doc
+        schema:
+          type: string
+          pattern: ^[0-9a-f-]{36}$
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este Venda.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Order'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Order'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Order'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+          description: ''
+  /api/v1/affiliate-portal/orders/{id}/history/:
+    get:
+      operationId: v1_affiliate_portal_orders_history_retrieve
+      description: |-
+        Histórico do registro, paginado (`?page=&page_size=`): auditoria + acontecimentos
+        do próprio registro (confirmado, conferido, cancelado...). Ver `services/history.py`.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este Venda.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+          description: ''
+  /api/v1/affiliate-portal/orders/{id}/sharing/:
+    get:
+      operationId: v1_affiliate_portal_orders_sharing_retrieve
+      description: |-
+        GET: quem criou/alterou, responsável, quem acompanha e as pessoas da conta.
+        POST: {"responsible"?: id|null, "followers"?: [ids], "tags"?: [nomes], "resource"?: nome da tela (link do aviso)}.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este Venda.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+          description: ''
+    post:
+      operationId: v1_affiliate_portal_orders_sharing_create
+      description: |-
+        GET: quem criou/alterou, responsável, quem acompanha e as pessoas da conta.
+        POST: {"responsible"?: id|null, "followers"?: [ids], "tags"?: [nomes], "resource"?: nome da tela (link do aviso)}.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este Venda.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Order'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Order'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Order'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+          description: ''
+  /api/v1/affiliate-portal/orders/bulk/:
+    get:
+      operationId: v1_affiliate_portal_orders_bulk_retrieve
+      description: |-
+        As vendas e pedidos do afiliado (todas as com o afiliado dele, inclusive as do código no caixa); `POST` monta
+        um pedido novo para a loja receber; `cancel` desiste do pedido que ele montou e a loja ainda não retomou.
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+          description: ''
+    post:
+      operationId: v1_affiliate_portal_orders_bulk_create
+      description: |-
+        As vendas e pedidos do afiliado (todas as com o afiliado dele, inclusive as do código no caixa); `POST` monta
+        um pedido novo para a loja receber; `cancel` desiste do pedido que ele montou e a loja ainda não retomou.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Order'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Order'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Order'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+          description: ''
+  /api/v1/affiliate-portal/orders/quote/:
+    get:
+      operationId: v1_affiliate_portal_orders_quote_retrieve
+      description: GET ?customer=&address= → o frete de cada tabela da filial do afiliado
+        para o endereço do cliente.
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+          description: ''
+  /api/v1/affiliate-portal/summary/:
+    get:
+      operationId: v1_affiliate_portal_summary_retrieve
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/affiliates/:
+    get:
+      operationId: v1_affiliates_list
+      parameters:
+      - in: query
+        name: is_active
+        schema:
+          type: boolean
+      - name: ordering
+        required: false
+        in: query
+        description: Qual campo usar ao ordenar os resultados.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: Um número de página dentro do conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Número de resultados a serem retornados por página.
+        schema:
+          type: integer
+      - in: query
+        name: person_type
+        schema:
+          type: string
+          enum:
+          - F
+          - J
+        description: |-
+          * `F` - Pessoa física
+          * `J` - Pessoa jurídica
+      - name: search
+        required: false
+        in: query
+        description: Um termo de busca.
+        schema:
+          type: string
+      - in: query
+        name: store
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAffiliateList'
+          description: ''
+    post:
+      operationId: v1_affiliates_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Affiliate'
+          description: ''
+  /api/v1/affiliates/{id}/:
+    get:
+      operationId: v1_affiliates_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Affiliate'
+          description: ''
+    put:
+      operationId: v1_affiliates_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Affiliate'
+          description: ''
+    patch:
+      operationId: v1_affiliates_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedAffiliate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedAffiliate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedAffiliate'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Affiliate'
+          description: ''
+    delete:
+      operationId: v1_affiliates_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/affiliates/{id}/documents/:
+    get:
+      operationId: v1_affiliates_documents_retrieve
+      description: 'GET: os documentos anexados. POST (multipart): file, note? — anexa
+        um arquivo.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Affiliate'
+          description: ''
+    post:
+      operationId: v1_affiliates_documents_create
+      description: 'GET: os documentos anexados. POST (multipart): file, note? — anexa
+        um arquivo.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Affiliate'
+          description: ''
+  /api/v1/affiliates/{id}/documents/{doc}/:
+    get:
+      operationId: v1_affiliates_documents_retrieve_2
+      description: O arquivo, só pela API (pasta privada). PDF/imagem abrem no navegador;
+        o resto baixa.
+      parameters:
+      - in: path
+        name: doc
+        schema:
+          type: string
+          pattern: ^[0-9a-f-]{36}$
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Affiliate'
+          description: ''
+  /api/v1/affiliates/{id}/documents/{doc}/remove/:
+    post:
+      operationId: v1_affiliates_documents_remove_create
+      parameters:
+      - in: path
+        name: doc
+        schema:
+          type: string
+          pattern: ^[0-9a-f-]{36}$
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Affiliate'
+          description: ''
+  /api/v1/affiliates/{id}/history/:
+    get:
+      operationId: v1_affiliates_history_retrieve
+      description: |-
+        Histórico do registro, paginado (`?page=&page_size=`): auditoria + acontecimentos
+        do próprio registro (confirmado, conferido, cancelado...). Ver `services/history.py`.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Affiliate'
+          description: ''
+  /api/v1/affiliates/{id}/payout/:
+    post:
+      operationId: v1_affiliates_payout_create
+      description: 'Paga as comissões liberadas até `until` (padrão: hoje): uma saída
+        na conta, categoria Comissões.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Affiliate'
+          description: ''
+  /api/v1/affiliates/{id}/sharing/:
+    get:
+      operationId: v1_affiliates_sharing_retrieve
+      description: |-
+        GET: quem criou/alterou, responsável, quem acompanha e as pessoas da conta.
+        POST: {"responsible"?: id|null, "followers"?: [ids], "tags"?: [nomes], "resource"?: nome da tela (link do aviso)}.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Affiliate'
+          description: ''
+    post:
+      operationId: v1_affiliates_sharing_create
+      description: |-
+        GET: quem criou/alterou, responsável, quem acompanha e as pessoas da conta.
+        POST: {"responsible"?: id|null, "followers"?: [ids], "tags"?: [nomes], "resource"?: nome da tela (link do aviso)}.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Affiliate'
+          description: ''
+  /api/v1/affiliates/{id}/summary/:
+    get:
+      operationId: v1_affiliates_summary_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este affiliate.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Affiliate'
+          description: ''
+  /api/v1/affiliates/bulk/:
+    get:
+      operationId: v1_affiliates_bulk_retrieve
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Affiliate'
+          description: ''
+    post:
+      operationId: v1_affiliates_bulk_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Affiliate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Affiliate'
+          description: ''
   /api/v1/agenda/events/:
     get:
       operationId: v1_agenda_events_list
@@ -12967,7 +14378,19 @@ paths:
   /api/v1/customers/:
     get:
       operationId: v1_customers_list
+      description: |-
+        O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+        (core/affiliate_portal, `portal_read_all`).
       parameters:
+      - in: query
+        name: affiliate
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: affiliate__isnull
+        schema:
+          type: boolean
       - in: query
         name: groups
         schema:
@@ -13028,6 +14451,9 @@ paths:
           description: ''
     post:
       operationId: v1_customers_create
+      description: |-
+        O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+        (core/affiliate_portal, `portal_read_all`).
       tags:
       - v1
       requestBody:
@@ -13054,6 +14480,9 @@ paths:
   /api/v1/customers/{id}/:
     get:
       operationId: v1_customers_retrieve
+      description: |-
+        O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+        (core/affiliate_portal, `portal_read_all`).
       parameters:
       - in: path
         name: id
@@ -13075,6 +14504,9 @@ paths:
           description: ''
     put:
       operationId: v1_customers_update
+      description: |-
+        O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+        (core/affiliate_portal, `portal_read_all`).
       parameters:
       - in: path
         name: id
@@ -13108,6 +14540,9 @@ paths:
           description: ''
     patch:
       operationId: v1_customers_partial_update
+      description: |-
+        O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+        (core/affiliate_portal, `portal_read_all`).
       parameters:
       - in: path
         name: id
@@ -13140,6 +14575,9 @@ paths:
           description: ''
     delete:
       operationId: v1_customers_destroy
+      description: |-
+        O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+        (core/affiliate_portal, `portal_read_all`).
       parameters:
       - in: path
         name: id
@@ -13155,6 +14593,42 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/customers/{id}/add-address/:
+    post:
+      operationId: v1_customers_add_address_create
+      description: |-
+        Acrescenta UM endereço, sem mexer nos que existem. É o que o afiliado pode fazer num cliente que não cadastrou
+        (ele vê a base toda, mas só edita os dele): lançar a entrega de um pedido num endereço novo.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este Cliente.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomerAddress'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CustomerAddress'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CustomerAddress'
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerAddress'
+          description: ''
   /api/v1/customers/{id}/documents/:
     get:
       operationId: v1_customers_documents_retrieve
@@ -13247,6 +14721,9 @@ paths:
   /api/v1/customers/{id}/documents/{doc}/remove/:
     post:
       operationId: v1_customers_documents_remove_create
+      description: |-
+        O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+        (core/affiliate_portal, `portal_read_all`).
       parameters:
       - in: path
         name: doc
@@ -13287,6 +14764,9 @@ paths:
   /api/v1/customers/{id}/grant-credit/:
     post:
       operationId: v1_customers_grant_credit_create
+      description: |-
+        O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+        (core/affiliate_portal, `portal_read_all`).
       parameters:
       - in: path
         name: id
@@ -13888,6 +15368,9 @@ paths:
   /api/v1/customers/bulk/:
     get:
       operationId: v1_customers_bulk_retrieve
+      description: |-
+        O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+        (core/affiliate_portal, `portal_read_all`).
       tags:
       - v1
       security:
@@ -13901,6 +15384,9 @@ paths:
           description: ''
     post:
       operationId: v1_customers_bulk_create
+      description: |-
+        O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+        (core/affiliate_portal, `portal_read_all`).
       tags:
       - v1
       requestBody:
@@ -34260,7 +35746,15 @@ paths:
   /api/v1/proposals/:
     get:
       operationId: v1_proposals_list
+      description: |-
+        O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+        em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
       parameters:
+      - in: query
+        name: affiliate
+        schema:
+          type: string
+          format: uuid
       - in: query
         name: customer
         schema:
@@ -34326,6 +35820,9 @@ paths:
           description: ''
     post:
       operationId: v1_proposals_create
+      description: |-
+        O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+        em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
       tags:
       - v1
       requestBody:
@@ -34352,6 +35849,9 @@ paths:
   /api/v1/proposals/{id}/:
     get:
       operationId: v1_proposals_retrieve
+      description: |-
+        O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+        em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
       parameters:
       - in: path
         name: id
@@ -34373,6 +35873,9 @@ paths:
           description: ''
     put:
       operationId: v1_proposals_update
+      description: |-
+        O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+        em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
       parameters:
       - in: path
         name: id
@@ -34406,6 +35909,9 @@ paths:
           description: ''
     patch:
       operationId: v1_proposals_partial_update
+      description: |-
+        O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+        em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
       parameters:
       - in: path
         name: id
@@ -34438,6 +35944,9 @@ paths:
           description: ''
     delete:
       operationId: v1_proposals_destroy
+      description: |-
+        O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+        em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
       parameters:
       - in: path
         name: id
@@ -34456,6 +35965,9 @@ paths:
   /api/v1/proposals/{id}/bill/:
     post:
       operationId: v1_proposals_bill_create
+      description: |-
+        O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+        em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
       parameters:
       - in: path
         name: id
@@ -34490,6 +36002,9 @@ paths:
   /api/v1/proposals/{id}/cancel/:
     post:
       operationId: v1_proposals_cancel_create
+      description: |-
+        O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+        em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
       parameters:
       - in: path
         name: id
@@ -34613,6 +36128,9 @@ paths:
   /api/v1/proposals/{id}/documents/{doc}/remove/:
     post:
       operationId: v1_proposals_documents_remove_create
+      description: |-
+        O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+        em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
       parameters:
       - in: path
         name: doc
@@ -34678,6 +36196,9 @@ paths:
   /api/v1/proposals/{id}/link/:
     get:
       operationId: v1_proposals_link_retrieve
+      description: |-
+        O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+        em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
       parameters:
       - in: path
         name: id
@@ -34700,6 +36221,9 @@ paths:
   /api/v1/proposals/{id}/reopen/:
     post:
       operationId: v1_proposals_reopen_create
+      description: |-
+        O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+        em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
       parameters:
       - in: path
         name: id
@@ -34734,6 +36258,9 @@ paths:
   /api/v1/proposals/{id}/send/:
     post:
       operationId: v1_proposals_send_create
+      description: |-
+        O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+        em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
       parameters:
       - in: path
         name: id
@@ -34829,6 +36356,9 @@ paths:
   /api/v1/proposals/bulk/:
     get:
       operationId: v1_proposals_bulk_retrieve
+      description: |-
+        O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+        em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
       tags:
       - v1
       security:
@@ -34842,6 +36372,9 @@ paths:
           description: ''
     post:
       operationId: v1_proposals_bulk_create
+      description: |-
+        O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+        em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
       tags:
       - v1
       requestBody:
@@ -36513,6 +38046,15 @@ paths:
     get:
       operationId: v1_sales_list
       parameters:
+      - in: query
+        name: affiliate
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: affiliate__isnull
+        schema:
+          type: boolean
       - in: query
         name: cash_session
         schema:
@@ -46767,6 +48309,150 @@ components:
         * `leave` - Licença (maternidade, paternidade, casamento, luto...)
         * `inss` - Afastamento pelo INSS
         * `suspension` - Suspensão
+    Affiliate:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        username:
+          type: string
+          writeOnly: true
+          maxLength: 150
+        password:
+          type: string
+          writeOnly: true
+          maxLength: 128
+        login:
+          type: string
+          readOnly: true
+        store_name:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Criado em
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Atualizado em
+        deleted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: Excluído em
+        person_type:
+          $ref: '#/components/schemas/PersonTypeEnum'
+        name:
+          type: string
+          title: Nome
+          description: Nome ou nome fantasia.
+          maxLength: 160
+        legal_name:
+          type: string
+          description: Razão social (pessoa jurídica).
+          maxLength: 180
+        code:
+          type: string
+          title: Código
+          description: 'Digitado no PDV (ex.: JOAO10). Letras e números.'
+          maxLength: 20
+        document:
+          type: string
+          title: Documento
+          description: CPF ou CNPJ, conforme o tipo (para o pagamento).
+          maxLength: 18
+        email:
+          title: E-mail
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        phone:
+          type: string
+          title: Telefone
+          maxLength: 32
+        pix_key:
+          type: string
+          description: Chave Pix para o pagamento.
+          maxLength: 140
+        sale_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          description: '% sobre a venda de produtos (valor líquido).'
+        recurring_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          description: '% sobre cada mensalidade recebida.'
+        recurring_months:
+          type: integer
+          maximum: 600
+          minimum: 0
+          description: Por quantas mensalidades. 0 = enquanto durar.
+        customer_days:
+          type: integer
+          maximum: 3650
+          minimum: 0
+          description: Por quantos dias o cliente indicado gera comissão. 0 = sempre.
+        hold_days:
+          type: integer
+          maximum: 365
+          minimum: 0
+          description: 'Garantia: dias até a comissão ficar disponível (devolução
+            nesse prazo anula).'
+        is_active:
+          type: boolean
+          title: Ativo
+        notes:
+          type: string
+          title: Observações
+        account:
+          type: string
+          format: uuid
+          readOnly: true
+          title: Conta
+        created_by:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Criado por
+        updated_by:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Atualizado por
+        store:
+          type: string
+          format: uuid
+          title: Loja
+          description: 'Filial do afiliado: a do login e dos orçamentos que ele faz.'
+        user:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Usuário
+      required:
+      - account
+      - code
+      - created_at
+      - created_by
+      - deleted_at
+      - id
+      - login
+      - name
+      - store_name
+      - updated_at
+      - updated_by
+      - user
     Asset:
       type: object
       properties:
@@ -48611,7 +50297,7 @@ components:
           description: Negativo quando estorno de devolução.
         status:
           allOf:
-          - $ref: '#/components/schemas/CommissionStatusEnum'
+          - $ref: '#/components/schemas/StatusDebEnum'
           readOnly: true
           title: Situação
         paid_at:
@@ -48684,16 +50370,123 @@ components:
       - store
       - updated_at
       - updated_by
-    CommissionStatusEnum:
+    CommissionRow:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        affiliate:
+          type: string
+          format: uuid
+          readOnly: true
+        affiliate_name:
+          type: string
+          readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/CommissionRowKindEnum'
+          readOnly: true
+          title: Tipo
+        description:
+          type: string
+          readOnly: true
+          title: Descrição
+        customer:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+          title: Cliente
+        customer_name:
+          type: string
+          readOnly: true
+          default: ''
+        sale:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+          title: Venda
+        sale_number:
+          type: integer
+          readOnly: true
+        base_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+          title: Valor
+          description: Negativo quando estorno.
+        available_on:
+          type: string
+          format: date
+          readOnly: true
+          description: Depois desta data entra no pagamento.
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusDebEnum'
+          readOnly: true
+          title: Situação
+        situation:
+          type: string
+          readOnly: true
+          description: holding (a liberar), available, paid ou cancelled.
+        paid_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        store:
+          type: string
+          format: uuid
+          readOnly: true
+          title: Loja
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Criado em
+      required:
+      - affiliate
+      - affiliate_name
+      - amount
+      - available_on
+      - base_amount
+      - created_at
+      - customer
+      - customer_name
+      - description
+      - id
+      - kind
+      - paid_at
+      - rate
+      - sale
+      - sale_number
+      - situation
+      - status
+      - store
+    CommissionRowKindEnum:
       enum:
-      - pending
-      - paid
-      - cancelled
+      - sale
+      - recurring
+      - proposal
       type: string
       description: |-
-        * `pending` - A pagar
-        * `paid` - Paga
-        * `cancelled` - Cancelada
+        * `sale` - Venda
+        * `recurring` - Mensalidade
+        * `proposal` - Orçamento
     CompetitorPrice:
       type: object
       properties:
@@ -49123,6 +50916,15 @@ components:
         credit_balance:
           type: string
           readOnly: true
+        affiliate_name:
+          type: string
+          readOnly: true
+          default: ''
+        can_edit:
+          type: boolean
+          description: O login do afiliado vê a base toda, mas edita só o que ele
+            cadastrou (core/affiliate_portal).
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -49192,6 +50994,11 @@ components:
             para voltar).
         metafields:
           description: 'Metacampos {chave: valor}.'
+        affiliated_at:
+          type: string
+          format: date
+          nullable: true
+          description: Desde quando é indicado do afiliado.
         account:
           type: string
           format: uuid
@@ -49207,6 +51014,11 @@ components:
           readOnly: true
           nullable: true
           title: Atualizado por
+        affiliate:
+          type: string
+          format: uuid
+          nullable: true
+          description: Afiliado que indicou o cliente.
         groups:
           type: array
           items:
@@ -49214,6 +51026,8 @@ components:
             format: uuid
       required:
       - account
+      - affiliate_name
+      - can_edit
       - created_at
       - created_by
       - credit_balance
@@ -53831,6 +55645,99 @@ components:
         * `DELETE` - Exclusão
         * `UPSERT` - Upsert
         * `SNAPSHOT` - Snapshot
+    Order:
+      type: object
+      description: 'O que o afiliado vê do pedido: sem custo, pagamento, operador
+        ou dados da loja.'
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        number:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          title: Número
+          description: Sequencial por loja.
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusC76Enum'
+          title: Situação
+        situation:
+          type: string
+          readOnly: true
+        mine:
+          type: boolean
+          description: Montado por ele (o que ele pode cancelar enquanto a loja não
+            retomou).
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Criado em
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        customer:
+          type: string
+          format: uuid
+          nullable: true
+          title: Cliente
+        customer_name:
+          type: string
+          maxLength: 180
+        customer_document:
+          type: string
+          maxLength: 18
+        subtotal:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Soma dos itens ativos, já com promoção e desconto de item.
+        discount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Desconto manual no total.
+        freight:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        notes:
+          type: string
+          title: Observações
+        cancel_reason:
+          type: string
+        store_name:
+          type: string
+          readOnly: true
+        delivery:
+          type: object
+          additionalProperties: {}
+          description: 'Retirada na loja ou a entrega: o endereço do pedido, a tabela
+            e o prazo.'
+          readOnly: true
+        items:
+          type: array
+          items: {}
+          readOnly: true
+      required:
+      - created_at
+      - delivery
+      - id
+      - items
+      - mine
+      - number
+      - situation
+      - store_name
     OutboundMessage:
       type: object
       properties:
@@ -53995,6 +55902,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Absence'
+    PaginatedAffiliateList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Affiliate'
     PaginatedAssetDisposalList:
       type: object
       required:
@@ -54409,6 +56339,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Commission'
+    PaginatedCommissionRowList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommissionRow'
     PaginatedCompetitorPriceList:
       type: object
       required:
@@ -55283,6 +57236,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Notification'
+    PaginatedOrderList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Order'
     PaginatedOutboundMessageList:
       type: object
       required:
@@ -56484,6 +58460,137 @@ components:
         employee:
           type: string
           format: uuid
+    PatchedAffiliate:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        username:
+          type: string
+          writeOnly: true
+          maxLength: 150
+        password:
+          type: string
+          writeOnly: true
+          maxLength: 128
+        login:
+          type: string
+          readOnly: true
+        store_name:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Criado em
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Atualizado em
+        deleted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: Excluído em
+        person_type:
+          $ref: '#/components/schemas/PersonTypeEnum'
+        name:
+          type: string
+          title: Nome
+          description: Nome ou nome fantasia.
+          maxLength: 160
+        legal_name:
+          type: string
+          description: Razão social (pessoa jurídica).
+          maxLength: 180
+        code:
+          type: string
+          title: Código
+          description: 'Digitado no PDV (ex.: JOAO10). Letras e números.'
+          maxLength: 20
+        document:
+          type: string
+          title: Documento
+          description: CPF ou CNPJ, conforme o tipo (para o pagamento).
+          maxLength: 18
+        email:
+          title: E-mail
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        phone:
+          type: string
+          title: Telefone
+          maxLength: 32
+        pix_key:
+          type: string
+          description: Chave Pix para o pagamento.
+          maxLength: 140
+        sale_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          description: '% sobre a venda de produtos (valor líquido).'
+        recurring_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          description: '% sobre cada mensalidade recebida.'
+        recurring_months:
+          type: integer
+          maximum: 600
+          minimum: 0
+          description: Por quantas mensalidades. 0 = enquanto durar.
+        customer_days:
+          type: integer
+          maximum: 3650
+          minimum: 0
+          description: Por quantos dias o cliente indicado gera comissão. 0 = sempre.
+        hold_days:
+          type: integer
+          maximum: 365
+          minimum: 0
+          description: 'Garantia: dias até a comissão ficar disponível (devolução
+            nesse prazo anula).'
+        is_active:
+          type: boolean
+          title: Ativo
+        notes:
+          type: string
+          title: Observações
+        account:
+          type: string
+          format: uuid
+          readOnly: true
+          title: Conta
+        created_by:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Criado por
+        updated_by:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Atualizado por
+        store:
+          type: string
+          format: uuid
+          title: Loja
+          description: 'Filial do afiliado: a do login e dos orçamentos que ele faz.'
+        user:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Usuário
     PatchedAsset:
       type: object
       properties:
@@ -57227,7 +59334,7 @@ components:
           description: Negativo quando estorno de devolução.
         status:
           allOf:
-          - $ref: '#/components/schemas/CommissionStatusEnum'
+          - $ref: '#/components/schemas/StatusDebEnum'
           readOnly: true
           title: Situação
         paid_at:
@@ -57500,6 +59607,15 @@ components:
         credit_balance:
           type: string
           readOnly: true
+        affiliate_name:
+          type: string
+          readOnly: true
+          default: ''
+        can_edit:
+          type: boolean
+          description: O login do afiliado vê a base toda, mas edita só o que ele
+            cadastrou (core/affiliate_portal).
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -57569,6 +59685,11 @@ components:
             para voltar).
         metafields:
           description: 'Metacampos {chave: valor}.'
+        affiliated_at:
+          type: string
+          format: date
+          nullable: true
+          description: Desde quando é indicado do afiliado.
         account:
           type: string
           format: uuid
@@ -57584,6 +59705,11 @@ components:
           readOnly: true
           nullable: true
           title: Atualizado por
+        affiliate:
+          type: string
+          format: uuid
+          nullable: true
+          description: Afiliado que indicou o cliente.
         groups:
           type: array
           items:
@@ -60535,6 +62661,9 @@ components:
         seller_name:
           type: string
           readOnly: true
+        affiliate_name:
+          type: string
+          readOnly: true
         once_total:
           type: string
           readOnly: true
@@ -60673,6 +62802,10 @@ components:
           readOnly: true
           nullable: true
           title: Vendedor
+        affiliate:
+          type: string
+          format: uuid
+          nullable: true
         accepted_option:
           type: string
           format: uuid
@@ -60787,6 +62920,9 @@ components:
           type: string
           readOnly: true
         category_name:
+          type: string
+          readOnly: true
+        affiliate_name:
           type: string
           readOnly: true
         upcoming:
@@ -60934,6 +63070,10 @@ components:
           nullable: true
           title: Categoria
         proposal:
+          type: string
+          format: uuid
+          nullable: true
+        affiliate:
           type: string
           format: uuid
           nullable: true
@@ -61086,6 +63226,9 @@ components:
           additionalProperties: {}
           readOnly: true
           description: Textos do comprovante (regra da filial).
+        affiliate_name:
+          type: string
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -61268,6 +63411,11 @@ components:
           readOnly: true
           nullable: true
           description: Vendedor que recebe a comissão.
+        affiliate:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
         customer:
           type: string
           format: uuid
@@ -64768,6 +66916,9 @@ components:
         seller_name:
           type: string
           readOnly: true
+        affiliate_name:
+          type: string
+          readOnly: true
         once_total:
           type: string
           readOnly: true
@@ -64906,6 +67057,10 @@ components:
           readOnly: true
           nullable: true
           title: Vendedor
+        affiliate:
+          type: string
+          format: uuid
+          nullable: true
         accepted_option:
           type: string
           format: uuid
@@ -64923,6 +67078,7 @@ components:
       - accepted_option
       - accepted_snapshot
       - account
+      - affiliate_name
       - billed_at
       - billed_by
       - created_at
@@ -65351,6 +67507,9 @@ components:
         category_name:
           type: string
           readOnly: true
+        affiliate_name:
+          type: string
+          readOnly: true
         upcoming:
           type: array
           items: {}
@@ -65499,8 +67658,13 @@ components:
           type: string
           format: uuid
           nullable: true
+        affiliate:
+          type: string
+          format: uuid
+          nullable: true
       required:
       - account
+      - affiliate_name
       - category_name
       - created_at
       - created_by
@@ -65986,6 +68150,9 @@ components:
           additionalProperties: {}
           readOnly: true
           description: Textos do comprovante (regra da filial).
+        affiliate_name:
+          type: string
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -66168,6 +68335,11 @@ components:
           readOnly: true
           nullable: true
           description: Vendedor que recebe a comissão.
+        affiliate:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
         customer:
           type: string
           format: uuid
@@ -66211,6 +68383,8 @@ components:
       required:
       - account
       - addresses
+      - affiliate
+      - affiliate_name
       - balance_due
       - billing_same_as_delivery
       - cancel_approved_by
@@ -67585,6 +69759,16 @@ components:
         * `done` - Concluída
         * `rejected` - Recusada
         * `failed` - Falhou
+    StatusDebEnum:
+      enum:
+      - pending
+      - paid
+      - cancelled
+      type: string
+      description: |-
+        * `pending` - A pagar
+        * `paid` - Paga
+        * `cancelled` - Cancelada
     StatusE91Enum:
       enum:
       - none

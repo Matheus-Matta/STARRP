@@ -312,9 +312,13 @@ def settle(installment, financial_account, amount, user, *, interest=0, fine=0, 
     part.paid_at = paid_at
     part.status = TitleStatus.PAID if part.balance <= 0 else TitleStatus.PARTIAL
     part.save()
-    InstallmentSettlement.all_objects.create(
+    settlement = InstallmentSettlement.all_objects.create(
         account_id=part.account_id, installment=part, date=paid_at, amount=settled, interest=Decimal(interest),
         fine=Decimal(fine), discount=Decimal(discount), credit=credit, created_by=user)
+    if settled > 0:
+        from starrp.services import affiliates
+
+        affiliates.installment_settled(settlement)  # mensalidade/orçamento de afiliado: a comissão dele
     if settled > 0:
         FinancialTransaction.all_objects.create(
             account_id=part.account_id, financial_account=financial_account, kind=in_out,
@@ -373,6 +377,9 @@ def unsettle(installment, user, reason):
     part.discount = part.planned_discount  # o desconto combinado no lançamento continua; o da baixa sai
     part.paid_at, part.status = None, TitleStatus.OPEN
     part.save()
+    from starrp.services import affiliates
+
+    affiliates.installment_unsettled(part)
     _refresh_title(part.title)
     return part
 

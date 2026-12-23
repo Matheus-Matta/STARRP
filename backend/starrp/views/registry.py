@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import SAFE_METHODS
 
+from starrp.core.affiliate_portal import AffiliatePortalMixin
 from starrp.core.bulk import bulk_action
 from starrp.core.bulk_helpers import add_tags, related_param
 from starrp.core.errors import BusinessError, StateConflict
@@ -32,16 +33,25 @@ class CustomerGroupViewSet(TenantViewSet):
     search_fields = ["name", "description"]
 
 
-class CustomerViewSet(TenantViewSet):
+class CustomerViewSet(AffiliatePortalMixin, TenantViewSet):
+    """O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+    (core/affiliate_portal, `portal_read_all`)."""
+    portal_read_all = True
+    portal_actions = ("add_address",)
+    portal_any_record = ("add_address",)
     model = Customer
     serializer_class = partners.CustomerSerializer
     permission_code = "partners"
+    select_related = ("affiliate",)
     prefetch_related = ("addresses", "groups", "tags")
-    filterset_fields = ["person_type", "is_active", "groups"]
+    # `affiliate__isnull=false`: a lista "Clientes indicados" do menu Afiliação.
+    filterset_fields = {"person_type": ["exact"], "is_active": ["exact"], "groups": ["exact"],
+                        "affiliate": ["exact", "isnull"]}
     search_fields = ["name", "legal_name", "document", "phone", "email"]
     ordering_annotations = {"credit_balance": Sum("credits__amount", filter=Q(credits__deleted_at__isnull=True))}
     # Trocar os pontos do cliente por crédito é de quem atende no balcão.
-    action_permissions = {"grant_credit": "partners.credit", "wallet": "partners.view", "redeem_points": "sales.manage"}
+    action_permissions = {"grant_credit": "partners.credit", "wallet": "partners.view", "redeem_points": "sales.manage",
+                          "add_address": "partners.update"}
 
     def get_queryset(self):
         from starrp.views.catalog import filter_by_tag
@@ -64,6 +74,25 @@ class CustomerViewSet(TenantViewSet):
         if checkout.credit_balance(instance) > 0 or finance.party_credit(customer=instance) > 0:
             raise StateConflict("Este cliente tem crédito ou vale-troca: acerte antes de excluir.")
         super().perform_destroy(instance)
+
+    @extend_schema(request=partners.CustomerAddressSerializer, responses={201: partners.CustomerAddressSerializer})
+    @action(detail=True, methods=["post"], url_path="add-address")
+    def add_address(self, request, pk=None):
+        """Acrescenta UM endereço, sem mexer nos que existem. É o que o afiliado pode fazer num cliente que não cadastrou
+        (ele vê a base toda, mas só edita os dele): lançar a entrega de um pedido num endereço novo."""
+        customer = self.get_object()
+        body = partners.CustomerAddressSerializer(data=request.data, context=self.get_serializer_context())
+        body.is_valid(raise_exception=True)
+        row = {k: v for k, v in body.validated_data.items() if k not in ("id", "customer", "is_billing")}
+        first = not customer.addresses.filter(deleted_at__isnull=True).exists()
+        if row.get("is_default") or first:
+            customer.addresses.filter(deleted_at__isnull=True).update(is_default=False)
+        count = customer.addresses.filter(deleted_at__isnull=True).count()
+        address = CustomerAddress.all_objects.create(
+            **{**row, "is_default": bool(row.get("is_default") or first),
+               "label": (row.get("label") or "").strip() or ("Principal" if first else f"Endereço {count + 1}")},
+            account_id=customer.account_id, customer=customer, created_by=request.user, updated_by=request.user)
+        return Response(partners.CustomerAddressSerializer(address, context=self.get_serializer_context()).data, status=201)
 
     @extend_schema(request=partners.CustomerCreditGrantInput, responses={201: operations.CustomerCreditSerializer})
     @action(detail=True, methods=["post"], url_path="grant-credit")

@@ -26,7 +26,7 @@ from django.utils import timezone
 from starrp.core.audit import record_audit
 from starrp.core.errors import BusinessError, StateConflict
 from starrp.models import AuditLog, Notification, Proposal, ProposalItem, RecurringTitle
-from starrp.services import attempts, finance, media, notifications, numbering, recurring
+from starrp.services import affiliates, attempts, finance, media, notifications, numbering, recurring
 from starrp.services.reviews import public_name
 
 logger = logging.getLogger(__name__)
@@ -461,6 +461,7 @@ def bill(proposal, user, *, first_due, installments=1, due_day=None, monthly_sta
             account_id=proposal.account_id, store=proposal.store, kind="receivable",
             description=f"{plan} - {proposal.customer.name}"[:255], customer=proposal.customer, amount=monthly,
             start_date=start, frequency="monthly", due_day=due_day or start.day, proposal=proposal, created_by=user,
+            affiliate=proposal.affiliate if proposal.affiliate_id else affiliates.recurring_affiliate(proposal.customer),
             notes=f"Do orçamento {proposal.number} aceito por {proposal.accepted_name}.")
         recurring.generate_one(rec, user=user)
     proposal.billed_at, proposal.billed_by = timezone.now(), user

@@ -61,6 +61,10 @@ def reverse(tx, *, description="", user=None):
     _check_credit(tx)
     if tx.source_key.startswith("commission_payout:"):
         _reopen_commissions(tx)
+    elif tx.source_key.startswith("affiliate_payout:"):
+        from starrp.services import affiliates
+
+        affiliates.reopen_payout(tx)
     return reversal
 
 

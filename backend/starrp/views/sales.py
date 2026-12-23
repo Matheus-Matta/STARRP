@@ -49,16 +49,38 @@ def _seller(store, user_id):
     return profile.user
 
 
+def _affiliate(account, affiliate_id, code):
+    """Afiliado da venda: pelo código (o que o cliente disse) ou pelo cadastro. Inativo ou de outra conta: recusa."""
+    from starrp.models import Affiliate
+    from starrp.services import affiliates
+
+    if not account.has_module(affiliates.MODULE):
+        raise BusinessError("O módulo de afiliados não está ativo.", code="module_disabled")
+    if code:
+        found = affiliates.by_code(account.pk, code)
+        if found is None:
+            raise BusinessError("Código de afiliado não encontrado.", code="affiliate_not_found")
+        return found
+    if not affiliate_id:
+        return None
+    found = Affiliate.all_objects.filter(account=account, pk=affiliate_id, deleted_at__isnull=True,
+                                         is_active=True).first()
+    if found is None:
+        raise BusinessError("Afiliado não encontrado.", code="affiliate_not_found")
+    return found
+
+
 class SaleViewSet(TenantViewSet):
     model = Sale
     permission_code = "sales"
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
-    select_related = ("seller", "customer", "store__rule")
+    select_related = ("seller", "customer", "store__rule", "affiliate")
     prefetch_related = ("items", "payments__method", "invoices")
     filterset_fields = {"status": ["exact", "in"], "overall_status": ["exact", "in"], "payment_status": ["exact", "in"],
                         "fulfillment_status": ["exact", "in"], "channel": ["exact"], "seller": ["exact"], "customer": ["exact"],
                         "terminal": ["exact"], "cash_session": ["exact"], "completed_at": ["gte", "lte", "date__gte", "date__lte"],
-                        "created_by": ["exact"], "parked_by": ["exact"], "created_at": ["gte", "lte"]}
+                        "created_by": ["exact"], "parked_by": ["exact"], "created_at": ["gte", "lte"],
+                        "affiliate": ["exact", "isnull"]}
     search_fields = ["number", "customer_name", "customer_document"]
     ordering_map = {"seller_name": "seller__first_name"}
     ordering_fields = ["created_at", "completed_at", "total", "number"]
@@ -250,6 +272,8 @@ class SaleViewSet(TenantViewSet):
             sale.customer_document, sale.customer_name = data["customer"].document, data["customer"].name
         if "seller" in data:
             sale.seller = _seller(sale.store, data["seller"])
+        if "affiliate" in data or data.get("affiliate_code"):
+            sale.affiliate = _affiliate(request.account, data.get("affiliate"), data.get("affiliate_code"))
         sale.save()
         if changed:
             sale_addresses.inherit(sale, request.user)  # trocou o cliente: herda o endereço dele

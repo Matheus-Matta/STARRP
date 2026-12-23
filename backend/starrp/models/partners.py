@@ -60,6 +60,10 @@ class Customer(PartyFields, TenantModel):
     accepts_marketing = models.BooleanField(
         default=True, help_text="Recebe as mensagens de fidelidade (cashback, vencimento, convite para voltar).")
     metafields = models.JSONField(default=dict, blank=True, help_text="Metacampos {chave: valor}.")
+    # Quem indicou (módulo de afiliados): as compras dele geram comissão ao afiliado pelo prazo do afiliado.
+    affiliate = models.ForeignKey("starrp.Affiliate", null=True, blank=True, related_name="customers",
+                                  on_delete=models.SET_NULL, help_text="Afiliado que indicou o cliente.")
+    affiliated_at = models.DateField(null=True, blank=True, help_text="Desde quando é indicado do afiliado.")
 
     class Meta:
         ordering = ["name"]

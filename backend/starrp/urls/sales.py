@@ -1,4 +1,4 @@
-from starrp.views import background, commissions, loyalty, market, operations, proposals, reviews, sale_items, sales, seo, service_orders
+from starrp.views import affiliates, background, commissions, loyalty, market, operations, proposals, reviews, sale_items, sales, seo, service_orders
 
 
 def register(router):
@@ -9,6 +9,11 @@ def register(router):
     router.register("loyalty/points", loyalty.CustomerPointsViewSet, basename="customer-points")
     router.register("outbound-messages", loyalty.OutboundMessageViewSet, basename="outbound-messages")
     router.register("commissions", commissions.CommissionViewSet, basename="commissions")
+    router.register("affiliates", affiliates.AffiliateViewSet, basename="affiliates")
+    router.register("affiliate-commissions", affiliates.AffiliateCommissionViewSet, basename="affiliate-commissions")
+    router.register("affiliate-portal/orders", affiliates.AffiliatePortalOrderViewSet, basename="affiliate-portal-orders")
+    router.register("affiliate-portal/commissions", affiliates.AffiliatePortalCommissionViewSet,
+                    basename="affiliate-portal-commissions")
     router.register("reviews", reviews.ReviewViewSet, basename="reviews")
     router.register("proposals", proposals.ProposalViewSet, basename="proposals")
     router.register("service-orders", service_orders.ServiceOrderViewSet, basename="service-orders")

@@ -126,6 +126,9 @@ class Sale(StoreModel):
     parked_at = models.DateTimeField(null=True, blank=True, help_text="Quando o pedido foi guardado.")
     parked_by = user_fk("+", help_text="Quem guardou o pedido (vendedor ou caixa).")
     seller = user_fk("sales_sold", help_text="Vendedor que recebe a comissão.")
+    # Afiliado da venda (escolhido, pelo código ou do orçamento). Vazio: vale o que indicou o cliente, no prazo.
+    affiliate = models.ForeignKey("starrp.Affiliate", null=True, blank=True, related_name="sales",
+                                  on_delete=models.SET_NULL)
 
     customer = models.ForeignKey(
         "starrp.Customer", null=True, blank=True, related_name="sales", on_delete=models.SET_NULL

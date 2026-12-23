@@ -79,7 +79,7 @@ def test_entrega_entra_no_total_e_retirada_tira(ctx):
     again = api.post(f"/api/v1/sales/{sale['id']}/delivery/", {"address": home, "table": table["id"]},
                      format="json").json()
 
-    assert "_entrega" not in sale["metafields"] and "_retirada" not in sale["metafields"]  # nada escolhido ainda
+    assert "_entrega" not in sale["metafields"] and sale["metafields"]["_retirada"] is True  # balcão: retirada por padrão
     assert delivered["freight"] == "19.90" and delivered["total"] == "119.90"
     assert delivered["shipping_address_detail"]["zip_code"] == "01310-100"
     assert delivered["metafields"]["_entrega"]["lead_days"] == 1

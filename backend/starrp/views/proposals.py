@@ -19,6 +19,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
+from starrp.core.affiliate_portal import AffiliatePortalMixin
 from starrp.core.audit import client_ip
 from starrp.core.errors import BusinessError, StateConflict
 from starrp.core.permissions import has_permission_code
@@ -82,6 +83,7 @@ class ProposalSerializer(TenantSerializer):
     options = ProposalOptionInput(many=True, required=False, write_only=True)
     customer_name = serializers.CharField(source="customer.name", read_only=True)
     seller_name = serializers.CharField(source="seller.get_full_name", read_only=True, default=None)
+    affiliate_name = serializers.CharField(source="affiliate.name", read_only=True, default=None)
     once_total = serializers.SerializerMethodField()
     monthly_total = serializers.SerializerMethodField()
     expired = serializers.SerializerMethodField()
@@ -199,14 +201,17 @@ class ProposalSerializer(TenantSerializer):
             item.save()
 
 
-class ProposalViewSet(TenantViewSet):
+class ProposalViewSet(AffiliatePortalMixin, TenantViewSet):
+    """O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+    em clientes; o serializer já confere que é da conta) — core/affiliate_portal."""
     model = Proposal
+    portal_actions = ("link", "send", "cancel", "reopen")
     serializer_class = ProposalSerializer
     permission_code = "sales"
     required_module = Module.PROPOSALS
     select_related = ("customer", "seller", "store")
     prefetch_related = ("options__items__variant__product",)
-    filterset_fields = ["status", "customer", "seller"]
+    filterset_fields = ["status", "customer", "seller", "affiliate"]
     search_fields = ["title", "customer__name", "customer__document"]
     action_permissions = {"link": "sales.update", "send": "sales.update", "cancel": "sales.update", "reopen": "sales.update",
                           "bill": "sales.update"}

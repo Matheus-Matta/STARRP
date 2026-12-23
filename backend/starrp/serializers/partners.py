@@ -67,15 +67,43 @@ class CustomerSerializer(TaggedSerializerMixin, DocumentMixin, TenantSerializer)
     tag_scope = Tag.Scope.CUSTOMER
     addresses = CustomerAddressSerializer(many=True, required=False)
     credit_balance = serializers.SerializerMethodField()
+    affiliate_name = serializers.CharField(source="affiliate.name", read_only=True, default="")
+    can_edit = serializers.SerializerMethodField()
 
     class Meta:
         model = Customer
         fields = "__all__"
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        if request is not None and not data.get("can_edit", True):
+            data.pop("credit_balance", None)  # afiliado vendo cliente da loja: sem o saldo de crédito dele
+        return data
+
+    def get_can_edit(self, obj) -> bool:
+        """O login do afiliado vê a base toda, mas edita só o que ele cadastrou (core/affiliate_portal)."""
+        from starrp.services import affiliates
+
+        request = self.context.get("request")
+        if request is None or not affiliates.is_affiliate_user(request.user):
+            return True
+        return obj.created_by_id == request.user.pk
+
     def validate_metafields(self, value):
         from starrp.services import metafields
 
         return metafields.clean(self.context["request"].account.pk, "customer", value)
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        # Indicação nova sem data: vale de hoje (o prazo do afiliado conta daqui).
+        changed = "affiliate" in attrs and attrs["affiliate"] != getattr(self.instance, "affiliate", None)
+        if changed and attrs["affiliate"] is not None and not attrs.get("affiliated_at"):
+            from django.utils import timezone
+
+            attrs["affiliated_at"] = timezone.localdate()
+        return attrs
 
     def validate_credit_limit(self, value):
         """O limite de crediário é dinheiro emprestado (R2-06): caixa e vendedor cadastram cliente, não o limite."""

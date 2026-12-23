@@ -1577,7 +1577,9 @@ def movement_cancellations(account, store, params):
 
 
 # Cruzamentos (um assunto explicado por outro): usam as funções daqui, por isso vêm no fim.
-from starrp.services import report_cross, report_hr, report_promotions, report_services  # noqa: E402
+from starrp.services import (  # noqa: E402
+    report_affiliates, report_cross, report_hr, report_promotions, report_services,
+)
 
 # slug → (função, permissão, módulo). A tela usa o mesmo slug (frontend/src/reports/catalog.ts).
 BOOK = {
@@ -1619,6 +1621,10 @@ BOOK = {
     "recrutamento": (report_hr.recruiting, "hr.view&reports.view", "hr"),
     "ferias": (report_hr.vacations, "hr.view&reports.view", "hr"),
     "faltas-e-afastamentos": (report_hr.absences, "hr.view&reports.view", "hr"),
+    # Afiliação: ver os afiliados E ver relatórios.
+    "afiliados": (report_affiliates.performance, "affiliates.view&reports.view", "affiliates"),
+    "comissoes-de-afiliados": (report_affiliates.commissions, "affiliates.view&reports.view", "affiliates"),
+    "clientes-indicados": (report_affiliates.customers, "affiliates.view&reports.view", "affiliates"),
 }
 
 

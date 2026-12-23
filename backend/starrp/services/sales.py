@@ -80,6 +80,9 @@ def create(store, user, *, channel=SaleChannel.POS, terminal=None, seller=None, 
         customer=customer,
         customer_document=customer_document or (customer.document if customer else ""),
         customer_name=customer_name or (customer.name if customer else ""),
+        # Compra no balcão é o caso comum: nasce "retirada na loja" e a entrega é a exceção que o operador escolhe
+        # (o frete entra só então). A loja virtual escolhe a dela no pedido.
+        metafields={} if channel == SaleChannel.ECOMMERCE else {PICKUP_KEY: True},
         created_by=user,
     )
     if customer is not None:
@@ -330,8 +333,8 @@ def advance_fulfillment(sale, user, to, note=""):
 
 
 DELIVERY_KEY = "_entrega"  # metacampo do sistema (prefixo "_": a tela de metacampos não edita)
-# Retirada ESCOLHIDA pelo operador. Venda nova não tem nenhum dos dois: o PDV mostra "a escolher"
-# em vez de assumir retirada por padrão.
+# Retirada na loja: o padrão da venda nova (fora a loja virtual), até o operador lançar uma entrega. Venda sem nenhum
+# dos dois (antiga ou da loja virtual) o PDV mostra "a escolher".
 PICKUP_KEY = "_retirada"
 
 

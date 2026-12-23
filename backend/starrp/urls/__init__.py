@@ -7,7 +7,7 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from starrp.urls import boards as boards_urls, catalog, finance, hr as hr_urls, operations, platform, sales, stock, system
-from starrp.views import account, agenda, auth, cosmos, hr, loyalty, pdv, proposals, public_site, reports, reviews, webhooks, wms
+from starrp.views import account, affiliates, agenda, auth, cosmos, hr, loyalty, pdv, proposals, public_site, reports, reviews, webhooks, wms
 from starrp.views import platform as platform_views
 
 router = DefaultRouter()
@@ -22,6 +22,7 @@ urlpatterns = [
     path("auth/password-reset/", auth.PasswordResetRequestView.as_view(), name="auth-password-reset"),
     path("auth/password-reset/confirm/", auth.PasswordResetConfirmView.as_view(), name="auth-password-confirm"),
     path("me/", auth.MeView.as_view(), name="me"),
+    path("affiliate-portal/summary/", affiliates.AffiliatePortalSummaryView.as_view(), name="affiliate-portal-summary"),
     path("public/reviews/<str:token>/", reviews.PublicReviewView.as_view(), name="public-review"),
     path("public/proposals/<str:token>/", proposals.PublicProposalView.as_view(), name="public-proposal"),
     path("public/plans/", public_site.PublicPlansView.as_view(), name="public-plans"),

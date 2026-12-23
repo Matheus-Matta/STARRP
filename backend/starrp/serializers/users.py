@@ -262,6 +262,7 @@ class UserProfileSerializer(TenantSerializer):
         if "extra_roles" in attrs:
             attrs["extra_roles"] = extra
         every = [r for r in [role, *extra] if r is not None]
+        self._check_affiliate_role(every)
         admin = any(r.is_account_admin for r in every)
         if allowed is not None:
             if all_stores:
@@ -280,6 +281,18 @@ class UserProfileSerializer(TenantSerializer):
         if default is not None and not all_stores and stores and default not in stores:
             raise serializers.ValidationError({"default_store": "A filial padrão precisa estar entre as filiais do usuário."})
         return attrs
+
+    def _check_affiliate_role(self, every):
+        """O perfil Afiliado é do login criado no cadastro do afiliado (Vendas → Afiliados): nem se dá a alguém da equipe,
+        nem o login do afiliado ganha outro perfil por aqui (ele chegaria às vendas e aos clientes da loja)."""
+        from starrp.services.access_catalog import AFFILIATE_ROLE
+
+        was = self.instance is not None and self.instance.role.code == AFFILIATE_ROLE
+        has = any(r.code == AFFILIATE_ROLE for r in every)
+        if was and (len(every) != 1 or not has):
+            raise serializers.ValidationError({"role": "Login de afiliado: o acesso se ajusta no cadastro do afiliado."})
+        if has and not was:
+            raise serializers.ValidationError({"role": "O perfil Afiliado é criado no cadastro do afiliado (Vendas → Afiliados)."})
 
     def validate_username(self, value):
         qs = User.objects.filter(username=value)
@@ -358,4 +371,15 @@ class MeSerializer(serializers.Serializer):
             # Avisos do sino também por e-mail (a própria pessoa escolhe no menu do usuário).
             "email_alerts": profile.email_alerts if profile else "off",
             "permissions": sorted(user_permission_codes(user)),
+            # Login de afiliado: a tela abre no painel dele (só o que é dele).
+            "affiliate": self._affiliate(user),
         }
+
+    @staticmethod
+    def _affiliate(user):
+        from starrp.services import affiliates
+
+        if not affiliates.is_affiliate_user(user):
+            return None
+        found = affiliates.portal_affiliate(user)
+        return {"id": str(found.pk), "name": found.name, "code": found.code} if found else {"id": None}

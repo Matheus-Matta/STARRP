@@ -14,7 +14,7 @@ from starrp.models import (
     Commission, CouponRedemption, CustomerCredit, Payment, PaymentMethod, Sale, SaleChannel, SaleItem,
     StockMovement,
 )
-from starrp.services import cash, coupons, finance, ledger, loyalty, service_orders, stock
+from starrp.services import affiliates, cash, coupons, finance, ledger, loyalty, service_orders, stock
 from starrp.services.approvals import authorize
 from starrp.services.sales import cents, check_discounts, lock_open, net_total
 from starrp.services.wallet import credit_balance
@@ -242,6 +242,7 @@ def complete(sale, user, imported=False):
     ledger.sale_completed(sale, user)
     service_orders.from_sale(sale, user, imported=imported)
     loyalty.sale_completed(sale)
+    affiliates.sale_completed(sale)
     return sale
 
 
@@ -293,6 +294,7 @@ def cancel(sale, user, reason, approval=None):
         ledger.sale_cancelled(sale, user)
         service_orders.sale_cancelled(sale, user, reason)
         loyalty.sale_cancelled(sale)
+        affiliates.sale_cancelled(sale)
     for payment in sale.payments.filter(status=Payment.Status.APPROVED).select_related("method", "sale__store"):
         _undo_payment(payment, Payment.Status.REFUNDED if completed else Payment.Status.CANCELLED, user)
     sale.status, sale.cancelled_at, sale.cancelled_by = Sale.Status.CANCELLED, timezone.now(), user

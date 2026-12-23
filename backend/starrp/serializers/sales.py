@@ -69,6 +69,7 @@ class SaleSerializer(TenantSerializer):
     invoices = serializers.SerializerMethodField(help_text="Notas fiscais do pedido, a principal primeiro.")
     loyalty = serializers.SerializerMethodField(help_text="Cashback e pontos desta compra e o saldo do cliente.")
     receipt = serializers.SerializerMethodField(help_text="Textos do comprovante (regra da filial).")
+    affiliate_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Sale
@@ -77,6 +78,9 @@ class SaleSerializer(TenantSerializer):
 
     def get_seller_name(self, obj):
         return (obj.seller.get_full_name() or obj.seller.username) if obj.seller_id else ""
+
+    def get_affiliate_name(self, obj) -> str:
+        return str(obj.affiliate) if obj.affiliate_id else ""
 
     @extend_schema_field(OpenApiTypes.DECIMAL)
     def get_customer_credit_balance(self, obj):
@@ -187,6 +191,9 @@ class SaleCustomerSerializer(serializers.Serializer):
     customer_document = serializers.CharField(required=False, allow_blank=True)
     customer_name = serializers.CharField(required=False, allow_blank=True)
     seller = serializers.IntegerField(required=False, allow_null=True)
+    # Afiliado da venda: pelo cadastro (id) ou pelo código que o cliente disse (`affiliate_code`); null tira.
+    affiliate = serializers.UUIDField(required=False, allow_null=True)
+    affiliate_code = serializers.CharField(required=False, allow_blank=True, max_length=40)
     # Sem `freight` (M-04): o frete vem da tabela (`/delivery/`); por aqui o vendedor zerava sem autorização.
     notes = serializers.CharField(required=False, allow_blank=True)
 

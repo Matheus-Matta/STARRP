@@ -29,7 +29,12 @@ AREAS = [
     ("sync", "Sincronização", "sync"),
     ("service_orders", "Ordens de serviço", "service_orders"),
     ("hr", "RH: funcionários, cargos e recrutamento", "hr"),
+    ("affiliates", "Afiliados e comissões de afiliados", "affiliates"),
+    # O que o PRÓPRIO afiliado faz no login dele: o painel, os orçamentos e os clientes dele (só os dele).
+    ("affiliate_portal", "Painel do afiliado (o login do afiliado)", "affiliates"),
 ]
+# Áreas só do login do afiliado: nenhum cargo da equipe recebe (nem o "vê tudo" do diretor e do auditor).
+PORTAL_AREAS = {"affiliate_portal"}
 
 SPECIAL = [
     # Recursos com dois níveis: o acesso total sempre inclui o acesso normal.
@@ -95,7 +100,7 @@ def _views(*areas):
     return [f"{area}.view" for area in areas]
 
 
-ALL_AREAS = [area for area, _label, _module in AREAS]
+ALL_AREAS = [area for area, _label, _module in AREAS if area not in PORTAL_AREAS]
 # Ações a MAIS que os cargos de direção ganham juntas. "own_only" é RESTRIÇÃO: nunca entra no pacote (só por escolha).
 SPECIAL_CODES = [code for code, _label, _area, _module in SPECIAL if not code.endswith(".own_only")]
 # Salários: o gerente de filial cuida da equipe, mas quanto cada um ganha fica com a direção, o RH e o financeiro.
@@ -115,7 +120,8 @@ SYSTEM_ROLES = [
     {"code": "manager", "name": "Gerente de filial", "area": "Direção", "rank": 80, "max_discount_percent": Decimal("30"),
      # `users`: o gerente cadastra a equipe das lojas DELE (o serializer barra escalada).
      "permissions": _all("catalog", "partners", "promotions", "sales", "cash", "reports", "commissions", "stock",
-                         "logistics", "devices", "finance", "fiscal", "inbound_nfe", "assets", "users", "service_orders", "hr")
+                         "logistics", "devices", "finance", "fiscal", "inbound_nfe", "assets", "users", "service_orders", "hr",
+                         "affiliates")
      + [code for code in SPECIAL_CODES if code not in DIRECTOR_ONLY_CODES],
      "description": "A filial inteira: vendas, caixa, estoque, entrega, financeiro e a equipe (sem os salários); aprova tudo."},
     {"code": "supervisor", "name": "Supervisor de filial", "area": "Direção", "rank": 70,
@@ -126,7 +132,8 @@ SYSTEM_ROLES = [
      "description": "Toca o salão e os caixas: aprova desconto, retirada de item, troca e sangria."},
     # ── Vendas ────────────────────────────────────────────────────────────
     {"code": "sales_lead", "name": "Líder de vendas", "area": "Vendas", "rank": 60, "max_discount_percent": Decimal("10"),
-     "permissions": _all("sales", "partners") + _views("catalog", "promotions", "reports", "commissions", "logistics")
+     "permissions": _all("sales", "partners") + _views("catalog", "promotions", "reports", "commissions", "logistics",
+                                                       "affiliates")
      + ["sales.discount", "sales.cancel_item", "sales.return"],
      "description": "Equipe de vendas: pedidos, clientes, comissões e descontos maiores."},
     {"code": "cashier", "name": "Operador de caixa", "area": "Vendas", "rank": 50, "max_discount_percent": Decimal("5"),
@@ -175,7 +182,8 @@ SYSTEM_ROLES = [
     # ── Financeiro ────────────────────────────────────────────────────────
     {"code": "financeiro", "name": "Coordenador financeiro", "area": "Financeiro", "rank": 70,
      "max_discount_percent": Decimal("0"),
-     "permissions": _all("finance", "cash", "commissions", "reports", "partners") + _views("sales", "fiscal", "hr")
+     "permissions": _all("finance", "cash", "commissions", "reports", "partners", "affiliates")
+     + _views("sales", "fiscal", "hr")
      + ["cash.approve", "hr.view_salaries"],
      "description": "Contas a pagar e receber, turnos de caixa, comissões, aprovação de fechamento e o custo da folha."},
     {"code": "finance_assistant", "name": "Assistente financeiro", "area": "Financeiro", "rank": 40,
@@ -233,3 +241,13 @@ COST_ROLES = {"supervisor", "stock_lead", "comprador", "stockist", "financeiro",
 for _role in SYSTEM_ROLES:
     if _role["code"] in COST_ROLES and "catalog.view_costs" not in _role["permissions"]:
         _role["permissions"] = [*_role["permissions"], "catalog.view_costs"]
+
+
+# Afiliado: fora dos laços acima (não ganha precificação/SEO por ver o catálogo). Vê o catálogo para montar orçamento,
+# sem custo; o resto é o painel dele (`affiliate_portal`), que o servidor limita aos registros dele.
+AFFILIATE_ROLE = "affiliate"
+SYSTEM_ROLES.append(
+    {"code": AFFILIATE_ROLE, "name": "Afiliado", "area": "Parceiros", "rank": 5, "max_discount_percent": Decimal("0"),
+     "permissions": ["catalog.view", *[f"affiliate_portal.{k}" for k in ("view", "create", "update", "manage")]],
+     "description": "Login do afiliado: o painel com as comissões dele e, com o módulo de orçamentos, os orçamentos e "
+                    "clientes dele. Criado pelo cadastro do afiliado."})
