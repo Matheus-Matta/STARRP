@@ -23,6 +23,7 @@ import { computed, nextTick, onMounted, ref, watch } from "vue";
 import type { PaymentInput } from "@/api/sales";
 import type { PaymentMethod, Sale, SaleItem, Seller } from "@/api/types";
 import CustomerWallet from "@/components/loyalty/CustomerWallet.vue";
+import { useSession } from "@/stores/session";
 import { money, quantity } from "@/utils/format";
 
 export type PaymentLine = PaymentInput & { name: string; kind: string };
@@ -34,8 +35,17 @@ const props = defineProps<{
 const lines = defineModel<PaymentLine[]>("lines", { required: true });
 const emit = defineEmits<{
   back: []; finish: [payments: PaymentInput[]]; customer: []; delivery: []; discount: []; coupon: [];
-  seller: [id: number | null]; wallet: [];
+  seller: [id: number | null]; wallet: []; affiliate: [body: { affiliate_code?: string; affiliate?: null }];
 }>();
+const session = useSession();
+/** Código do afiliado que o cliente disse (módulo de afiliados). Enter confere no servidor. */
+const affiliateCode = ref("");
+function sendAffiliate() {
+  const code = affiliateCode.value.trim();
+  if (!code) return;
+  emit("affiliate", { affiliate_code: code });
+  affiliateCode.value = "";
+}
 
 const ICONS: Record<string, string> = {
   cash: "pi pi-money-bill", credit_card: "pi pi-credit-card", debit_card: "pi pi-credit-card", pix: "pi pi-qrcode",
@@ -258,6 +268,19 @@ onMounted(() => {
                   @update:model-value="emit('seller', $event ?? null)" />
           <strong v-else>{{ sale.seller_name || "Sem vendedor" }}</strong></span>
       </div>
+      <div v-if="session.hasModule('affiliates')" class="who__card who__card--static">
+        <i class="pi pi-share-alt" />
+        <span><small>Afiliado</small>
+          <span v-if="sale.affiliate_name" class="who__affiliate">
+            <strong>{{ sale.affiliate_name }}</strong>
+            <Button icon="pi pi-times" text rounded size="small" aria-label="Tirar o afiliado" :disabled="busy"
+                    @click="emit('affiliate', { affiliate: null })" />
+          </span>
+          <InputText v-else v-model="affiliateCode" size="small" placeholder="Código do afiliado (Enter)"
+                     aria-label="Código do afiliado" :disabled="busy" class="who__seller" @keydown.enter.prevent="sendAffiliate"
+                     @blur="sendAffiliate" />
+        </span>
+      </div>
       <div class="who__card who__card--static">
         <i class="pi pi-desktop" />
         <span><small>Operador</small><strong>{{ operator || "—" }}</strong></span>
@@ -402,6 +425,7 @@ button.who__card:hover { border-color: var(--brand-border); background: var(--su
 .who__card small { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
 .who__card strong { font-size: 13.5px; color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .who__seller { width: 100%; }
+.who__affiliate { display: flex; align-items: center; gap: 4px; }
 .items, .bill, .paid { border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface-card); padding: 10px 14px; }
 .items__head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
 .items__head span { font-size: 12px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }

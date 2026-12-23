@@ -449,7 +449,7 @@ onBeforeUnmount(() => {
                    :require-seller="!!pdv.boot.value?.rules.require_seller"
                    @finish="pay" @back="show('sale')" @customer="show('customer')" @delivery="show('delivery')"
                    @discount="discount" @coupon="coupon" @seller="(id) => guard(() => pdv.setCustomer({ seller: id }))"
-                   @wallet="guard(() => pdv.refresh())" />
+                   @wallet="guard(() => pdv.refresh())" @affiliate="(body) => guard(() => pdv.setCustomer(body))" />
       <PdvOrders v-else-if="view === 'orders'" :seller="seller" :busy="pdv.busy.value" @resume="resume"
                  @receipt="(id) => printReceipt(id)" @back="show('sale')" />
       <PdvCustomers v-else-if="view === 'customer'" :busy="pdv.busy.value" @pick="pickCustomer" @back="show('sale')"

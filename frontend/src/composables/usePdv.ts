@@ -140,7 +140,8 @@ export function usePdv() {
     remember(await withApproval((approval) => salesApi.cancelItem(sale.value!.id, item.id, { reason, approval })));
   });
 
-  const setCustomer = (body: { customer?: string | null; customer_document?: string; seller?: number | null }) => run(async () => {
+  const setCustomer = (body: { customer?: string | null; customer_document?: string; seller?: number | null; affiliate?: string | null;
+    affiliate_code?: string }) => run(async () => {
     remember(await salesApi.setCustomer((await ensureSale()).id, body));
   });
 

@@ -90,6 +90,8 @@ export const useSession = defineStore("session", () => {
     // "a&b": todas exigidas (ex.: relatório de OS = ver OS E ver relatórios), como no backend.
     if (code.includes("&")) return code.split("&").every((part) => can(part));
     const perms = me.value?.permissions ?? [];
+    // Painel do afiliado: só o login do afiliado (o "tudo" do administrador não conta — ele não é afiliado).
+    if (code.startsWith("affiliate_portal.")) return perms.includes(code);
     if (perms.includes("*") || perms.includes(code)) return true;
     const impliedBy: Record<string, string[]> = {
       "cosmos.view": ["cosmos.access", "cosmos.full"],

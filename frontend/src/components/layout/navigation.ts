@@ -18,7 +18,7 @@ export type NavItem = { label: string; icon: string; to: string; permission?: st
 export type NavGroup = { label: string; icon: string; items: NavItem[]; reports?: NavItem[] };
 
 /** Pelo processo: vender → o que se vende → comprar → guardar → entregar → receber/pagar → fiscal → ajustes. */
-const GROUP_ORDER = ["Vendas", "Catálogo", "Estoque", "Logística", "Financeiro", "Fiscal", "RH",
+const GROUP_ORDER = ["Afiliado", "Vendas", "Afiliação", "Catálogo", "Estoque", "Logística", "Financeiro", "Fiscal", "RH",
                      "Configurações"];
 
 /** Cadastros que entram em OUTRA categoria, como um bloco separado no fim dela (o grupo deles some do menu). */
@@ -28,13 +28,14 @@ const MERGED: Record<string, string> = { Promoções: "Catálogo", Compras: "Fin
 export const GROUP_ICONS: Record<string, string> = {
   Operação: "pi pi-th-large", Vendas: "pi pi-shopping-bag", Serviços: "pi pi-wrench", Catálogo: "pi pi-box", Promoções: "pi pi-percentage",
   Compras: "pi pi-cart-plus", Estoque: "pi pi-warehouse", Logística: "pi pi-truck", Financeiro: "pi pi-wallet",
-  Fiscal: "pi pi-file", RH: "pi pi-users", Configurações: "pi pi-cog",
+  Fiscal: "pi pi-file", RH: "pi pi-users", Configurações: "pi pi-cog", Afiliado: "pi pi-share-alt",
+  Afiliação: "pi pi-share-alt",
 };
 
 /** Em que categoria do menu cada relatório aparece (o assunto dele). Sem entrada aqui, vale a do grupo do livro. */
 const REPORT_HOME_BY_GROUP: Record<string, string> = {
   Movimento: "Vendas", Mercadorias: "Catálogo", Promoções: "Catálogo", Contábil: "Financeiro", Logística: "Logística",
-  Relacionamento: "Vendas", Cruzamentos: "Vendas", Serviços: "Vendas", RH: "RH",
+  Relacionamento: "Vendas", Cruzamentos: "Vendas", Serviços: "Vendas", RH: "RH", Afiliação: "Afiliação",
 };
 const REPORT_HOME: Record<string, string> = {
   "posicao-de-estoque": "Estoque", "entradas-e-saidas": "Estoque", "erros-de-entrada": "Estoque",
@@ -57,7 +58,15 @@ const FOOTERS: Record<string, NavItem[]> = {
 };
 
 /** Telas especiais que abrem o grupo (painéis), antes dos cadastros dele. */
-const PANELS: Record<string, NavItem> = {
+const PANELS: Record<string, NavItem | NavItem[]> = {
+  // O login do afiliado: só ele tem `affiliate_portal` (nenhum cargo da equipe recebe). O pedido novo é uma tela
+  // própria (ele monta, a loja recebe no PDV).
+  Afiliado: [
+    { label: "Painel do afiliado", icon: "pi pi-share-alt", to: "/afiliado", permission: "affiliate_portal.view",
+      module: "affiliates" },
+    { label: "Novo pedido", icon: "pi pi-plus", to: "/afiliado/novo-pedido", permission: "affiliate_portal.create",
+      module: "affiliates" },
+  ],
   Estoque: { label: "Painel de estoque", icon: "pi pi-warehouse", to: "/estoque", permission: "stock.view", module: "stock" },
   Financeiro: { label: "Painel financeiro", icon: "pi pi-chart-line", to: "/financeiro", permission: "finance.view",
                 module: "finance" },
@@ -83,7 +92,7 @@ export function buildNavigation(can: (code?: string) => boolean, hasModule: (m?:
       .filter((r) => r.group === from)
       .map((r) => ({ label: r.title, icon: r.icon, to: `/cadastros/${r.name}`, permission: viewPermission(r),
                      module: r.module, section: from })));
-    groups.push({ label: name, icon: GROUP_ICONS[name] ?? "pi pi-folder", items: [...(PANELS[name] ? [PANELS[name]] : []), ...items,
+    groups.push({ label: name, icon: GROUP_ICONS[name] ?? "pi pi-folder", items: [...[PANELS[name] ?? []].flat(), ...items,
                                        ...(FOOTERS[name] ?? []), ...merged] });
   }
   // Relatórios: cada um na categoria do assunto dele (abaixo dos itens). Em Operação fica também o item
@@ -102,7 +111,11 @@ export function buildNavigation(can: (code?: string) => boolean, hasModule: (m?:
         label: r.title, icon: r.icon, to: `/relatorios/${r.slug}` })) })),
     });
   }
+  // Login do afiliado (só ele tem `affiliate_portal`): só o grupo dele. O catálogo que ele vê (para montar orçamento)
+  // não vira menu de Catálogo, Estoque e Configurações.
+  const affiliate = can("affiliate_portal.view");
   return groups
+    .filter((g) => !affiliate || g.label === "Afiliado")
     .map((g) => ({ ...g, items: g.items.filter((i) => can(i.permission) && hasModule(i.module)) }))
     .filter((g) => g.items.length || g.reports?.length);
 }

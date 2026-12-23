@@ -204,6 +204,8 @@ export const sales = defineResource({
       ] },
       { title: "Atendimento", icon: "pi pi-id-card", description: "Quem vendeu e em qual caixa.", items: [
         { label: "Vendedor", key: "seller_name" },
+        { label: "Afiliado", key: "affiliate_name", visible: (v) => Boolean(v.affiliate_name),
+          link: (v) => linkTo("afiliados", v.affiliate) },
         { label: "Operador", key: "operator_name" },
         { label: "Canal", key: "channel", type: "tag", map: channel.map },
         { label: "Turno de caixa", value: (v) => (v.cash_session ? "Ver turno" : null),

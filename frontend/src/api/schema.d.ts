@@ -38,6 +38,652 @@ export interface paths {
         patch: operations["v1_account_settings_partial_update"];
         trace?: never;
     };
+    "/api/v1/affiliate-commissions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Extrato das comissões de afiliados (nascem da venda e da baixa; nunca à mão). */
+        get: operations["v1_affiliate_commissions_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-commissions/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Extrato das comissões de afiliados (nascem da venda e da baixa; nunca à mão). */
+        get: operations["v1_affiliate_commissions_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-commissions/{id}/documents/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET: os documentos anexados. POST (multipart): file, note? — anexa um arquivo. */
+        get: operations["v1_affiliate_commissions_documents_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-commissions/{id}/documents/{doc}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description O arquivo, só pela API (pasta privada). PDF/imagem abrem no navegador; o resto baixa. */
+        get: operations["v1_affiliate_commissions_documents_retrieve_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-commissions/{id}/history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Histórico do registro, paginado (`?page=&page_size=`): auditoria + acontecimentos
+         *     do próprio registro (confirmado, conferido, cancelado...). Ver `services/history.py`.
+         */
+        get: operations["v1_affiliate_commissions_history_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-commissions/{id}/sharing/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET: quem criou/alterou, responsável, quem acompanha e as pessoas da conta.
+         *     POST: {"responsible"?: id|null, "followers"?: [ids], "tags"?: [nomes], "resource"?: nome da tela (link do aviso)}.
+         */
+        get: operations["v1_affiliate_commissions_sharing_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-commissions/bulk/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Extrato das comissões de afiliados (nascem da venda e da baixa; nunca à mão). */
+        get: operations["v1_affiliate_commissions_bulk_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-portal/commissions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description O extrato do próprio afiliado: só as linhas dele, de todas as filiais (a comissão é dele, não da loja). */
+        get: operations["v1_affiliate_portal_commissions_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-portal/commissions/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description O extrato do próprio afiliado: só as linhas dele, de todas as filiais (a comissão é dele, não da loja). */
+        get: operations["v1_affiliate_portal_commissions_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-portal/commissions/{id}/documents/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET: os documentos anexados. POST (multipart): file, note? — anexa um arquivo. */
+        get: operations["v1_affiliate_portal_commissions_documents_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-portal/commissions/{id}/documents/{doc}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description O arquivo, só pela API (pasta privada). PDF/imagem abrem no navegador; o resto baixa. */
+        get: operations["v1_affiliate_portal_commissions_documents_retrieve_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-portal/commissions/{id}/history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Histórico do registro, paginado (`?page=&page_size=`): auditoria + acontecimentos
+         *     do próprio registro (confirmado, conferido, cancelado...). Ver `services/history.py`.
+         */
+        get: operations["v1_affiliate_portal_commissions_history_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-portal/commissions/{id}/sharing/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET: quem criou/alterou, responsável, quem acompanha e as pessoas da conta.
+         *     POST: {"responsible"?: id|null, "followers"?: [ids], "tags"?: [nomes], "resource"?: nome da tela (link do aviso)}.
+         */
+        get: operations["v1_affiliate_portal_commissions_sharing_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-portal/commissions/bulk/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description O extrato do próprio afiliado: só as linhas dele, de todas as filiais (a comissão é dele, não da loja). */
+        get: operations["v1_affiliate_portal_commissions_bulk_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-portal/orders/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description As vendas e pedidos do afiliado (todas as com o afiliado dele, inclusive as do código no caixa); `POST` monta
+         *     um pedido novo para a loja receber; `cancel` desiste do pedido que ele montou e a loja ainda não retomou.
+         */
+        get: operations["v1_affiliate_portal_orders_list"];
+        put?: never;
+        /**
+         * @description As vendas e pedidos do afiliado (todas as com o afiliado dele, inclusive as do código no caixa); `POST` monta
+         *     um pedido novo para a loja receber; `cancel` desiste do pedido que ele montou e a loja ainda não retomou.
+         */
+        post: operations["v1_affiliate_portal_orders_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-portal/orders/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description As vendas e pedidos do afiliado (todas as com o afiliado dele, inclusive as do código no caixa); `POST` monta
+         *     um pedido novo para a loja receber; `cancel` desiste do pedido que ele montou e a loja ainda não retomou.
+         */
+        get: operations["v1_affiliate_portal_orders_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-portal/orders/{id}/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description As vendas e pedidos do afiliado (todas as com o afiliado dele, inclusive as do código no caixa); `POST` monta
+         *     um pedido novo para a loja receber; `cancel` desiste do pedido que ele montou e a loja ainda não retomou.
+         */
+        post: operations["v1_affiliate_portal_orders_cancel_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-portal/orders/{id}/documents/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET: os documentos anexados. POST (multipart): file, note? — anexa um arquivo. */
+        get: operations["v1_affiliate_portal_orders_documents_retrieve"];
+        put?: never;
+        /** @description GET: os documentos anexados. POST (multipart): file, note? — anexa um arquivo. */
+        post: operations["v1_affiliate_portal_orders_documents_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-portal/orders/{id}/documents/{doc}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description O arquivo, só pela API (pasta privada). PDF/imagem abrem no navegador; o resto baixa. */
+        get: operations["v1_affiliate_portal_orders_documents_retrieve_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-portal/orders/{id}/documents/{doc}/remove/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description As vendas e pedidos do afiliado (todas as com o afiliado dele, inclusive as do código no caixa); `POST` monta
+         *     um pedido novo para a loja receber; `cancel` desiste do pedido que ele montou e a loja ainda não retomou.
+         */
+        post: operations["v1_affiliate_portal_orders_documents_remove_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-portal/orders/{id}/history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Histórico do registro, paginado (`?page=&page_size=`): auditoria + acontecimentos
+         *     do próprio registro (confirmado, conferido, cancelado...). Ver `services/history.py`.
+         */
+        get: operations["v1_affiliate_portal_orders_history_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-portal/orders/{id}/sharing/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET: quem criou/alterou, responsável, quem acompanha e as pessoas da conta.
+         *     POST: {"responsible"?: id|null, "followers"?: [ids], "tags"?: [nomes], "resource"?: nome da tela (link do aviso)}.
+         */
+        get: operations["v1_affiliate_portal_orders_sharing_retrieve"];
+        put?: never;
+        /**
+         * @description GET: quem criou/alterou, responsável, quem acompanha e as pessoas da conta.
+         *     POST: {"responsible"?: id|null, "followers"?: [ids], "tags"?: [nomes], "resource"?: nome da tela (link do aviso)}.
+         */
+        post: operations["v1_affiliate_portal_orders_sharing_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-portal/orders/bulk/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description As vendas e pedidos do afiliado (todas as com o afiliado dele, inclusive as do código no caixa); `POST` monta
+         *     um pedido novo para a loja receber; `cancel` desiste do pedido que ele montou e a loja ainda não retomou.
+         */
+        get: operations["v1_affiliate_portal_orders_bulk_retrieve"];
+        put?: never;
+        /**
+         * @description As vendas e pedidos do afiliado (todas as com o afiliado dele, inclusive as do código no caixa); `POST` monta
+         *     um pedido novo para a loja receber; `cancel` desiste do pedido que ele montou e a loja ainda não retomou.
+         */
+        post: operations["v1_affiliate_portal_orders_bulk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-portal/orders/quote/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET ?customer=&address= → o frete de cada tabela da filial do afiliado para o endereço do cliente. */
+        get: operations["v1_affiliate_portal_orders_quote_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliate-portal/summary/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_affiliate_portal_summary_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliates/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_affiliates_list"];
+        put?: never;
+        post: operations["v1_affiliates_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliates/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_affiliates_retrieve"];
+        put: operations["v1_affiliates_update"];
+        post?: never;
+        delete: operations["v1_affiliates_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["v1_affiliates_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/affiliates/{id}/documents/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET: os documentos anexados. POST (multipart): file, note? — anexa um arquivo. */
+        get: operations["v1_affiliates_documents_retrieve"];
+        put?: never;
+        /** @description GET: os documentos anexados. POST (multipart): file, note? — anexa um arquivo. */
+        post: operations["v1_affiliates_documents_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliates/{id}/documents/{doc}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description O arquivo, só pela API (pasta privada). PDF/imagem abrem no navegador; o resto baixa. */
+        get: operations["v1_affiliates_documents_retrieve_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliates/{id}/documents/{doc}/remove/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_affiliates_documents_remove_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliates/{id}/history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Histórico do registro, paginado (`?page=&page_size=`): auditoria + acontecimentos
+         *     do próprio registro (confirmado, conferido, cancelado...). Ver `services/history.py`.
+         */
+        get: operations["v1_affiliates_history_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliates/{id}/payout/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Paga as comissões liberadas até `until` (padrão: hoje): uma saída na conta, categoria Comissões. */
+        post: operations["v1_affiliates_payout_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliates/{id}/sharing/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET: quem criou/alterou, responsável, quem acompanha e as pessoas da conta.
+         *     POST: {"responsible"?: id|null, "followers"?: [ids], "tags"?: [nomes], "resource"?: nome da tela (link do aviso)}.
+         */
+        get: operations["v1_affiliates_sharing_retrieve"];
+        put?: never;
+        /**
+         * @description GET: quem criou/alterou, responsável, quem acompanha e as pessoas da conta.
+         *     POST: {"responsible"?: id|null, "followers"?: [ids], "tags"?: [nomes], "resource"?: nome da tela (link do aviso)}.
+         */
+        post: operations["v1_affiliates_sharing_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliates/{id}/summary/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_affiliates_summary_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/affiliates/bulk/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_affiliates_bulk_retrieve"];
+        put?: never;
+        post: operations["v1_affiliates_bulk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agenda/events/": {
         parameters: {
             query?: never;
@@ -5156,8 +5802,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * @description O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+         *     (core/affiliate_portal, `portal_read_all`).
+         */
         get: operations["v1_customers_list"];
         put?: never;
+        /**
+         * @description O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+         *     (core/affiliate_portal, `portal_read_all`).
+         */
         post: operations["v1_customers_create"];
         delete?: never;
         options?: never;
@@ -5172,13 +5826,49 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * @description O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+         *     (core/affiliate_portal, `portal_read_all`).
+         */
         get: operations["v1_customers_retrieve"];
+        /**
+         * @description O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+         *     (core/affiliate_portal, `portal_read_all`).
+         */
         put: operations["v1_customers_update"];
         post?: never;
+        /**
+         * @description O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+         *     (core/affiliate_portal, `portal_read_all`).
+         */
         delete: operations["v1_customers_destroy"];
         options?: never;
         head?: never;
+        /**
+         * @description O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+         *     (core/affiliate_portal, `portal_read_all`).
+         */
         patch: operations["v1_customers_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/customers/{id}/add-address/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Acrescenta UM endereço, sem mexer nos que existem. É o que o afiliado pode fazer num cliente que não cadastrou
+         *     (ele vê a base toda, mas só edita os dele): lançar a entrega de um pedido num endereço novo.
+         */
+        post: operations["v1_customers_add_address_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/customers/{id}/documents/": {
@@ -5225,6 +5915,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @description O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+         *     (core/affiliate_portal, `portal_read_all`).
+         */
         post: operations["v1_customers_documents_remove_create"];
         delete?: never;
         options?: never;
@@ -5241,6 +5935,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @description O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+         *     (core/affiliate_portal, `portal_read_all`).
+         */
         post: operations["v1_customers_grant_credit_create"];
         delete?: never;
         options?: never;
@@ -5476,8 +6174,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * @description O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+         *     (core/affiliate_portal, `portal_read_all`).
+         */
         get: operations["v1_customers_bulk_retrieve"];
         put?: never;
+        /**
+         * @description O login do afiliado usa esta mesma rota: vê a base toda e edita só os clientes que ele cadastrou
+         *     (core/affiliate_portal, `portal_read_all`).
+         */
         post: operations["v1_customers_bulk_create"];
         delete?: never;
         options?: never;
@@ -13612,8 +14318,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * @description O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+         *     em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
+         */
         get: operations["v1_proposals_list"];
         put?: never;
+        /**
+         * @description O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+         *     em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
+         */
         post: operations["v1_proposals_create"];
         delete?: never;
         options?: never;
@@ -13628,12 +14342,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * @description O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+         *     em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
+         */
         get: operations["v1_proposals_retrieve"];
+        /**
+         * @description O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+         *     em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
+         */
         put: operations["v1_proposals_update"];
         post?: never;
+        /**
+         * @description O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+         *     em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
+         */
         delete: operations["v1_proposals_destroy"];
         options?: never;
         head?: never;
+        /**
+         * @description O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+         *     em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
+         */
         patch: operations["v1_proposals_partial_update"];
         trace?: never;
     };
@@ -13646,6 +14376,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @description O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+         *     em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
+         */
         post: operations["v1_proposals_bill_create"];
         delete?: never;
         options?: never;
@@ -13662,6 +14396,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @description O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+         *     em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
+         */
         post: operations["v1_proposals_cancel_create"];
         delete?: never;
         options?: never;
@@ -13713,6 +14451,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @description O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+         *     em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
+         */
         post: operations["v1_proposals_documents_remove_create"];
         delete?: never;
         options?: never;
@@ -13747,6 +14489,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * @description O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+         *     em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
+         */
         get: operations["v1_proposals_link_retrieve"];
         put?: never;
         post?: never;
@@ -13765,6 +14511,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @description O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+         *     em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
+         */
         post: operations["v1_proposals_reopen_create"];
         delete?: never;
         options?: never;
@@ -13781,6 +14531,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @description O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+         *     em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
+         */
         post: operations["v1_proposals_send_create"];
         delete?: never;
         options?: never;
@@ -13819,8 +14573,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * @description O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+         *     em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
+         */
         get: operations["v1_proposals_bulk_retrieve"];
         put?: never;
+        /**
+         * @description O login do afiliado usa esta mesma rota: só os orçamentos dele, para qualquer cliente da base (a mesma que ele vê
+         *     em clientes; o serializer já confere que é da conta) — core/affiliate_portal.
+         */
         post: operations["v1_proposals_bulk_create"];
         delete?: never;
         options?: never;
@@ -18747,6 +19509,90 @@ export interface components {
          * @enum {string}
          */
         AbsenceKindEnum: "unjustified" | "justified" | "medical" | "late" | "leave" | "inss" | "suspension";
+        Affiliate: {
+            /** Format: uuid */
+            readonly id: string;
+            username?: string;
+            password?: string;
+            readonly login: string;
+            readonly store_name: string;
+            /**
+             * Criado em
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /**
+             * Atualizado em
+             * Format: date-time
+             */
+            readonly updated_at: string;
+            /**
+             * Excluído em
+             * Format: date-time
+             */
+            readonly deleted_at: string | null;
+            person_type?: components["schemas"]["PersonTypeEnum"];
+            /**
+             * Nome
+             * @description Nome ou nome fantasia.
+             */
+            name: string;
+            /** @description Razão social (pessoa jurídica). */
+            legal_name?: string;
+            /**
+             * Código
+             * @description Digitado no PDV (ex.: JOAO10). Letras e números.
+             */
+            code: string;
+            /**
+             * Documento
+             * @description CPF ou CNPJ, conforme o tipo (para o pagamento).
+             */
+            document?: string;
+            /** E-mail */
+            email?: string;
+            /** Telefone */
+            phone?: string;
+            /** @description Chave Pix para o pagamento. */
+            pix_key?: string;
+            /**
+             * Format: decimal
+             * @description % sobre a venda de produtos (valor líquido).
+             */
+            sale_percent?: string;
+            /**
+             * Format: decimal
+             * @description % sobre cada mensalidade recebida.
+             */
+            recurring_percent?: string;
+            /** @description Por quantas mensalidades. 0 = enquanto durar. */
+            recurring_months?: number;
+            /** @description Por quantos dias o cliente indicado gera comissão. 0 = sempre. */
+            customer_days?: number;
+            /** @description Garantia: dias até a comissão ficar disponível (devolução nesse prazo anula). */
+            hold_days?: number;
+            /** Ativo */
+            is_active?: boolean;
+            /** Observações */
+            notes?: string;
+            /**
+             * Conta
+             * Format: uuid
+             */
+            readonly account: string;
+            /** Criado por */
+            readonly created_by: number | null;
+            /** Atualizado por */
+            readonly updated_by: number | null;
+            /**
+             * Loja
+             * Format: uuid
+             * @description Filial do afiliado: a do login e dos orçamentos que ele faz.
+             */
+            store?: string;
+            /** Usuário */
+            readonly user: number | null;
+        };
         Asset: {
             /** Format: uuid */
             readonly id: string;
@@ -19765,7 +20611,7 @@ export interface components {
              */
             readonly amount: string;
             /** Situação */
-            readonly status: components["schemas"]["CommissionStatusEnum"];
+            readonly status: components["schemas"]["StatusDebEnum"];
             /** Format: date-time */
             readonly paid_at: string | null;
             /**
@@ -19798,13 +20644,68 @@ export interface components {
              */
             readonly payout: string | null;
         };
+        CommissionRow: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly affiliate: string;
+            readonly affiliate_name: string;
+            /** Tipo */
+            readonly kind: components["schemas"]["CommissionRowKindEnum"];
+            /** Descrição */
+            readonly description: string;
+            /**
+             * Cliente
+             * Format: uuid
+             */
+            readonly customer: string | null;
+            /** @default  */
+            readonly customer_name: string;
+            /**
+             * Venda
+             * Format: uuid
+             */
+            readonly sale: string | null;
+            readonly sale_number: number;
+            /** Format: decimal */
+            readonly base_amount: string;
+            /** Format: decimal */
+            readonly rate: string;
+            /**
+             * Valor
+             * Format: decimal
+             * @description Negativo quando estorno.
+             */
+            readonly amount: string;
+            /**
+             * Format: date
+             * @description Depois desta data entra no pagamento.
+             */
+            readonly available_on: string;
+            /** Situação */
+            readonly status: components["schemas"]["StatusDebEnum"];
+            /** @description holding (a liberar), available, paid ou cancelled. */
+            readonly situation: string;
+            /** Format: date-time */
+            readonly paid_at: string | null;
+            /**
+             * Loja
+             * Format: uuid
+             */
+            readonly store: string;
+            /**
+             * Criado em
+             * Format: date-time
+             */
+            readonly created_at: string;
+        };
         /**
-         * @description * `pending` - A pagar
-         *     * `paid` - Paga
-         *     * `cancelled` - Cancelada
+         * @description * `sale` - Venda
+         *     * `recurring` - Mensalidade
+         *     * `proposal` - Orçamento
          * @enum {string}
          */
-        CommissionStatusEnum: "pending" | "paid" | "cancelled";
+        CommissionRowKindEnum: "sale" | "recurring" | "proposal";
         CompetitorPrice: {
             /** Format: uuid */
             readonly id: string;
@@ -20048,6 +20949,10 @@ export interface components {
             tags?: string[];
             addresses?: components["schemas"]["CustomerAddress"][];
             readonly credit_balance: string;
+            /** @default  */
+            readonly affiliate_name: string;
+            /** @description O login do afiliado vê a base toda, mas edita só o que ele cadastrou (core/affiliate_portal). */
+            readonly can_edit: boolean;
             /**
              * Criado em
              * Format: date-time
@@ -20097,6 +21002,11 @@ export interface components {
             /** @description Metacampos {chave: valor}. */
             metafields?: unknown;
             /**
+             * Format: date
+             * @description Desde quando é indicado do afiliado.
+             */
+            affiliated_at?: string | null;
+            /**
              * Conta
              * Format: uuid
              */
@@ -20105,6 +21015,11 @@ export interface components {
             readonly created_by: number | null;
             /** Atualizado por */
             readonly updated_by: number | null;
+            /**
+             * Format: uuid
+             * @description Afiliado que indicou o cliente.
+             */
+            affiliate?: string | null;
             groups?: string[];
         };
         /** @description Endereço de entrega. Aninhado no cliente: `id` presente = este já existe. */
@@ -22581,6 +23496,59 @@ export interface components {
          * @enum {string}
          */
         OperationEnum: "CREATE" | "UPDATE" | "DELETE" | "UPSERT" | "SNAPSHOT";
+        /** @description O que o afiliado vê do pedido: sem custo, pagamento, operador ou dados da loja. */
+        Order: {
+            /** Format: uuid */
+            readonly id: string;
+            /**
+             * Número
+             * Format: int64
+             * @description Sequencial por loja.
+             */
+            number: number;
+            /** Situação */
+            status?: components["schemas"]["StatusC76Enum"];
+            readonly situation: string;
+            /** @description Montado por ele (o que ele pode cancelar enquanto a loja não retomou). */
+            readonly mine: boolean;
+            /**
+             * Criado em
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /** Format: date-time */
+            completed_at?: string | null;
+            /**
+             * Cliente
+             * Format: uuid
+             */
+            customer?: string | null;
+            customer_name?: string;
+            customer_document?: string;
+            /**
+             * Format: decimal
+             * @description Soma dos itens ativos, já com promoção e desconto de item.
+             */
+            subtotal?: string;
+            /**
+             * Format: decimal
+             * @description Desconto manual no total.
+             */
+            discount?: string;
+            /** Format: decimal */
+            freight?: string;
+            /** Format: decimal */
+            total?: string;
+            /** Observações */
+            notes?: string;
+            cancel_reason?: string;
+            readonly store_name: string;
+            /** @description Retirada na loja ou a entrega: o endereço do pedido, a tabela e o prazo. */
+            readonly delivery: {
+                [key: string]: unknown;
+            };
+            readonly items: unknown[];
+        };
         OutboundMessage: {
             /** Format: uuid */
             readonly id: string;
@@ -22670,6 +23638,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["Absence"][];
+        };
+        PaginatedAffiliateList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["Affiliate"][];
         };
         PaginatedAssetDisposalList: {
             /** @example 123 */
@@ -22940,6 +23923,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["Commission"][];
+        };
+        PaginatedCommissionRowList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["CommissionRow"][];
         };
         PaginatedCompetitorPriceList: {
             /** @example 123 */
@@ -23510,6 +24508,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["Notification"][];
+        };
+        PaginatedOrderList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["Order"][];
         };
         PaginatedOutboundMessageList: {
             /** @example 123 */
@@ -24294,6 +25307,90 @@ export interface components {
             /** Format: uuid */
             employee?: string;
         };
+        PatchedAffiliate: {
+            /** Format: uuid */
+            readonly id?: string;
+            username?: string;
+            password?: string;
+            readonly login?: string;
+            readonly store_name?: string;
+            /**
+             * Criado em
+             * Format: date-time
+             */
+            readonly created_at?: string;
+            /**
+             * Atualizado em
+             * Format: date-time
+             */
+            readonly updated_at?: string;
+            /**
+             * Excluído em
+             * Format: date-time
+             */
+            readonly deleted_at?: string | null;
+            person_type?: components["schemas"]["PersonTypeEnum"];
+            /**
+             * Nome
+             * @description Nome ou nome fantasia.
+             */
+            name?: string;
+            /** @description Razão social (pessoa jurídica). */
+            legal_name?: string;
+            /**
+             * Código
+             * @description Digitado no PDV (ex.: JOAO10). Letras e números.
+             */
+            code?: string;
+            /**
+             * Documento
+             * @description CPF ou CNPJ, conforme o tipo (para o pagamento).
+             */
+            document?: string;
+            /** E-mail */
+            email?: string;
+            /** Telefone */
+            phone?: string;
+            /** @description Chave Pix para o pagamento. */
+            pix_key?: string;
+            /**
+             * Format: decimal
+             * @description % sobre a venda de produtos (valor líquido).
+             */
+            sale_percent?: string;
+            /**
+             * Format: decimal
+             * @description % sobre cada mensalidade recebida.
+             */
+            recurring_percent?: string;
+            /** @description Por quantas mensalidades. 0 = enquanto durar. */
+            recurring_months?: number;
+            /** @description Por quantos dias o cliente indicado gera comissão. 0 = sempre. */
+            customer_days?: number;
+            /** @description Garantia: dias até a comissão ficar disponível (devolução nesse prazo anula). */
+            hold_days?: number;
+            /** Ativo */
+            is_active?: boolean;
+            /** Observações */
+            notes?: string;
+            /**
+             * Conta
+             * Format: uuid
+             */
+            readonly account?: string;
+            /** Criado por */
+            readonly created_by?: number | null;
+            /** Atualizado por */
+            readonly updated_by?: number | null;
+            /**
+             * Loja
+             * Format: uuid
+             * @description Filial do afiliado: a do login e dos orçamentos que ele faz.
+             */
+            store?: string;
+            /** Usuário */
+            readonly user?: number | null;
+        };
         PatchedAsset: {
             /** Format: uuid */
             readonly id?: string;
@@ -24781,7 +25878,7 @@ export interface components {
              */
             readonly amount?: string;
             /** Situação */
-            readonly status?: components["schemas"]["CommissionStatusEnum"];
+            readonly status?: components["schemas"]["StatusDebEnum"];
             /** Format: date-time */
             readonly paid_at?: string | null;
             /**
@@ -24957,6 +26054,10 @@ export interface components {
             tags?: string[];
             addresses?: components["schemas"]["CustomerAddress"][];
             readonly credit_balance?: string;
+            /** @default  */
+            readonly affiliate_name: string;
+            /** @description O login do afiliado vê a base toda, mas edita só o que ele cadastrou (core/affiliate_portal). */
+            readonly can_edit?: boolean;
             /**
              * Criado em
              * Format: date-time
@@ -25006,6 +26107,11 @@ export interface components {
             /** @description Metacampos {chave: valor}. */
             metafields?: unknown;
             /**
+             * Format: date
+             * @description Desde quando é indicado do afiliado.
+             */
+            affiliated_at?: string | null;
+            /**
              * Conta
              * Format: uuid
              */
@@ -25014,6 +26120,11 @@ export interface components {
             readonly created_by?: number | null;
             /** Atualizado por */
             readonly updated_by?: number | null;
+            /**
+             * Format: uuid
+             * @description Afiliado que indicou o cliente.
+             */
+            affiliate?: string | null;
             groups?: string[];
         };
         /** @description Endereço de entrega. Aninhado no cliente: `id` presente = este já existe. */
@@ -26861,6 +27972,7 @@ export interface components {
             options?: components["schemas"]["ProposalOptionInput"][];
             readonly customer_name?: string;
             readonly seller_name?: string;
+            readonly affiliate_name?: string;
             readonly once_total?: string;
             readonly monthly_total?: string;
             readonly expired?: string;
@@ -26945,6 +28057,8 @@ export interface components {
             /** Vendedor */
             readonly seller?: number | null;
             /** Format: uuid */
+            affiliate?: string | null;
+            /** Format: uuid */
             readonly accepted_option?: string | null;
             readonly billed_by?: number | null;
         };
@@ -27020,6 +28134,7 @@ export interface components {
             readonly customer_name?: string;
             readonly supplier_name?: string;
             readonly category_name?: string;
+            readonly affiliate_name?: string;
             readonly upcoming?: unknown[];
             readonly next_due?: string;
             readonly party_name?: string;
@@ -27136,6 +28251,8 @@ export interface components {
             category?: string | null;
             /** Format: uuid */
             proposal?: string | null;
+            /** Format: uuid */
+            affiliate?: string | null;
         };
         /**
          * @description Perfil de acesso. Os do SISTEMA (`is_system`, do catálogo): a conta ajusta desconto, ativo e permissões;
@@ -27227,6 +28344,7 @@ export interface components {
             readonly receipt?: {
                 [key: string]: unknown;
             };
+            readonly affiliate_name?: string;
             /**
              * Criado em
              * Format: date-time
@@ -27325,6 +28443,8 @@ export interface components {
             readonly parked_by?: number | null;
             /** @description Vendedor que recebe a comissão. */
             readonly seller?: number | null;
+            /** Format: uuid */
+            readonly affiliate?: string | null;
             /**
              * Cliente
              * Format: uuid
@@ -29320,6 +30440,7 @@ export interface components {
             options?: components["schemas"]["ProposalOptionInput"][];
             readonly customer_name: string;
             readonly seller_name: string;
+            readonly affiliate_name: string;
             readonly once_total: string;
             readonly monthly_total: string;
             readonly expired: string;
@@ -29403,6 +30524,8 @@ export interface components {
             customer: string;
             /** Vendedor */
             readonly seller: number | null;
+            /** Format: uuid */
+            affiliate?: string | null;
             /** Format: uuid */
             readonly accepted_option: string | null;
             readonly billed_by: number | null;
@@ -29641,6 +30764,7 @@ export interface components {
             readonly customer_name: string;
             readonly supplier_name: string;
             readonly category_name: string;
+            readonly affiliate_name: string;
             readonly upcoming: unknown[];
             readonly next_due: string;
             readonly party_name: string;
@@ -29757,6 +30881,8 @@ export interface components {
             category?: string | null;
             /** Format: uuid */
             proposal?: string | null;
+            /** Format: uuid */
+            affiliate?: string | null;
         };
         /**
          * @description * `store_credit` - Vale-troca (crédito do cliente)
@@ -29995,6 +31121,7 @@ export interface components {
             readonly receipt: {
                 [key: string]: unknown;
             };
+            readonly affiliate_name: string;
             /**
              * Criado em
              * Format: date-time
@@ -30093,6 +31220,8 @@ export interface components {
             readonly parked_by: number | null;
             /** @description Vendedor que recebe a comissão. */
             readonly seller: number | null;
+            /** Format: uuid */
+            readonly affiliate: string | null;
             /**
              * Cliente
              * Format: uuid
@@ -30836,6 +31965,13 @@ export interface components {
          * @enum {string}
          */
         StatusDcfEnum: "reading" | "review" | "saving" | "done" | "rejected" | "failed";
+        /**
+         * @description * `pending` - A pagar
+         *     * `paid` - Paga
+         *     * `cancelled` - Cancelada
+         * @enum {string}
+         */
+        StatusDebEnum: "pending" | "paid" | "cancelled";
         /**
          * @description * `none` - Sem sugestão
          *     * `pending` - Aguardando aprovação
@@ -32521,6 +33657,1149 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    v1_affiliate_commissions_list: {
+        parameters: {
+            query?: {
+                affiliate?: string;
+                available_on__gt?: string;
+                available_on__lte?: string;
+                created_at__gte?: string;
+                created_at__lte?: string;
+                /**
+                 * @description * `sale` - Venda
+                 *     * `recurring` - Mensalidade
+                 *     * `proposal` - Orçamento
+                 */
+                kind?: "proposal" | "recurring" | "sale";
+                /** @description Qual campo usar ao ordenar os resultados. */
+                ordering?: string;
+                /** @description Um número de página dentro do conjunto de resultados paginado. */
+                page?: number;
+                /** @description Número de resultados a serem retornados por página. */
+                page_size?: number;
+                /** @description Um termo de busca. */
+                search?: string;
+                /**
+                 * @description * `pending` - A pagar
+                 *     * `paid` - Paga
+                 *     * `cancelled` - Cancelada
+                 */
+                status?: "cancelled" | "paid" | "pending";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedCommissionRowList"];
+                };
+            };
+        };
+    };
+    v1_affiliate_commissions_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este affiliate commission. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionRow"];
+                };
+            };
+        };
+    };
+    v1_affiliate_commissions_documents_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este affiliate commission. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionRow"];
+                };
+            };
+        };
+    };
+    v1_affiliate_commissions_documents_retrieve_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc: string;
+                /** @description Um string UUID que identifica este affiliate commission. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionRow"];
+                };
+            };
+        };
+    };
+    v1_affiliate_commissions_history_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este affiliate commission. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionRow"];
+                };
+            };
+        };
+    };
+    v1_affiliate_commissions_sharing_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este affiliate commission. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionRow"];
+                };
+            };
+        };
+    };
+    v1_affiliate_commissions_bulk_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionRow"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_commissions_list: {
+        parameters: {
+            query?: {
+                created_at__gte?: string;
+                created_at__lte?: string;
+                /**
+                 * @description * `sale` - Venda
+                 *     * `recurring` - Mensalidade
+                 *     * `proposal` - Orçamento
+                 */
+                kind?: "proposal" | "recurring" | "sale";
+                /** @description Qual campo usar ao ordenar os resultados. */
+                ordering?: string;
+                /** @description Um número de página dentro do conjunto de resultados paginado. */
+                page?: number;
+                /** @description Número de resultados a serem retornados por página. */
+                page_size?: number;
+                /** @description Um termo de busca. */
+                search?: string;
+                /**
+                 * @description * `pending` - A pagar
+                 *     * `paid` - Paga
+                 *     * `cancelled` - Cancelada
+                 */
+                status?: "cancelled" | "paid" | "pending";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedCommissionRowList"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_commissions_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este affiliate commission. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionRow"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_commissions_documents_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este affiliate commission. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionRow"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_commissions_documents_retrieve_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc: string;
+                /** @description Um string UUID que identifica este affiliate commission. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionRow"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_commissions_history_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este affiliate commission. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionRow"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_commissions_sharing_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este affiliate commission. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionRow"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_commissions_bulk_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionRow"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_orders_list: {
+        parameters: {
+            query?: {
+                created_at__gte?: string;
+                created_at__lte?: string;
+                /** @description Qual campo usar ao ordenar os resultados. */
+                ordering?: string;
+                /** @description Um número de página dentro do conjunto de resultados paginado. */
+                page?: number;
+                /** @description Número de resultados a serem retornados por página. */
+                page_size?: number;
+                /** @description Um termo de busca. */
+                search?: string;
+                /**
+                 * @description * `open` - Aberta
+                 *     * `draft` - Pedido guardado
+                 *     * `completed` - Concluída
+                 *     * `cancelled` - Cancelada
+                 */
+                status?: "cancelled" | "completed" | "draft" | "open";
+                /** @description Valores múltiplos podem ser separados por vírgulas. */
+                status__in?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedOrderList"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_orders_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Order"];
+                "application/x-www-form-urlencoded": components["schemas"]["Order"];
+                "multipart/form-data": components["schemas"]["Order"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_orders_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este Venda. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_orders_cancel_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este Venda. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Order"];
+                "application/x-www-form-urlencoded": components["schemas"]["Order"];
+                "multipart/form-data": components["schemas"]["Order"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_orders_documents_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este Venda. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_orders_documents_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este Venda. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Order"];
+                "application/x-www-form-urlencoded": components["schemas"]["Order"];
+                "multipart/form-data": components["schemas"]["Order"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_orders_documents_retrieve_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc: string;
+                /** @description Um string UUID que identifica este Venda. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_orders_documents_remove_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc: string;
+                /** @description Um string UUID que identifica este Venda. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Order"];
+                "application/x-www-form-urlencoded": components["schemas"]["Order"];
+                "multipart/form-data": components["schemas"]["Order"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_orders_history_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este Venda. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_orders_sharing_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este Venda. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_orders_sharing_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este Venda. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Order"];
+                "application/x-www-form-urlencoded": components["schemas"]["Order"];
+                "multipart/form-data": components["schemas"]["Order"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_orders_bulk_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_orders_bulk_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Order"];
+                "application/x-www-form-urlencoded": components["schemas"]["Order"];
+                "multipart/form-data": components["schemas"]["Order"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_orders_quote_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+        };
+    };
+    v1_affiliate_portal_summary_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_affiliates_list: {
+        parameters: {
+            query?: {
+                is_active?: boolean;
+                /** @description Qual campo usar ao ordenar os resultados. */
+                ordering?: string;
+                /** @description Um número de página dentro do conjunto de resultados paginado. */
+                page?: number;
+                /** @description Número de resultados a serem retornados por página. */
+                page_size?: number;
+                /**
+                 * @description * `F` - Pessoa física
+                 *     * `J` - Pessoa jurídica
+                 */
+                person_type?: "F" | "J";
+                /** @description Um termo de busca. */
+                search?: string;
+                store?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedAffiliateList"];
+                };
+            };
+        };
+    };
+    v1_affiliates_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Affiliate"];
+                "application/x-www-form-urlencoded": components["schemas"]["Affiliate"];
+                "multipart/form-data": components["schemas"]["Affiliate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Affiliate"];
+                };
+            };
+        };
+    };
+    v1_affiliates_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este affiliate. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Affiliate"];
+                };
+            };
+        };
+    };
+    v1_affiliates_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este affiliate. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Affiliate"];
+                "application/x-www-form-urlencoded": components["schemas"]["Affiliate"];
+                "multipart/form-data": components["schemas"]["Affiliate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Affiliate"];
+                };
+            };
+        };
+    };
+    v1_affiliates_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este affiliate. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_affiliates_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este affiliate. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedAffiliate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedAffiliate"];
+                "multipart/form-data": components["schemas"]["PatchedAffiliate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Affiliate"];
+                };
+            };
+        };
+    };
+    v1_affiliates_documents_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este affiliate. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Affiliate"];
+                };
+            };
+        };
+    };
+    v1_affiliates_documents_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este affiliate. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Affiliate"];
+                "application/x-www-form-urlencoded": components["schemas"]["Affiliate"];
+                "multipart/form-data": components["schemas"]["Affiliate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Affiliate"];
+                };
+            };
+        };
+    };
+    v1_affiliates_documents_retrieve_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc: string;
+                /** @description Um string UUID que identifica este affiliate. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Affiliate"];
+                };
+            };
+        };
+    };
+    v1_affiliates_documents_remove_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc: string;
+                /** @description Um string UUID que identifica este affiliate. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Affiliate"];
+                "application/x-www-form-urlencoded": components["schemas"]["Affiliate"];
+                "multipart/form-data": components["schemas"]["Affiliate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Affiliate"];
+                };
+            };
+        };
+    };
+    v1_affiliates_history_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este affiliate. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Affiliate"];
+                };
+            };
+        };
+    };
+    v1_affiliates_payout_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este affiliate. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Affiliate"];
+                "application/x-www-form-urlencoded": components["schemas"]["Affiliate"];
+                "multipart/form-data": components["schemas"]["Affiliate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Affiliate"];
+                };
+            };
+        };
+    };
+    v1_affiliates_sharing_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este affiliate. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Affiliate"];
+                };
+            };
+        };
+    };
+    v1_affiliates_sharing_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este affiliate. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Affiliate"];
+                "application/x-www-form-urlencoded": components["schemas"]["Affiliate"];
+                "multipart/form-data": components["schemas"]["Affiliate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Affiliate"];
+                };
+            };
+        };
+    };
+    v1_affiliates_summary_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este affiliate. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Affiliate"];
+                };
+            };
+        };
+    };
+    v1_affiliates_bulk_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Affiliate"];
+                };
+            };
+        };
+    };
+    v1_affiliates_bulk_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Affiliate"];
+                "application/x-www-form-urlencoded": components["schemas"]["Affiliate"];
+                "multipart/form-data": components["schemas"]["Affiliate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Affiliate"];
+                };
             };
         };
     };
@@ -43468,6 +45747,8 @@ export interface operations {
     v1_customers_list: {
         parameters: {
             query?: {
+                affiliate?: string;
+                affiliate__isnull?: boolean;
                 groups?: string[];
                 is_active?: boolean;
                 /** @description Qual campo usar ao ordenar os resultados. */
@@ -43620,6 +45901,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Customer"];
+                };
+            };
+        };
+    };
+    v1_customers_add_address_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Um string UUID que identifica este Cliente. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CustomerAddress"];
+                "application/x-www-form-urlencoded": components["schemas"]["CustomerAddress"];
+                "multipart/form-data": components["schemas"]["CustomerAddress"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerAddress"];
                 };
             };
         };
@@ -61391,6 +63700,7 @@ export interface operations {
     v1_proposals_list: {
         parameters: {
             query?: {
+                affiliate?: string;
                 customer?: string;
                 /** @description Qual campo usar ao ordenar os resultados. */
                 ordering?: string;
@@ -63313,6 +65623,8 @@ export interface operations {
     v1_sales_list: {
         parameters: {
             query?: {
+                affiliate?: string;
+                affiliate__isnull?: boolean;
                 cash_session?: string;
                 /**
                  * @description * `pos` - PDV desktop

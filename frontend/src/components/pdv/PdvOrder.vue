@@ -16,14 +16,16 @@ const emit = defineEmits<{
   customer: []; seller: [id: number | null]; quantity: [item: SaleItem, value: string]; remove: [item: SaleItem];
   discount: []; coupon: []; pay: []; cancel: []; park: []; send: []; delivery: [];
 }>();
-/** Entrega lançada (metacampo do sistema `_entrega`), retirada ESCOLHIDA (`_retirada`) ou nada
- *  ainda: a venda não assume retirada por padrão. */
+/** Entrega lançada (metacampo do sistema `_entrega`) ou retirada (`_retirada`, o padrão da venda nova: compra direta
+ *  no balcão). Antes do primeiro item a venda ainda não existe, mas vai nascer retirada: já mostra assim. Venda antiga
+ *  ou da loja virtual pode vir sem nenhum dos dois: aí o operador escolhe. */
 const delivery = computed(() => {
   const info = ((props.sale?.metafields ?? {}) as Record<string, unknown>)._entrega as
     { table_name: string; lead_days: number | null; address_label: string } | undefined;
   return props.sale?.shipping_address && info ? info : null;
 });
-const pickup = computed(() => !delivery.value && Boolean(((props.sale?.metafields ?? {}) as Record<string, unknown>)._retirada));
+const pickup = computed(() => !delivery.value
+  && (!props.sale || Boolean(((props.sale.metafields ?? {}) as Record<string, unknown>)._retirada)));
 
 const customerLabel = computed(() => props.sale?.customer_name || (props.sale?.customer_document ? `CPF ${props.sale.customer_document}` : ""));
 const step = (item: SaleItem, delta: number) => {

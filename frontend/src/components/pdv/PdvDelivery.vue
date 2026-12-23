@@ -3,7 +3,7 @@
  * Entrega DENTRO do PDV: o endereço do cliente da venda (ou um novo, cadastrado aqui
  * e já guardado no cliente) e a cotação de TODAS as tabelas de frete ativas para o CEP
  * dele — cada uma com valor e prazo; as que não atendem dizem por quê. Escolher uma
- * lança o frete no total. "Retirar na loja" marca a retirada (a venda nasce sem nenhuma das duas).
+ * lança o frete no total. "Retirar na loja" volta para a retirada (o padrão com que a venda nasce).
  */
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import Button from "primevue/button";

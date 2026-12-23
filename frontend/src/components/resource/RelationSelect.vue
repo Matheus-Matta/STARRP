@@ -58,10 +58,9 @@ const canCreate = computed(() => {
 /** O cadastro do endpoint, se a pessoa pode criar nele (permissão, módulo, só administrador). */
 const target = computed(() => {
   if (props.size || props.disabled) return null;  // filtro de lista e campo travado não criam
-  const resource = findResourceByEndpoint(props.relation.endpoint, props.relation.params);
-  if (!resource || !session.can(`${resource.permission}.create`) || !session.hasModule(resource.module)) return null;
-  if (resource.accountAdminOnlyWrite && !(session.me?.is_account_admin || session.me?.is_superuser)) return null;
-  return resource;
+  const admin = Boolean(session.me?.is_account_admin || session.me?.is_superuser);
+  return findResourceByEndpoint(props.relation.endpoint, props.relation.params, (r) =>
+    session.can(`${r.permission}.create`) && session.hasModule(r.module) && (!r.accountAdminOnlyWrite || admin)) ?? null;
 });
 const dialog = ref(false);
 const dialogInitial = ref<Record<string, unknown>>({});

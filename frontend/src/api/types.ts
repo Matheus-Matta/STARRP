@@ -51,6 +51,8 @@ export type Me = {
   /** Avisos do sino também por e-mail: nenhum, só os importantes (atenção e erro) ou todos. */
   email_alerts?: EmailAlerts;
   permissions: string[];
+  /** Login de afiliado: abre no painel dele (`id` null = cadastro inativo). Equipe: null. */
+  affiliate?: { id: string | null; name?: string; code?: string } | null;
 };
 
 export type Seller = { user_id: number; name: string; code: string };

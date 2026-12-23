@@ -41,7 +41,8 @@ export const salesApi = {
     data(http.patch<Sale>(`${base(id)}/items/${itemId}/`, body)),
   cancelItem: (id: string, itemId: string, body: { reason?: string; approval?: Approval }) =>
     data(http.delete<Sale>(`${base(id)}/items/${itemId}/`, { data: body })),
-  setCustomer: (id: string, body: { customer?: string | null; customer_document?: string; seller?: number | null }) =>
+  setCustomer: (id: string, body: { customer?: string | null; customer_document?: string; seller?: number | null; affiliate?: string | null;
+    affiliate_code?: string }) =>
     data(http.post<Sale>(`${base(id)}/customer/`, body)),
   discount: (id: string, body: { amount?: string; percent?: string; approval?: Approval }) =>
     data(http.post<Sale>(`${base(id)}/discount/`, body)),

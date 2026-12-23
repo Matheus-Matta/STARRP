@@ -9,6 +9,9 @@ import { fiscalConfigs, inboundNfes, invoices } from "./fiscal";
 import {
   absences, departments, employees, hrEvents, jobApplications, jobPositions, payrollCharges, recruitmentForms, vacations,
 } from "./hr";
+import {
+  affiliateCommissions, affiliates, affiliateSales, myCustomers, myOrders, myProposals, referredCustomers,
+} from "./affiliates";
 import { imports } from "./imports";
 import { customerGroups, customers, suppliers } from "./partners";
 import { competitorPrices, priceChecks } from "./pricing";
@@ -35,6 +38,10 @@ import type { ResourceDef } from "./types";
 export const resources: ResourceDef[] = [
   // Vendas
   sales, proposals, priceChecks, competitorPrices, seoChecks, reviews, customers, customerGroups,
+  // Afiliação (a equipe acompanha os afiliados)
+  affiliates, affiliateCommissions, affiliateSales, referredCustomers,
+  // Afiliado (o login do afiliado: só o que é dele)
+  myOrders, myProposals, myCustomers,
   // Serviços
   serviceOrders,
   // Catálogo
@@ -73,10 +80,13 @@ const clean = (endpoint: string) => `/${endpoint.replace(/^\/+|\/+$/g, "")}/`;
  * criar ali mesmo num diálogo. Quando vários cadastros usam o mesmo endpoint (a pagar × a receber), vale o que tem
  * os mesmos parâmetros fixos. Nenhum (ou só leitura / sem "Novo"): undefined.
  */
-export function findResourceByEndpoint(endpoint: string, params?: Record<string, string>) {
+export function findResourceByEndpoint(endpoint: string, params?: Record<string, string>,
+                                       usable: (r: ResourceDef) => boolean = () => true) {
   const wanted = clean(endpoint);
   const matches = resources.filter((r) => clean(r.endpoint) === wanted && !r.readOnly && r.creatable !== false);
   const fixed = (r: ResourceDef) => Object.entries(r.params ?? {}).every(([k, v]) => params?.[k] === v);
-  const resource = matches.find(fixed);
-  return resource && visibleResource(resource);
+  // Mesma rota em mais de um cadastro (`/customers/`: Clientes da loja e Meus clientes do afiliado): o primeiro que
+  // a pessoa pode usar.
+  const resource = matches.filter(fixed).map((r) => visibleResource(r)).find((r) => r && usable(r));
+  return resource ?? undefined;
 }

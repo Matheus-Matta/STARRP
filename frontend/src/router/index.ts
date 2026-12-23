@@ -43,6 +43,10 @@ export const router = createRouter({
         { path: "financeiro", component: () => import("@/pages/FinanceOverviewPage.vue"),
           meta: { title: "Painel financeiro", permission: "finance.view", module: "finance" } },
         { path: "relatorios", component: () => import("@/pages/ReportsHomePage.vue"), meta: { title: "Relatórios" } },
+        { path: "afiliado", component: () => import("@/pages/AffiliatePortalPage.vue"),
+          meta: { title: "Painel do afiliado", permission: "affiliate_portal.view", module: "affiliates" } },
+        { path: "afiliado/novo-pedido", component: () => import("@/pages/AffiliateOrderPage.vue"),
+          meta: { title: "Novo pedido", permission: "affiliate_portal.create", module: "affiliates" } },
         { path: "tarefas", component: () => import("@/pages/boards/BoardsPage.vue"), meta: { title: "Tarefas", module: "boards" } },
         { path: "tarefas/:id", component: () => import("@/pages/boards/BoardPage.vue"),
           meta: { title: "Quadro", module: "boards" } },
@@ -80,6 +84,8 @@ router.beforeEach(async (to) => {
   if (!session.isAuthenticated) return { path: "/login", query: { next: to.fullPath } };
   // Vendedor e caixa: o "início" deles é o PDV (não o painel da retaguarda).
   if (to.path === "/" && session.pdvFirst) return { path: "/pdv" };
+  // Afiliado: o "início" dele é o painel dele (o painel da loja não é para ele).
+  if (to.path === "/" && session.me?.affiliate) return { path: "/afiliado" };
   // O livro e cada relatório respeitam a permissão específica da área.
   if (to.path === "/relatorios" && !visibleGroups(session.can, session.hasModule).length) return { path: "/sem-acesso" };
   if (typeof to.params.slug === "string") {

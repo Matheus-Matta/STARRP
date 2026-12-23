@@ -54,12 +54,18 @@ const home = computed(() => operation.value.find((i) => i.to === "/"));
 const pdv = computed(() => operation.value.find((i) => i.to === "/pdv"));
 const groups = computed(() => nav.value.filter((g) => g.label !== "Operação"));
 
-function isActive(to: string) {
+function matches(to: string) {
   if (to === "/") return route.path === to;
   return route.path === to || route.path.startsWith(`${to}/`);
 }
-const owns = (group: NavGroup) => [...group.items, ...(group.reports ?? [])]
-  .some((item) => isActive(item.to) || route.path.startsWith(`${item.to}/`));
+/** O item do menu da tela atual: o caminho mais longo que casa ("/afiliado/novo-pedido" ganha de "/afiliado", que
+ *  também casa). Sem isso, item com sub-rota de outro acendia os dois. */
+const activeTo = computed(() => nav.value.flatMap((g) => [...g.items, ...(g.reports ?? [])]).map((i) => i.to)
+  .filter(matches).sort((a, b) => b.length - a.length)[0] ?? null);
+function isActive(to: string) {
+  return activeTo.value ? to === activeTo.value : matches(to);
+}
+const owns = (group: NavGroup) => [...group.items, ...(group.reports ?? [])].some((item) => matches(item.to));
 
 /** A categoria da tela atual; no Início nenhuma (a secundária fica fechada). */
 const routeGroup = computed(() => groups.value.find(owns) ?? null);
