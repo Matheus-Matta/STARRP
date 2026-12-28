@@ -9,6 +9,7 @@
     GET /finance/installments/{id}/credit/  crédito disponível do cliente/fornecedor da parcela
     Relatórios: /reports/dre/, /reports/cash-flow/, /reports/balances/, /reports/aging/
 """
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth import get_user_model
@@ -400,8 +401,14 @@ class RecurringTitleViewSet(FinanceView, TenantViewSet):
 
     @action(detail=True, methods=["post"])
     def generate(self, request, pk=None):
-        created = recurring.generate_one(self.get_object(), user=request.user)
-        return Response({"created": len(created), "titles": [str(t.pk) for t in created]})
+        rec = self.get_object()
+        created = recurring.generate_one(rec, user=request.user, catch_up=True)
+        rec.refresh_from_db()
+        upcoming = recurring.upcoming(rec, 1) if rec.is_active else []
+        # O próximo que ainda vai nascer: a tela diz quando, em vez de "gerado" sem ter gerado nada.
+        return Response({"created": len(created), "titles": [str(t.pk) for t in created],
+                         "next_due": upcoming[0].isoformat() if upcoming else None,
+                         "next_generation": (upcoming[0] - timedelta(days=rec.lead_days)).isoformat() if upcoming else None})
 
     @action(detail=False, methods=["post"], url_path="generate-all")
     def generate_all(self, request):

@@ -34,13 +34,19 @@ def _label(rec, due):
 
 
 @transaction.atomic
-def generate_one(rec, today=None, user=None):
-    """Gera os títulos que já estão na janela (`lead_days` antes do vencimento). Devolve os criados."""
+def generate_one(rec, today=None, user=None, catch_up=False):
+    """Gera os títulos que já estão na janela (`lead_days` antes do vencimento). Devolve os criados.
+
+    `catch_up` ("Gerar agora"): confere desde o início, não só a partir do `next_period`. Assim volta o vencimento
+    cujo título foi apagado e o que ficou para trás depois de mudar o início, o dia ou a frequência.
+    """
     rec = RecurringTitle.all_objects.select_for_update().get(pk=rec.pk)
     today = today or timezone.localdate()
     created, next_due = [], None
     if not rec.is_active or rec.deleted_at is not None:
         return created
+    if catch_up:
+        rec.next_period = None
     for due in _dates(rec):
         if len(created) >= MAX_PER_RUN:  # o resto sai na próxima rodada (data antiga demais não trava o banco)
             next_due = due

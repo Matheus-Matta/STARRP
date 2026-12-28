@@ -166,3 +166,40 @@ def test_fechamento_com_socios_clientes_e_lancamentos(fin):
     assert Decimal(people["Cliente A"]["balance"]) == 1500
     assert Decimal(people["Diarista B"]["paid"]) == 600
     assert len(blocks["Todos os lançamentos do período"]["rows"]) == 6
+
+
+def test_gerar_agora_traz_de_volta_o_vencimento_apagado_e_diz_o_proximo(fin, monkeypatch):
+    from django.utils import timezone
+
+    monkeypatch.setattr(timezone, "localdate", lambda *a, **k: date(2026, 12, 28))
+    api = fin.client()
+    made = api.post("/api/v1/finance/recurring/", {
+        "kind": "receivable", "description": "Mensalidade", "amount": "3500.00", "start_date": "2026-12-01",
+        "due_day": 5, "due_time": "12:00", "fine_percent": "2", "interest_percent": "1", "lead_days": 10,
+        "frequency": "monthly"}, format="json")
+    assert made.status_code == 201, made.json()
+    url = f"/api/v1/finance/recurring/{made.json()['id']}/generate/"
+    first = api.post(url).json()
+    assert first["created"] == 2 and first["next_due"] == "2027-02-05" and first["next_generation"] == "2027-01-26"
+    # Apagou os títulos (ou alguém apagou): a rodada diária não refaz, mas o "Gerar agora" sim.
+    for title in FinancialTitle.all_objects.filter(recurring_id=made.json()["id"]):
+        title.deleted_at = timezone.now()
+        title.save(update_fields=["deleted_at"])
+    assert recurring.generate_all(fin.account) == 0
+    assert api.post(url).json()["created"] == 2
+    assert api.post(url).json()["created"] == 0  # conferir de novo nunca duplica
+
+
+def test_mudar_o_vencimento_recalcula_o_proximo_a_gerar(fin):
+    rec = RecurringTitle.all_objects.create(
+        account=fin.account, store=fin.store, kind="receivable", description="Aluguel", amount=Decimal("1000"),
+        due_day=20, start_date=date(2027, 3, 1), lead_days=10)
+    assert recurring.generate_one(rec, today=date(2026, 12, 28)) == []
+    rec.refresh_from_db()
+    assert rec.next_period == date(2027, 3, 20)
+    api = fin.client()
+    r = api.patch(f"/api/v1/finance/recurring/{rec.pk}/", {"start_date": "2026-12-01", "due_day": 5}, format="json")
+    assert r.status_code == 200, r.json()
+    assert r.json()["next_due"] == "2026-12-05"
+    assert [t.recurring_period for t in recurring.generate_one(rec, today=date(2026, 12, 28))] == [
+        date(2026, 12, 5), date(2027, 1, 5)]

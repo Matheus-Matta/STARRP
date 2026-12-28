@@ -286,6 +286,14 @@ class RecurringTitleSerializer(TenantSerializer):
     def get_upcoming(self, obj) -> list:
         return [d.isoformat() for d in recurring.upcoming(obj)] if obj.is_active else []
 
+    SCHEDULE = ("start_date", "end_date", "frequency", "due_day", "due_weekday")
+
+    def update(self, instance, validated_data):
+        # Mudou quando vence: o próximo a gerar é recalculado do início (o que já foi gerado não duplica).
+        if any(f in validated_data and validated_data[f] != getattr(instance, f) for f in self.SCHEDULE):
+            validated_data["next_period"] = None
+        return super().update(instance, validated_data)
+
     def get_generated(self, obj) -> int:
         if hasattr(obj, "generated_count"):  # anotado pela RecurringTitleViewSet
             return obj.generated_count
