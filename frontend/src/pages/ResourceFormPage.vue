@@ -286,6 +286,7 @@ function patch(changes: Record<string, unknown>) {
   values.value = { ...values.value, ...Object.fromEntries(Object.entries(changes).filter(([k]) => names.has(k))) };
 }
 
+let reloads = 0;
 async function reload(force = false) {
   await load(force);
   // Cadastro novo aceita valores pela URL: ".../entradas-e-saidas/novo?kind=exit" já abre como saída.
@@ -297,6 +298,11 @@ async function reload(force = false) {
   }
   snapshot.value = JSON.stringify(values.value);
   draft.value = canWrite.value ? loadDraft(draftScope.value, resource.value.name, draftRecord.value) : null;
+  // Campo que se completa ao aparecer (a variante padrão do produto novo...) não é alteração da pessoa: a "foto"
+  // é tirada de novo depois que os campos montam. Senão sair sem mexer em nada perguntaria se quer descartar.
+  const turn = ++reloads;
+  await nextTick();
+  if (turn === reloads) snapshot.value = JSON.stringify(values.value);
 }
 
 /** Escolher a filial no topo (registro de uma filial, ao criar). Com uma filial só, nem aparece: vai a dela. */

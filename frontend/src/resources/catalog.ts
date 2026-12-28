@@ -124,7 +124,10 @@ export const products = defineResource({
     { name: "images", label: "Fotos", type: "images", default: [], section: "Imagens" },
     { name: "grid", label: "Eixos da grade", type: "grid", section: "Grade", visible: (v) => v.type === "variable",
       hint: "Ex.: Cor = Azul, Preto · Tamanho = P, M, G." },
-    { name: "variants", label: "Variantes", type: "variants", section: "Venda" },
+    // A variante padrão já vem nos valores iniciais (igual à que o campo criaria): o produto novo não nasce "alterado"
+    // e sair sem mexer não pergunta se quer descartar.
+    { name: "variants", label: "Variantes", type: "variants", section: "Venda",
+      default: [{ sku: "", price: null, promotional_price: null, is_default: true, is_active: true, barcodes: [], volumes: [] }] },
     { name: "description", label: "Descrição", type: "richtext", full: true, section: "Descrição",
       hint: "Aparece na loja virtual. Use títulos, listas e negrito para facilitar a leitura." },
     { name: "metafields", label: "Ficha técnica", type: "metafields", owner: "product", default: {}, section: "Ficha técnica" },

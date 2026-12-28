@@ -18,7 +18,9 @@ import { byField, validate, validateField, withError } from "@/utils/validation"
 import { detailKey } from "./usePrefetch";
 
 function defaults(resource: ResourceDef) {
-  const values = Object.fromEntries(resource.fields.filter((f) => f.default !== undefined).map((f) => [f.name, f.default]));
+  // Cópia: lista/objeto padrão (a variante do produto, a ficha técnica) não pode ser o mesmo entre um formulário e outro.
+  const values = Object.fromEntries(resource.fields.filter((f) => f.default !== undefined)
+    .map((f) => [f.name, structuredClone(f.default)]));
   return { ...values, ...resource.params };
 }
 
