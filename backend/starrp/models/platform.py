@@ -23,6 +23,7 @@ class MasterAction(models.TextChoices):
     """Ações personalizadas da conta master (a dona do sistema). Ver services/master.py."""
     SUBSCRIPTION_RECEIVABLE = "subscription_receivable", (
         "Assinou um plano pago: gerar a mensalidade (conta a receber recorrente) do assinante na conta master")
+    LEAD_EMAIL = "lead_email", "Lead ou inscrição nova pelo site: mandar por e-mail, com os dados do formulário"
 
 
 class Module(models.TextChoices):
@@ -265,6 +266,9 @@ class Account(TimeStampedModel):
     master_actions = models.JSONField(
         "Ações personalizadas", default=list, blank=True,
         help_text="O que a conta master faz sozinha quando algo acontece com os assinantes.")
+    master_lead_emails = models.TextField(
+        "E-mails que recebem os leads", blank=True,
+        help_text="Um por linha (ou separados por vírgula). Vazio = os administradores da conta master.")
     price_monthly_requests = models.PositiveIntegerField(
         "Limite de consultas de preço por mês", default=500,
         help_text="Consultas às fontes com chave (Google Shopping, SerpApi, Bright Data, Bluesoft), com a chave global ou a da conta. "

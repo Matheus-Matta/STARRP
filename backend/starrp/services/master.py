@@ -5,6 +5,8 @@ O superusuário marca UMA conta como master no admin do Django e escolhe a filia
 - `SUBSCRIPTION_RECEIVABLE`: quem assina um plano pago vira cliente da master e ganha a mensalidade (conta a
   receber recorrente) na filial padrão. Troca de plano corrige o valor; cancelar, voltar ao teste ou plano grátis
   encerra a recorrência (o que já foi gerado fica). O id da recorrência fica em `Subscription.metadata`.
+- `LEAD_EMAIL`: lead ou inscrição nova do site vai por e-mail, com os dados do formulário, para os e-mails do admin
+  (`master_lead_emails`) ou, sem eles, para os administradores da master. Não precisa de filial.
 """
 import logging
 
@@ -89,3 +91,73 @@ def _sync_receivable(subscription):
         subscription.metadata = {**(subscription.metadata or {}), META_KEY: str(rec.pk)}
     recurring.generate_one(rec)
     return rec
+
+
+# ── Lead do site por e-mail ────────────────────────────────────────────────────────────────────────────────────────
+def lead_email_on(account=None):
+    """A ação "lead por e-mail" ligada na conta master (não precisa de filial: não lança nada)."""
+    master = account if account is not None and account.is_master else master_account()
+    return master is not None and MasterAction.LEAD_EMAIL in (master.master_actions or [])
+
+
+def lead_recipients(master):
+    """Os e-mails escritos no admin; sem nenhum, os administradores da conta master."""
+    import re
+
+    from django.core.validators import validate_email
+
+    from starrp.services import notifications
+
+    typed = [part.strip() for part in re.split(r"[\s,;]+", master.master_lead_emails or "") if part.strip()]
+    valid = []
+    for address in typed:
+        try:
+            validate_email(address)
+            valid.append(address)
+        except Exception:  # noqa: BLE001 — o admin já recusa; aqui só não quebra
+            continue
+    if not valid:
+        valid = [user.email for user in notifications.recipients(master, "account.admin") if user.email]
+    return list(dict.fromkeys(address.lower() for address in valid))
+
+
+def _lead_text(lead):
+    from starrp.models import PublicLead
+
+    rows = [
+        ("Tipo", lead.get_kind_display()), ("Nome", lead.name), ("E-mail", lead.email), ("Telefone", lead.phone),
+        ("Empresa", lead.company), ("CPF/CNPJ", lead.document), ("Plano de interesse", lead.plan.name if lead.plan else ""),
+        ("Formulário", lead.form), ("Mensagem", lead.message),
+        *((str(key), "" if value is None else str(value)) for key, value in (lead.extra or {}).items()),
+        ("Aceitou receber contato (LGPD)", "sim" if lead.consent else "não"),
+        ("Site", lead.origin), ("Página", lead.page_url),
+        ("Campanha", " / ".join(x for x in (lead.utm_source, lead.utm_medium, lead.utm_campaign) if x)),
+        ("Recebido em", timezone.localtime(lead.created_at).strftime("%d/%m/%Y %H:%M")),
+    ]
+    body = "\n".join(f"{label}: {value}" for label, value in rows if value)
+    what = "Nova inscrição" if lead.kind == PublicLead.Kind.SIGNUP else "Novo lead"
+    return f"[Starrp] {what} pelo site: {lead.name}"[:200], (
+        f"{body}\n\nResponder este e-mail fala direto com a pessoa." if lead.email else body)
+
+
+def lead_received(lead_id):
+    """Manda o lead por e-mail (SMTP da plataforma). Falhar o e-mail não perde o lead: ele já está gravado."""
+    from django.core.mail import EmailMessage
+
+    from starrp.models import PublicLead
+
+    master = master_account()
+    lead = PublicLead.objects.select_related("plan").filter(pk=lead_id).first()
+    if lead is None or not lead_email_on(master):
+        return 0
+    to = lead_recipients(master)
+    if not to:
+        logger.warning("Lead %s sem e-mail: a conta master não tem destinatário", lead_id)
+        return 0
+    subject, body = _lead_text(lead)
+    try:
+        EmailMessage(subject, body, None, to, reply_to=[lead.email] if lead.email else None).send()
+    except Exception as error:  # noqa: BLE001 — SMTP fora do ar: o lead continua no sino e no admin
+        logger.warning("Lead %s sem e-mail: %s", lead_id, error)
+        return 0
+    return len(to)

@@ -27,3 +27,10 @@ def sale_messages(sale_id):
 @shared_task(name="starrp.expire_loyalty")
 def expire_loyalty():
     return {"customers": wallet.expire_all()}
+
+
+@shared_task(name="starrp.master_lead_email", ignore_result=True)
+def master_lead_email(lead_id):
+    from starrp.services import master
+
+    return master.lead_received(lead_id)

@@ -6,6 +6,7 @@ Quem precisar de tela específica cria uma classe aqui e a registra antes do la�
 As models com histórico (models/history.py) ganham o botão "Histórico" do simple_history;
 as tabelas Historical* não têm tela própria (são vistas por esse botão).
 """
+import re
 from datetime import timedelta
 
 from django import forms
@@ -256,7 +257,7 @@ class AccountAdminForm(forms.ModelForm):
     cosmos_api_key_clear = forms.BooleanField(label="Tirar a chave própria (voltar à da plataforma)", required=False)
     master_actions = forms.MultipleChoiceField(
         label="Ações personalizadas (conta master)", required=False, widget=forms.CheckboxSelectMultiple,
-        choices=MasterAction.choices, help_text="Só valem na conta master, com a filial padrão escolhida.")
+        choices=MasterAction.choices, help_text="Só valem na conta master. A mensalidade precisa da filial padrão.")
 
     class Meta:
         model = Account
@@ -283,11 +284,26 @@ class AccountAdminForm(forms.ModelForm):
             other = Account.objects.filter(is_master=True).exclude(pk=self.instance.pk).first()
             if other:
                 self.add_error("is_master", f"A conta master já é \"{other.name}\". Desmarque lá primeiro.")
-            if data.get("master_actions") and not data.get("master_store"):
-                self.add_error("master_store", "Escolha a filial onde as ações lançam.")
+            if MasterAction.SUBSCRIPTION_RECEIVABLE in (data.get("master_actions") or []) and not data.get("master_store"):
+                self.add_error("master_store", "Escolha a filial onde a mensalidade é lançada.")
         elif data.get("master_actions"):
             self.add_error("master_actions", "Ações personalizadas só na conta master.")
         return data
+
+    def clean_master_lead_emails(self):
+        from django.core.validators import validate_email
+
+        value = self.cleaned_data.get("master_lead_emails") or ""
+        typed = [part.strip() for part in re.split(r"[\s,;]+", value) if part.strip()]
+        wrong = []
+        for address in typed:
+            try:
+                validate_email(address)
+            except forms.ValidationError:
+                wrong.append(address)
+        if wrong:
+            raise forms.ValidationError(f"E-mail inválido: {', '.join(wrong)}.")
+        return "\n".join(dict.fromkeys(typed))
 
     def clean_price_sources(self):
         keys = [line.strip() for line in self.cleaned_data["price_sources"].splitlines() if line.strip()]
@@ -491,8 +507,44 @@ class AccountAdmin(StarrpHistoryAdmin):
     form = AccountAdminForm
     readonly_fields = ("plan_usage_now", "cosmos_key_now", "cosmos_usage_now", "price_usage_now", "price_sources_ready",
                        "seo_usage_now")
+    prepopulated_fields = {"slug": ("name",)}
+    # Conta nova: só o que identifica a empresa e o teste grátis. O resto nasce no padrão e se ajusta depois.
+    add_fieldsets = (
+        ("Empresa", {"fields": (("name", "slug"), ("document", "status"), ("email", "phone")),
+                     "description": "O plano se escolhe em \"Assinatura\", logo abaixo. Cosmos, precificação, SEO e "
+                                    "conta master ficam no padrão e aparecem para ajustar depois de salvar."}),
+        ("Teste grátis", {"fields": ("trial_ends_at",),
+                          "description": "Em branco = 7 dias a partir de hoje. Só vale enquanto a conta não tem plano."}),
+    )
+    fieldsets = (
+        ("Empresa", {"fields": (("name", "slug"), ("document", "status"), ("email", "phone"), "logo",
+                                ("timezone", "currency"))}),
+        ("Plano e módulos", {"fields": ("plan_usage_now", "trial_ends_at", "extra_modules"),
+                             "description": "O plano se troca em \"Assinatura\", no fim da página. Aqui só os "
+                                            "módulos de cortesia, além dos do plano."}),
+        ("Cosmos (IA)", {"classes": ("collapse",), "fields": (
+            ("cosmos_enabled", "cosmos_voice_enabled"), "cosmos_usage_now",
+            ("cosmos_daily_tokens", "cosmos_weekly_tokens", "cosmos_monthly_tokens"),
+            ("cosmos_daily_digest", "cosmos_stock_advice"), ("cosmos_seo_ai", "cosmos_pricing_ai"),
+            "cosmos_key_now", ("cosmos_api_key", "cosmos_api_key_clear"))}),
+        ("Precificação", {"classes": ("collapse",), "fields": (
+            ("price_tracking_enabled", "price_monthly_requests"), "price_usage_now",
+            "price_sources", "price_sources_ready", "price_search_mode",
+            ("price_tracking_hours", "price_min_margin"), ("price_band", "price_min_competitors"), "price_match_min",
+            "price_scope")}),
+        ("Analítico de SEO", {"classes": ("collapse",), "fields": ("seo_monthly_requests", "seo_usage_now", "seo_scope")}),
+        ("Conta master (a dona do sistema)", {"classes": ("collapse",), "fields": (
+            ("is_master", "master_store"), "master_actions", "master_lead_emails"),
+            "description": "Só uma conta é a master. A mensalidade dos assinantes precisa da filial; o lead por "
+                           "e-mail, não."}),
+    )
+
+    def get_fieldsets(self, request, obj=None):
+        return self.add_fieldsets if obj is None else self.fieldsets
 
     def get_inlines(self, request, obj):
+        if obj is None:
+            return [SubscriptionInline]
         secret = [PriceTokenInline, SeoCredentialInline] if request.user.is_superuser else []
         return [SubscriptionInline, CosmosUsageInline, PriceUsageInline, SeoUsageInline, *secret]
 

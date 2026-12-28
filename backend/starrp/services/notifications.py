@@ -11,6 +11,7 @@ from django.core.mail import send_mail
 from django.db import transaction
 
 from starrp.models import Notification, UserProfile
+from starrp.services import master
 
 logger = logging.getLogger(__name__)
 IMPORTANT = (Notification.Level.WARNING, Notification.Level.ERROR)
@@ -81,6 +82,8 @@ def email(ids):
         profile = UserProfile.all_objects.filter(user=user, deleted_at__isnull=True, is_active=True).first()
         if not user.is_active or not user.email or profile is None or not wants_email(profile, row.level):
             continue
+        if row.entity == "public_lead" and master.lead_email_on(row.account):
+            continue  # o lead já vai por e-mail com os dados todos (ação da conta master)
         link = f"{settings.FRONTEND_URL.rstrip('/')}{row.url}" if row.url.startswith("/") else ""
         body = "\n\n".join(x for x in [row.body, f"Abrir no sistema: {link}" if link else "",
                                          f"Conta: {row.account.name}. Para mudar o que chega por e-mail: Configurações "

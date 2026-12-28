@@ -6,25 +6,28 @@ from django.test import Client
 from starrp.models import Account, FiscalConfig, Product
 
 
-def _section_names(model):
+def _section_names(model, obj=None):
     model_admin = admin.site._registry[model]
     request = type("Request", (), {"user": AnonymousUser()})()
-    return [name for name, _options in model_admin.get_fieldsets(request)]
+    return [name for name, _options in model_admin.get_fieldsets(request, obj)]
 
 
-def test_generic_admin_groups_large_forms_semantically():
+def test_generic_admin_groups_large_forms_semantically(db):
     product_sections = _section_names(Product)
     fiscal_sections = _section_names(FiscalConfig)
-    account_sections = _section_names(Account)
 
     assert "Dados principais" in product_sections
     assert "Escopo e vínculos" in product_sections
     assert "Dados fiscais" in product_sections
     assert "Endereço" in fiscal_sections
     assert "Dados fiscais" in fiscal_sections
-    assert "Cosmos e automações" in account_sections
-    assert "Pesquisa de preços" in account_sections
-    assert "SEO" in account_sections
+
+
+def test_conta_tem_secoes_proprias_e_a_nova_so_o_essencial():
+    assert _section_names(Account) == ["Empresa", "Teste grátis"]
+    assert _section_names(Account, Account(name="x")) == [
+        "Empresa", "Plano e módulos", "Cosmos (IA)", "Precificação", "Analítico de SEO",
+        "Conta master (a dona do sistema)"]
 
 
 def test_admin_change_form_renders_section_navigation(ctx):

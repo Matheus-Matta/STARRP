@@ -15,6 +15,7 @@ As duas rotas ficam fora do CORS geral da API (`CORS_URLS_REGEX`): aqui o CORS l
 from datetime import timedelta
 from urllib.parse import urlsplit
 
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers
@@ -27,6 +28,7 @@ from rest_framework.views import APIView
 from starrp.core.audit import client_ip
 from starrp.core.throttling import AnonScopedRateThrottle
 from starrp.models import Account, Module, Notification, Plan, PublicApiKey, PublicLead
+from starrp.services import master as master_service
 from starrp.services import notifications
 
 LABELS = dict(Module.choices)
@@ -183,6 +185,17 @@ def _notify_master(lead):
                       if part)
     notifications.send(account=master, title=title[:200], body=body, category=Notification.Category.SYSTEM,
                        permission="account.admin", entity="public_lead", object_id=lead.pk)
+    if master_service.lead_email_on(master):
+        transaction.on_commit(lambda: _queue_lead_email(lead.pk))
+
+
+def _queue_lead_email(lead_id):
+    from starrp.tasks.messaging import master_lead_email
+
+    try:
+        master_lead_email.delay(str(lead_id))
+    except Exception:  # noqa: BLE001 — fila fora do ar: manda daqui mesmo (o lead não pode passar sem aviso)
+        master_service.lead_received(lead_id)
 
 
 class PublicLeadView(PublicSiteView):
