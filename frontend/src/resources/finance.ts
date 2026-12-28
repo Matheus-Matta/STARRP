@@ -562,7 +562,12 @@ export const recurringTitles = defineResource({
     { name: "notes", label: "Observações", type: "textarea", section: "Recorrência" },
   ],
   formActions: [
-    { label: "Gerar agora", icon: "pi pi-bolt", success: "Títulos gerados até hoje",
-      run: ({ id }) => financeApi.generateRecurring(id) },
+    { label: "Gerar agora", icon: "pi pi-bolt", run: ({ id }) => financeApi.generateRecurring(id),
+      success: (result) => {
+        const r = result as { created: number; next_due: string | null; next_generation: string | null };
+        const day = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "");
+        const next = r.next_due ? ` O próximo (vence em ${day(r.next_due)}) nasce em ${day(r.next_generation)}.` : "";
+        return r.created ? `${r.created} título(s) gerado(s).${next}` : `Nada a gerar até hoje.${next}`;
+      } },
   ],
 });

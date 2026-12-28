@@ -184,7 +184,8 @@ export const financeApi = {
   organizeTitle: (id: string, body: { assignee?: string | null; tags?: string[] }) =>
     data(http.post<TitleActivity>(`/finance/titles/${id}/organize/`, body)),
   assignees: () => data(http.get<{ id: string; name: string }[]>("/finance/titles/assignees/")),
-  generateRecurring: (id: string) => data(http.post<{ created: number }>(`/finance/recurring/${id}/generate/`, {})),
+  generateRecurring: (id: string) => data(http.post<{ created: number; next_due: string | null; next_generation: string | null }>(
+    `/finance/recurring/${id}/generate/`, {})),
   transfer: (body: { source: string; target: string; amount: string; description?: string; date?: string }) =>
     data(http.post<Balances>("/finance/accounts/transfer/", body)),
   reverse: (id: string, reason = "") => data(http.post(`/finance/transactions/${id}/reverse/`, { reason })),

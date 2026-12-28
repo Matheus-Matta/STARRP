@@ -54,8 +54,9 @@ const shown = computed(() => props.actions.filter((a) => (!a.permission || sessi
 async function execute(action: FormAction) {
   running.value = action.label;
   try {
-    await action.run!(props.ctx);
-    if (action.success) notify.success(action.success);
+    const result = await action.run!(props.ctx);
+    const message = typeof action.success === "function" ? action.success(result) : action.success;
+    if (message) notify.success(message);
     // O diálogo seguinte (ex.: imprimir etiquetas) fica pendente FORA do componente: depois de
     // confirmar, a página troca para a leitura e recria estes botões.
     if (action.then) pendingThen.value = { id: props.ctx.id, then: action.then };

@@ -263,7 +263,8 @@ export type FormAction = {
   /** Módulo exigido: sem ele a ação nem aparece. */
   module?: string;
   confirm?: string;
-  success?: string;
+  /** Aviso depois do `run`: texto fixo ou montado com o que a API devolveu. */
+  success?: string | ((result: unknown) => string);
   run?: (ctx: FormActionContext) => Promise<unknown>;
   /** Componente com props `{ ctx }` aberto num diálogo; emite `done` ao terminar (e aí vale o `then`). */
   dialog?: Component;
