@@ -203,3 +203,26 @@ def test_mudar_o_vencimento_recalcula_o_proximo_a_gerar(fin):
     assert r.json()["next_due"] == "2026-12-05"
     assert [t.recurring_period for t in recurring.generate_one(rec, today=date(2026, 12, 28))] == [
         date(2026, 12, 5), date(2027, 1, 5)]
+
+
+def test_conta_a_pagar_parcelada_entra_no_custo_so_a_parcela_do_mes(fin):
+    """Compra em 6x lançada em novembro: cada mês leva a parcela que vence nele, não o total no mês da emissão."""
+    title = finance.create_title(store=fin.store, kind="payable", description="Equipamento em 6x", total=Decimal("6000"),
+                                 installments=6, first_due=date(2026, 11, 10), frequency="monthly", due_day=10,
+                                 supplier=fin.supplier, category=fin.ads, issue_date=date(2026, 11, 2))
+    assert title.installments.count() == 6
+    api = fin.client()
+
+    def cost(month_from, month_to):
+        data = api.get("/api/v1/reports/book/fechamento/", {"date_from": month_from, "date_to": month_to}).json()
+        cards = {k["label"]: k for k in data["kpis"]}
+        return Decimal(cards["Custo total"]["value"]), cards["Custo total"]["count"]
+
+    assert cost("2026-11-01", "2026-11-30") == (Decimal("1000.00"), "1 conta a pagar")
+    assert cost("2026-12-01", "2026-12-31") == (Decimal("1000.00"), "1 conta a pagar")
+    assert cost("2027-04-01", "2027-04-30")[0] == Decimal("1000.00")
+    assert cost("2027-05-01", "2027-05-31")[0] == 0  # acabou em abril
+    assert cost("2026-11-01", "2027-04-30")[0] == Decimal("6000.00")  # o período todo: o total
+    # Parcela cancelada não pesa.
+    title.installments.filter(number=2).update(status="cancelled")
+    assert cost("2026-12-01", "2026-12-31")[0] == 0

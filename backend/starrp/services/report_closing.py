@@ -23,6 +23,7 @@ from starrp.models import (
     FinancialAccount, FinancialTitle, FinancialTransaction, Installment, RecurringTitle, TitleStatus,
 )
 from starrp.services import cash_flow, dre, finance, recurring
+from starrp.services.reports import period as period_bounds
 from starrp.services.report_book import TABLE_MAX, _report, _scoped, _window, brl, kpi, pt
 
 ZERO = Decimal("0")
@@ -193,14 +194,12 @@ def closing(account, store, params):
     open_before = sum((p.balance for p in old_parts), ZERO).quantize(CENTS)
     sales_revenue = (d["gross_revenue"] + d["freight"] - d["discounts"] - d["returns"]).quantize(CENTS)
     services_revenue = d["other_revenue_total"].quantize(CENTS)
-    payables = titles.filter(kind=FinancialTitle.Kind.PAYABLE, issue_date__range=(start, end)).exclude(
-        status=TitleStatus.CANCELLED)
-    payable_count = payables.count()
+    # As mesmas parcelas que a DRE soma no custo: as que vencem no período (parcelado pesa só a do mês).
+    payable_count = dre.payable_parts(account, store, *period_bounds(params)).count()
     partner_items = sum(1 for r in refunds if start <= r["date"] <= end)
     payable_open = sum((p.balance for p in open_parts if p.title.kind == FinancialTitle.Kind.PAYABLE), ZERO)
 
     period_q = {"date_from": start.isoformat(), "date_to": end.isoformat()}
-    issue_q = {"issue_date__gte": start.isoformat(), "issue_date__lte": end.isoformat()}
     due_q = {"due_date__gte": start.isoformat(), "due_date__lte": end.isoformat()}
 
     def plural(n, one, many):
@@ -251,7 +250,7 @@ def closing(account, store, params):
              hint="venceram antes do período e seguem sem pagamento"),
         card("Custo total", costs, icon="pi pi-wallet", good="down",
              count=plural(payable_count + partner_items, "conta a pagar", "contas a pagar"),
-             link={"path": "/cadastros/contas-a-pagar", "query": issue_q},
+             link={"path": "/cadastros/vencimentos", "query": {"title__kind": "payable", **due_q}},
              hint=f"todas as despesas, inclusive {brl(partner_spent)} pagas do bolso (reembolso)" if partner_spent
              else "todas as despesas do período"),
         card("Resultado", result, icon="pi pi-calculator", tone="good" if result > 0 else "bad" if result < 0 else None,

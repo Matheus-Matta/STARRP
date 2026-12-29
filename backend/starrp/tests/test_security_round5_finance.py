@@ -129,11 +129,23 @@ def test_f07_desconto_concedido_na_dre(ctx):
 def test_f08_compra_de_mercadoria_nao_conta_duas_vezes(ctx):
     v = stocked(ctx)
     api = ctx.client()
-    # o que a entrada da NF-e cria (nfe_receiving._payables): titulo a pagar na categoria suppliers
-    finance.create_title(store=ctx.store, kind="payable", description="NF-e 1", total=D("600"), category_key="suppliers")
+    # o que a entrada da NF-e cria (nfe_receiving._payables): titulo a pagar na categoria suppliers, ligado à nota
+    from starrp.models import InboundNFe
+
+    nfe = InboundNFe.all_objects.create(account=ctx.account, store=ctx.store, access_key="3" * 44)
+    finance.create_title(store=ctx.store, kind="payable", description="NF-e 1", total=D("600"), category_key="suppliers",
+                         inbound_nfe=nfe)
     sale(ctx, api, [(v, "10")])
     d = api.get(f"{A}/reports/dre/").json()
     assert D(d["operating_result"]) == 400, d  # vendeu tudo: 1000 - 600
+
+
+def test_f08b_compra_lancada_a_mao_em_mercadorias_e_despesa(ctx):
+    """Sem NF-e, nada entrou no estoque (material, equipamento): a conta é despesa, mesmo na categoria de mercadorias."""
+    finance.create_title(store=ctx.store, kind="payable", description="Material para alugar", total=D("400"),
+                         category_key="suppliers")
+    d = ctx.client().get(f"{A}/reports/dre/").json()
+    assert D(d["expenses_total"]) == 400 and D(d["operating_result"]) == -400, d
 
 
 def test_f09_fechamento_a_noite_no_dia_certo(ctx):

@@ -12,7 +12,8 @@
   − Taxas de meios de pagamento     (forma de pagamento × % da adquirente)
   − Comissões
   ± Diferenças de caixa (quebra/sobra nos fechamentos)
-  − Despesas por categoria          (títulos a pagar emitidos no período + saídas
+  − Despesas por categoria          (parcelas a pagar que VENCEM no período: compra em 6x
+                                     entra 1/6 em cada mês; + saídas
                                      avulsas sem título, exceto as automáticas e a
                                      compra de mercadoria, que já é o CMV)
   ± Juros, multas e descontos das baixas; − perdas e consumo de estoque
@@ -120,20 +121,28 @@ def _manual_discounts(account, store, start, end):
         store, "installment__title__store")
 
 
+def payable_parts(account, store, start, end):
+    """Parcelas a pagar que entram nas despesas: as que VENCEM no período. A conta parcelada pesa só a parcela de
+    cada mês (antes o título inteiro caía no mês da emissão e o custo do mês saía inflado)."""
+    parts = _scoped(Installment.all_objects.filter(
+        account=account, deleted_at__isnull=True, title__deleted_at__isnull=True,
+        title__kind=FinancialTitle.Kind.PAYABLE, due_date__range=(start.date(), end.date()),
+    ).exclude(status=TitleStatus.CANCELLED).exclude(title__status=TitleStatus.CANCELLED), store, "title__store")
+    # Mercadoria da NF-e de entrada vai para o estoque e vira custo quando é VENDIDA (CMV): contar a duplicata
+    # também era contar duas vezes (R5-01). A conta lançada à mão, mesmo em "Compras de mercadorias", não passa pelo
+    # estoque (material, equipamento): é despesa. Comissão e taxa lançadas à mão contam (as automáticas não geram título).
+    return parts.exclude(title__category__system_key="suppliers", title__inbound_nfe__isnull=False)
+
+
 def _expenses(account, store, start, end):
-    titles = _scoped(FinancialTitle.all_objects.filter(
-        account=account, kind=FinancialTitle.Kind.PAYABLE, issue_date__range=(start.date(), end.date()),
-        deleted_at__isnull=True).exclude(status=TitleStatus.CANCELLED), store)
-    # Mercadoria comprada vira custo quando é VENDIDA (CMV): contar a duplicata também era contar duas vezes (R5-01).
-    # Comissão e taxa lançadas à mão contam (as automáticas não geram título).
-    titles = titles.exclude(category__system_key="suppliers")
+    parts = payable_parts(account, store, start, end)
     direct = _direct(account, store, FinancialTransaction.Kind.OUT, start, end)
     lines = {}
-    for qs, field in ((titles, "total"), (direct, "amount")):
-        for row in qs.values("category__name").annotate(total=Sum(field)):
-            name = row["category__name"] or "Sem categoria"
+    for qs, category, field in ((parts, "title__category__name", "amount"), (direct, "category__name", "amount")):
+        for row in qs.values(category).annotate(total=Sum(field)):
+            name = row[category] or "Sem categoria"
             lines[name] = lines.get(name, ZERO) + row["total"]
-    return sorted(({"category": k, "amount": v} for k, v in lines.items()), key=lambda r: -r["amount"])
+    return sorted(({"category": k, "amount": v} for k, v in lines.items() if v), key=lambda r: -r["amount"])
 
 
 def _settlements(account, store, start, end):
@@ -146,10 +155,13 @@ def _settlements(account, store, start, end):
         account=account, deleted_at__isnull=True, title__deleted_at__isnull=True, planned_discount__gt=0,
         title__issue_date__range=(start.date(), end.date())).exclude(title__status=TitleStatus.CANCELLED),
         store, "title__store")
+    # A pagar: o desconto combinado vai no mês da parcela, como o valor dela (`payable_parts`).
+    planned_payable = payable_parts(account, store, start, end).filter(planned_discount__gt=0)
     out = {}
     for kind in (FinancialTitle.Kind.RECEIVABLE, FinancialTitle.Kind.PAYABLE):
         rows = parts.filter(installment__title__kind=kind)
-        discounts = _sum(rows, "discount") + _sum(planned.filter(title__kind=kind), "planned_discount")
+        planned_here = planned_payable if kind == FinancialTitle.Kind.PAYABLE else planned.filter(title__kind=kind)
+        discounts = _sum(rows, "discount") + _sum(planned_here, "planned_discount")
         if kind == FinancialTitle.Kind.RECEIVABLE:
             # O da conta lançada à mão já sai da receita dela (`_other_revenue`); aqui fica o da venda a prazo.
             discounts = _sum(rows.filter(Q(installment__title__sale__isnull=False)

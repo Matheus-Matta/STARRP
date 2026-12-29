@@ -126,8 +126,10 @@ def test_desfazer_baixa_mantem_o_desconto_combinado_e_a_dre_conta_ele(fin):
     part.refresh_from_db()
 
     assert part.discount == Decimal("15.00") and part.balance == Decimal("135.00") and part.status == "open"
-    _, obtained = dre._settlements(fin.account, fin.store, *_month(2026, 11))[FinancialTitle.Kind.PAYABLE]
+    # O combinado vai no mês da parcela (10/12), como o valor dela; a emissão (novembro) não leva nada.
+    _, obtained = dre._settlements(fin.account, fin.store, *_month(2026, 12))[FinancialTitle.Kind.PAYABLE]
     assert obtained == Decimal("15.00")
+    assert dre._settlements(fin.account, fin.store, *_month(2026, 11))[FinancialTitle.Kind.PAYABLE][1] == 0
 
 
 def _month(year, month):
